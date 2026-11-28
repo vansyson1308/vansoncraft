@@ -131,28 +131,7 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
                 _ => j(reply),
             }
         }
-        "doc_inspect" | "inspect_document" => {
-            // Only the slicing and scope options reach the command, which validates them.
-            let slice: Map<String, Value> =
-                a.iter().filter(|(k, _)| INSPECT_KEYS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
-            let mut v = b.call("document.inspect", Value::Object(slice))?;
-            // Which backend the document lives in, so an agent can tell a desktop window from an
-            // in-process session (F1 in docs/speed/audit.md).
-            if let Some(o) = v.as_object_mut() {
-                o.insert("backend".into(), backend_info(b));
-            }
-            // The request ids the app kept (VC-15): after a lost reply, the agent sees whether its
-            // call ran, and sends the same `request_id` again to get its reply.
-            if crate::backend::supports(b, "idempotencyKey")
-                && let Ok(r) = b.call("app.requests", json!({}))
-                && let Some(o) = v.as_object_mut()
-            {
-                let recent = r.get("recent").cloned().unwrap_or(json!([]));
-                o.insert("lastRequestId".into(), recent.get(0).and_then(|e| e.get("requestId")).cloned().unwrap_or(Value::Null));
-                o.insert("recentRequests".into(), recent);
-            }
-            j(v)
-        }
+        "doc_inspect" | "inspect_document" => j(doc_inspect(b, a)?),
         "ui_inspect" | "inspect_ui" => {
             need_ui(b, name)?;
             j(b.call("ui.inspect", json!({}))?)
@@ -232,24 +211,7 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             j(b.call("ui.set", json!({"panel": req_str(a, "panel")?}))?)
         }
         "screenshot" => screenshot(b, a),
-        "open_file" => {
-            let path = absolute_path(b, req_str(a, "path")?)?;
-            let mut p = json!({"path": path});
-            for k in ["importer", "params", "reload", "discardChanges"] {
-                if let Some(v) = a.get(k).filter(|v| !v.is_null()) {
-                    p[k] = v.clone();
-                }
-            }
-            if (a.contains_key("reload") || a.contains_key("discardChanges")) && !crate::backend::supports(b, "openReload") {
-                return Err("this VansonCraft app is older than the server and can't reload an open file: update it".into());
-            }
-            let mut r = b.call("app.open", p)?;
-            // A file opened afresh: say so, as a file already open says it is (VC-10).
-            if let Some(o) = r.as_object_mut() {
-                o.entry("alreadyOpen").or_insert(json!(false));
-            }
-            j(r)
-        }
+        "open_file" => j(open_file(b, a)?),
         "save_file" => {
             let mut p = json!({"path": a.get("path").and_then(Value::as_str).map(|p| absolute_path(b, p)).transpose()?});
             for k in SAVE_FILE_OPTIONS {
@@ -384,6 +346,51 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
         result.mark_replayed();
     }
     result
+}
+
+/// `doc_inspect`: the document summary, where the tools act (`backend`) and, when the app keeps
+/// them, the request ids that ran (VC-15).
+fn doc_inspect(b: &mut dyn Backend, a: &Args) -> Result<Value, String> {
+    // Only the slicing and scope options reach the command, which validates them.
+    let slice: Map<String, Value> = a.iter().filter(|(k, _)| INSPECT_KEYS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut v = b.call("document.inspect", Value::Object(slice))?;
+    // Which backend the document lives in, so an agent can tell a desktop window from an
+    // in-process session (F1 in docs/speed/audit.md).
+    if let Some(o) = v.as_object_mut() {
+        o.insert("backend".into(), backend_info(b));
+    }
+    // The request ids the app kept (VC-15): after a lost reply, the agent sees whether its
+    // call ran, and sends the same `request_id` again to get its reply.
+    if crate::backend::supports(b, "idempotencyKey")
+        && let Ok(r) = b.call("app.requests", json!({}))
+        && let Some(o) = v.as_object_mut()
+    {
+        let recent = r.get("recent").cloned().unwrap_or(json!([]));
+        o.insert("lastRequestId".into(), recent.get(0).and_then(|e| e.get("requestId")).cloned().unwrap_or(Value::Null));
+        o.insert("recentRequests".into(), recent);
+    }
+    Ok(v)
+}
+
+/// `open_file`: `app.open`, a file already open said to be (`alreadyOpen`) or read again with
+/// `reload` (VC-10).
+fn open_file(b: &mut dyn Backend, a: &Args) -> Result<Value, String> {
+    let path = absolute_path(b, req_str(a, "path")?)?;
+    let mut p = json!({"path": path});
+    for k in ["importer", "params", "reload", "discardChanges"] {
+        if let Some(v) = a.get(k).filter(|v| !v.is_null()) {
+            p[k] = v.clone();
+        }
+    }
+    if (a.contains_key("reload") || a.contains_key("discardChanges")) && !crate::backend::supports(b, "openReload") {
+        return Err("this VansonCraft app is older than the server and can't reload an open file: update it".into());
+    }
+    let mut r = b.call("app.open", p)?;
+    // A file opened afresh: say so, as a file already open says it is (VC-10).
+    if let Some(o) = r.as_object_mut() {
+        o.entry("alreadyOpen").or_insert(json!(false));
+    }
+    Ok(r)
 }
 
 /// The longest `request_id` taken.
