@@ -386,9 +386,13 @@ fn open_file(b: &mut dyn Backend, a: &Args) -> Result<Value, String> {
         return Err("this VansonCraft app is older than the server and can't reload an open file: update it".into());
     }
     let mut r = b.call("app.open", p)?;
-    // A file opened afresh: say so, as a file already open says it is (VC-10).
-    if let Some(o) = r.as_object_mut() {
-        o.entry("alreadyOpen").or_insert(json!(false));
+    // A file opened afresh: say so, as a file already open says it is (VC-10). An older app says
+    // only `activated` for a file that was already open.
+    if let Some(o) = r.as_object_mut()
+        && !o.contains_key("alreadyOpen")
+    {
+        let activated = o.get("activated").and_then(Value::as_bool) == Some(true);
+        o.insert("alreadyOpen".into(), json!(activated));
     }
     Ok(r)
 }

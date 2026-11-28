@@ -965,5 +965,16 @@ fn app_open_of_an_open_file_says_so_and_reloads_it_when_asked() {
     assert_ne!(res["uid"].as_u64(), Some(uid));
     assert_eq!(app.session.documents().len(), 1, "never a second tab");
     assert_eq!(app.session.doc().unwrap().doc.node_count(), saved);
+    // The tab keeps its view: the zoom set before the reload is still there.
+    app.sync_views();
+    app.views[0].zoom = 3.0;
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));
+    assert_eq!(r["result"]["reloaded"], true, "{r}");
+    assert_eq!(app.views[0].zoom, 3.0, "the view went with the document to its new uid");
+    // Not while a dialog acts on the document in front (#1694).
+    app.ui.dialog = Some(Dialog::new("saveOptions", json!({})));
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));
+    assert!(r["error"].as_str().unwrap().contains("a dialog or a drag is open"), "{r}");
+    app.ui.dialog = None;
     let _ = std::fs::remove_dir_all(&d);
 }

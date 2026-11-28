@@ -9,6 +9,15 @@ impl VansoncraftApp {
     /// `file.close`, also several of them in one recording or batch, #5663): the views are matched
     /// to the documents by the uid each was synced with, a closed document's view is dropped and a
     /// new document gets its saved view.
+    /// The document `old` took the uid `new` (`document.reload`): its views, Window › New Window
+    /// views and window follow it, as if it had kept its uid.
+    pub(crate) fn rekey_document(&mut self, old: u64, new: u64) {
+        for u in self.view_uids.iter_mut().filter(|u| **u == old) {
+            *u = new;
+        }
+        crate::doc_windows::rekey(self, old, new);
+    }
+
     pub fn sync_views(&mut self) {
         let docs = self.session.documents();
         if self.view_uids.len() == self.views.len() && docs.iter().map(|d| d.uid).ne(self.view_uids.iter().copied()) {

@@ -376,6 +376,9 @@ impl Headless {
         // or with `reload` read again from the disk as a new document. Never a second tab.
         // A named importer opens the file with it, as the app's File › Open With does.
         let importer = p.get("importer").is_some_and(|v| !v.is_null());
+        // A file outside the read root is reached by no call, open in a tab or not.
+        let roots = self.roots.clone();
+        file_access::confine(roots.as_ref(), || file_access::check_read(path))?;
         if let Some(index) = self.session.documents().iter().position(|d| d.path.as_deref().is_some_and(|o| same_path(o, path))).filter(|_| !importer)
         {
             let roots = self.roots.clone();

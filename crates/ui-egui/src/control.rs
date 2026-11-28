@@ -30,7 +30,10 @@
 //!   (`artboard`: its 0-based index, default the first; PNG with the pixels of a PNG export on
 //!   white; `traceViews: true` draws Image Trace objects in their View, as the canvas does; without
 //!   a path, or with `data: true`, as `pngBase64`)
-//! - `app.open {path}` (any readable format) / `app.save {path?, svg?: {…SVG options}}` / `app.quit`
+//! - `app.open {path, reload?, discardChanges?}` (any readable format; a file already open answers
+//!   `alreadyOpen: true` with its tab as it is, or with `reload: true` is read again into it as a new
+//!   document, a tab with unsaved changes only with `discardChanges: true`) /
+//!   `app.save {path?, svg?: {…SVG options}}` / `app.quit`
 //!   (`file.close`, `file.closeAll` and `app.quit` first open a `saveChanges` dialog for each
 //!   modified document: `ui.dialog.confirm` saves, set `discard: true` then confirm to discard)
 //! - `app.export {path?, format?, …document.export options}`: encoded by the engine, written through
@@ -533,7 +536,12 @@ fn instance() -> &'static str {
 /// brought to the front → `document.open`'s reply with `alreadyOpen`, `reloaded`, the new `uid`
 /// and `discardedChanges`.
 fn reload_open(app: &mut VansoncraftApp, index: usize, discard: bool) -> Result<Value, String> {
+    let old = app.session.documents().get(index).map(|d| d.uid).ok_or("the document closed")?;
     let r = app.run("document.reload", json!({"index": index, "discardChanges": discard}))?;
+    // The same tab: its views and windows go with it to its new uid.
+    if let Some(new) = r.get("uid").and_then(Value::as_u64) {
+        app.rekey_document(old, new);
+    }
     app.run("document.activate", json!({ "index": index }))?;
     app.sync_views();
     app.ui.home = None;
@@ -816,11 +824,18 @@ fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Valu
             }
         }
         // `reload`: a file already open is read again into its tab, as a new document (VC-10).
+        // A named importer opens the file with it (File › Open With), reload or not.
         "app.open"
             if crate::menus::opt_bool(p, "reload").ok().flatten() == Some(true)
+                && p.get("importer").is_none_or(Value::is_null)
                 && s("path").and_then(|path| crate::io::document_index_for_path(app, path)).is_some() =>
         {
             let Some(index) = s("path").and_then(|path| crate::io::document_index_for_path(app, path)) else { return err("not open") };
+            // A dialog's OK, or a drag, acts on the document in front (#1694): no other one comes
+            // to the front meanwhile.
+            if !crate::opening::may_switch(app) {
+                return err("a dialog or a drag is open in the app: finish it, then reload the file");
+            }
             let discard = match crate::menus::opt_bool(p, "discardChanges") {
                 Ok(d) => d == Some(true),
                 Err(e) => return err(e),
