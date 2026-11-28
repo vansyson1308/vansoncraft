@@ -31,6 +31,25 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 ### Added
 
+- **The MCP server starts VansonCraft when an agent needs it (VC-17).** `vansoncraft-cli mcp --connect ADDR
+  --launch` starts whether or not the app runs. The first tool call starts the desktop app beside it, confined to
+  `--folder DIR` (default `Documents/VansonCraft`), and waits up to 20 s.
+  - When VansonCraft is already open without the control port, its window asks "Let an AI agent control
+    VansonCraft?" instead of a second window opening. Only the person can allow it, and only for the folders it
+    was shown. A window that already listens on a control port refuses the question, and a VansonCraft that
+    refuses it ends the launch: the agent is told at once.
+  - An app on the port that may reach files outside the folder is refused, on every connection, reconnects
+    included. An app started again after it was closed counts as restarted: only reads until `doc_inspect`.
+  - The started app outlives the AI app. `--launch` needs `--connect 127.0.0.1:PORT`, and isn't available on
+    macOS, where it would open a second window.
+  - `app.identity` reports `automationRoots`.
+  - `setup` writes `--launch` into every desktop entry (not on macOS), replacing a 0.25.0 entry on `--apply`;
+    `setup --no-launch` and `mcp --no-launch` keep the old behaviour. `doctor` says which an entry uses.
+    ([ADR 0003](docs/adr/0003-launch-the-app.md))
+- **A failed connect says why (VC-03).** On this computer, a refused or timed-out connect now reads "VansonCraft
+  isn't running with `--control PORT`", within half a second (Windows retries a closed port for about two
+  seconds, which made it a timeout before).
+
 - **A tool call retried with its `request_id` runs once (VC-15).** Every MCP tool takes `request_id`.
   - After a lost reply, `doc_inspect` lists the ids that ran (`recentRequests`).
   - The same call sent again with the same id gets its first reply (`replayed: true`) instead of running

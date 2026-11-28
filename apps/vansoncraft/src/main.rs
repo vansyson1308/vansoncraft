@@ -143,6 +143,9 @@ Options:
                                  (may be given more than once)
   --automation-write-root <dir>  Confine the files control requests write to <dir>
                                  (may be given more than once)
+  --agent-launch                 With --control: when VansonCraft already runs, ask it
+                                 to open the control port (the person answers in its
+                                 window) instead of opening a second window
   --in-window-menus              Keep the menus inside the window on macOS
                                  (or VANSONCRAFT_IN_WINDOW_MENUS=1)
   --new-instance                 Open the files in a new window even when VansonCraft
@@ -167,6 +170,8 @@ struct CommandLine {
     new_instance: bool,
     /// `--safe-mode`: no plug-in loads or runs in this launch.
     safe_mode: bool,
+    /// `--agent-launch`: started for an AI agent (`vansoncraft-cli mcp --launch`, VC-17).
+    agent_launch: bool,
 }
 
 /// Reads the arguments after the program name. The automation roots and the control port go into
@@ -181,6 +186,7 @@ fn read_command_line(
     let mut in_window_menus = std::env::var_os("VANSONCRAFT_IN_WINDOW_MENUS").is_some_and(|v| !v.is_empty() && v != "0");
     let mut new_instance = false;
     let mut safe_mode = false;
+    let mut agent_launch = false;
     let mut unknown = None;
     while let Some(a) = args.next() {
         // After `--`, every argument is a file, even one whose name starts with '-'.
@@ -199,6 +205,7 @@ fn read_command_line(
         match a.as_str() {
             "--in-window-menus" => in_window_menus = true,
             "--new-instance" => new_instance = true,
+            "--agent-launch" => agent_launch = true,
             "--safe-mode" => safe_mode = true,
             "--version" => {
                 println!("vansoncraft {}", env!("CARGO_PKG_VERSION"));
@@ -227,7 +234,37 @@ fn read_command_line(
         eprintln!("vansoncraft: unknown option {a}; see vansoncraft --help, or put -- before a file whose name starts with '-'");
         return Err(std::process::ExitCode::FAILURE);
     }
-    Ok(CommandLine { files, in_window_menus, new_instance, safe_mode })
+    Ok(CommandLine { files, in_window_menus, new_instance, safe_mode, agent_launch })
+}
+
+/// A launch for an AI agent (`--agent-launch` with `--control <port>`, VC-17): `Some` when a
+/// VansonCraft already runs, so this launch ends instead of opening a second window: with success
+/// when it took the question about the control port (its person answers in its window), with
+/// failure when it refused it. `None` when no VansonCraft runs: this launch is the window. macOS
+/// doesn't use the single-instance channel.
+fn asked_running_app(
+    agent_launch: bool,
+    control_port: Option<u16>,
+    read: &[std::path::PathBuf],
+    write: &[std::path::PathBuf],
+) -> Option<std::process::ExitCode> {
+    #[cfg(not(target_os = "macos"))]
+    if let (true, Some(port)) = (agent_launch, control_port) {
+        match single_instance::ask_control(port, read, write) {
+            Ok(()) => {
+                eprintln!("vansoncraft: VansonCraft is already open: it asks whether the AI agent may control it");
+                return Some(std::process::ExitCode::SUCCESS);
+            }
+            Err(single_instance::AskError::Refused(e)) => {
+                eprintln!("vansoncraft: VansonCraft is already open, but didn't take the AI agent's question ({e}): see its log");
+                return Some(std::process::ExitCode::FAILURE);
+            }
+            Err(e) => log::debug!("{e}: this launch opens the window"),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let _ = (agent_launch, control_port, read, write);
+    None
 }
 
 fn main() -> std::process::ExitCode {
@@ -245,7 +282,7 @@ fn main() -> std::process::ExitCode {
     let root_env = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
     let mut roots_args =
         automation_args::AutomationArgs::new(root_env("VANSONCRAFT_AUTOMATION_READ_ROOT"), root_env("VANSONCRAFT_AUTOMATION_WRITE_ROOT"));
-    let CommandLine { files, in_window_menus, new_instance, safe_mode: safe_mode_flag } =
+    let CommandLine { files, in_window_menus, new_instance, safe_mode: safe_mode_flag, agent_launch } =
         match read_command_line(std::env::args().skip(1), &mut control, &mut roots_args) {
             Ok(command_line) => command_line,
             Err(code) => return code,
@@ -270,8 +307,13 @@ fn main() -> std::process::ExitCode {
     prefs_dir::adopt_earlier_profile();
     // Files opened from the file manager while VansonCraft runs open in its window (#4892). Before
     // the log file is attached: a launch that hands its files over leaves the running app's log be.
+    // A launch for an AI agent asks the app already running instead of opening a second window
+    // (VC-17): the person answers there, and this launch ends.
+    if let Some(code) = asked_running_app(agent_launch, control_port, &read_roots, &write_roots) {
+        return code;
+    }
     #[cfg(not(target_os = "macos"))]
-    match single_instance::start(control_port.is_some(), new_instance, safe_mode_flag, &files) {
+    match single_instance::start(control_port.is_some(), agent_launch, new_instance, safe_mode_flag, &files) {
         single_instance::Start::Forwarded => return std::process::ExitCode::SUCCESS,
         single_instance::Start::Running(primary) => single_instance::hold(primary),
     }
@@ -589,6 +631,8 @@ fn main() -> std::process::ExitCode {
                 app.desktop_frame = !custom_titlebar;
                 if let Some(port) = control_port {
                     let rx = control_server::start(port, cc.egui_ctx.clone());
+                    #[cfg(not(target_os = "macos"))]
+                    single_instance::control_opened();
                     app = app.with_control(rx).with_automation_roots(roots.clone());
                     // An agent drives this window: a new object never takes the id of one an undo
                     // took away, so an id the agent still holds fails instead of changing the new

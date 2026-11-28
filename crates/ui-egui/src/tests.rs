@@ -1,4 +1,5 @@
 mod adjust;
+mod agent_control;
 mod aisave;
 mod automation;
 pub(super) mod background;

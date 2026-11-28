@@ -340,6 +340,11 @@ pub struct VansoncraftApp {
     /// The plug-in install the approval dialog asks about, kept out of the dialog's fields, which
     /// `ui.dialog.set` writes.
     pub(crate) pending_plugin_install: Option<dialogs::plugin::PendingInstall>,
+    /// The question whether an AI agent may control this window, while it waits
+    /// ([`Self::ask_agent_control`], VC-17).
+    pub(crate) pending_agent_control: Option<dialogs::agent_control::PendingAgentControl>,
+    /// The person's answer to it, until the app takes it ([`Self::take_agent_control_answer`]).
+    pub(crate) agent_control_answer: Option<(dialogs::agent_control::AgentControlAsk, bool)>,
     /// The pen end the canvas saw last and the tool its eraser end stands in for
     /// ([`stylus::sync_eraser_tool`]).
     pub(crate) pen_end: stylus::PenEnd,

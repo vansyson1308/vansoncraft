@@ -13,6 +13,7 @@ pub mod action_new;
 pub mod action_playback;
 pub mod action_set_options;
 pub mod action_stop;
+pub mod agent_control;
 pub mod artboard_options;
 pub mod blend_options;
 mod brush_art_options;
@@ -413,6 +414,7 @@ registry! {
     PluginExport: [plugin::EXPORT_KIND] => plugin::EXPORT_SPEC,
     PluginImport: [plugin::IMPORT_KIND] => plugin::IMPORT_SPEC,
     PluginInstall: [plugin::INSTALL_KIND] => plugin::INSTALL_SPEC,
+    AgentControl: [agent_control::KIND] => agent_control::SPEC,
     ScriptCheck: [script_check::KIND] => script_check::SPEC,
     ScriptRun: [script_run::KIND] => script_run::SPEC,
     ScriptGrowth: [script_run::GROWTH_KIND] => script_run::GROWTH_SPEC,
@@ -589,6 +591,9 @@ pub fn cancel(app: &mut VansoncraftApp) {
         if d.kind == plugin::INSTALL_KIND {
             app.pending_plugin_install = None;
         }
+        if d.kind == agent_control::KIND {
+            agent_control::cancel(app);
+        }
         if d.kind == safe_mode::STOPPED {
             safe_mode::cancel_stopped(app);
         }
@@ -667,6 +672,8 @@ pub(crate) fn opened_by_panel(app: &mut VansoncraftApp) {
 /// Draws the active dialog and handles shared initial focus, keyboard shortcuts and actions.
 /// Inline actions and footer buttons use the same confirmation and preview rollback paths.
 pub fn show(app: &mut VansoncraftApp, ctx: &egui::Context) {
+    // A question whether an AI agent may control the window waits for the dialog before it.
+    app.show_agent_control();
     crate::shortcuts::hold_back_keys(app, ctx);
     about::show(app, ctx);
     settle(app);

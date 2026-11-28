@@ -396,7 +396,7 @@ impl Shown {
     /// starts over when the frame before didn't draw it, when time went back, when the window lost
     /// the focus since the frame before, and on any frame that is a measuring pass, is invisible or
     /// comes while the window doesn't have the focus.
-    fn drawn(&mut self, ui: &egui::Ui) -> bool {
+    pub(crate) fn drawn(&mut self, ui: &egui::Ui) -> bool {
         let pass = ui.ctx().cumulative_pass_nr();
         let (now, focused, left, pressed) = ui.input(|i| {
             let left = i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false)));
@@ -425,7 +425,7 @@ impl Shown {
 
     /// After the frame's OK: a press from before OK took input stops counting once every pointer
     /// button, Enter and Space are up.
-    fn released(&mut self, ui: &egui::Ui) {
+    pub(crate) fn released(&mut self, ui: &egui::Ui) {
         if !ui.input(Self::held) {
             self.pressed_early = false;
         }

@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-28 · **Change:** `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-28 · **Change:** `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -11,12 +11,43 @@ It has two backends:
 | Mode | How | What works |
 |---|---|---|
 | **Remote** | `vansoncraft-cli mcp --connect 127.0.0.1:7979` (the app must run with `vansoncraft --control 7979`) | Everything. Tool calls are forwarded over the [control protocol](control-protocol.md), so you watch the app change live. |
+| **Remote, started when needed** | `vansoncraft-cli mcp --connect 127.0.0.1:7979 --launch [--folder DIR]` | As Remote. The server starts without the app; the first tool call starts it, confined to DIR (default `Documents/VansonCraft`). |
 | **Headless** | `vansoncraft-cli mcp --headless` | An in-process engine session with a CPU renderer. Everything except the UI-only tools (`inspect_ui` or `ui_inspect`, `type_text`, `answer_dialog`, `open_panel`, `screenshot {window:true}` or `ui_screenshot`). |
 
 With no flag, the server tries `127.0.0.1:7979` and falls back to headless (and says so). With
 `--connect` it never falls back: it first asks the program on the port what it is (`app.identity`) and
 stops, saying why, when nothing answers or the answer isn't VansonCraft (another app may hold the port;
 VectorCraft uses 7979 too). Logs go to stderr; stdout carries only protocol messages.
+
+**`--launch` (VC-17, [ADR 0003](adr/0003-launch-the-app.md)).** The server starts whether or not
+VansonCraft runs: `initialize` and `tools/list` need no app.
+- **Starting the app.** The first tool call connects. When nothing answers, the server starts the
+  desktop app beside the CLI with `--agent-launch --control PORT --automation-read-root DIR
+  --automation-write-root DIR`. DIR is `--folder`, else `Documents/VansonCraft` in the home folder,
+  made when missing. It waits up to 20 s for the app to answer, then fails the call with what to do;
+  for the next 60 s calls fail at once with the same error instead of starting it again. The app is
+  started apart from the server, so quitting the AI app doesn't close it. ADDR must be
+  `127.0.0.1:PORT`.
+- **Never a second window.** When VansonCraft is already open without the control port, the launch
+  asks that window instead (Windows and Linux). The window asks the person "Let an AI agent control
+  VansonCraft?", naming the port and the folders (resolved). Only the person can allow it, once the
+  question has been on screen for half a second; automation can't. Allowed, the window opens the
+  port, confined to DIR, if the folders are still the ones shown. A window that already listens on
+  a port refuses the question, and a VansonCraft that refuses it ends the launch: the server says
+  so at once.
+- **Never more than DIR.** `app.identity` reports `automationRoots` (`{read, write}`, `null` when
+  unconfined). With `--launch`, an app on the port that may read or write outside DIR, has no read
+  or no write folder, or doesn't say, is refused, with how to restart it. This is checked again on
+  every new connection.
+- **Later.** A call that finds nothing listening any more starts the app again, once; the new launch
+  counts as restarted, so only reads go through until `doc_inspect`. `--no-launch` is the default:
+  with `--connect`, the app must be running; without it, the server falls back to headless.
+- **Not on macOS.** `--launch` is refused there (it would open a second window while VansonCraft is
+  open), and `setup` writes the entry without it.
+
+A failed connect says why (VC-03): on this computer, a refused or timed-out connect (Windows retries a
+closed port for about two seconds; the server gives up after 500 ms) is "nothing answers on ADDR:
+VansonCraft isn't running with `--control PORT`".
 
 **Set up and check an installed copy:** `vansoncraft-cli setup claude-desktop|claude-code|codex` prints,
 or with `--apply` writes, the server entry for the installed program. Claude Code and Codex are changed

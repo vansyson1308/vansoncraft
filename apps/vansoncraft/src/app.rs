@@ -113,6 +113,66 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Launches for AI agents ask this window to open its control port (VC-17): the person is asked
+    /// ([`VansoncraftApp::ask_agent_control`]), and an allowed ask opens the port, confined to the
+    /// folders it names, as `--control` with `--automation-read-root` and `--automation-write-root`
+    /// does at start.
+    fn agent_control(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_os = "macos"))]
+        for ask in single_instance::take_control_asks() {
+            if self.app.has_control() {
+                log::warn!("an AI agent asked for control port {}, but this window already listens on one", ask.port);
+                self.app.tell_agent_control_taken(ask.port);
+                continue;
+            }
+            bring_window_forward(ctx);
+            self.app.ask_agent_control(ask);
+        }
+        let Some((ask, allowed)) = self.app.take_agent_control_answer() else { return };
+        if !allowed {
+            log::info!("the person didn't allow an AI agent to control this window (port {})", ask.port);
+            return;
+        }
+        // A question asked before an earlier one was allowed: the window listens on one port only.
+        if self.app.has_control() {
+            log::warn!("an AI agent was allowed control port {}, but this window already listens on one", ask.port);
+            self.app.tell_agent_control_taken(ask.port);
+            return;
+        }
+        let read: Vec<&std::path::Path> = ask.read.iter().map(std::path::PathBuf::as_path).collect();
+        let write: Vec<&std::path::Path> = ask.write.iter().map(std::path::PathBuf::as_path).collect();
+        let roots = match super::AutomationRoots::new(&read, &write) {
+            Ok(roots) => roots,
+            Err(e) => {
+                log::warn!("the AI agent's folders can't be used, so its control port stays closed: {e}");
+                self.app.tell_agent_control_changed();
+                return;
+            }
+        };
+        // The folders, resolved again, must be the ones the person was shown: one replaced by a
+        // link since would confine the agent elsewhere.
+        if let Some(r) = &roots {
+            let same = |shown: &[std::path::PathBuf], now: &[std::path::PathBuf]| {
+                now.iter().all(|f| shown.contains(f)) && shown.iter().all(|f| now.contains(f))
+            };
+            let (now_read, now_write) = r.folders();
+            if !same(&ask.read, &now_read) || !same(&ask.write, &now_write) {
+                log::warn!("the AI agent's folders changed after the question was shown, so its control port stays closed");
+                self.app.tell_agent_control_changed();
+                return;
+            }
+        }
+        let rx = super::control_server::start(ask.port, ctx.clone());
+        #[cfg(not(target_os = "macos"))]
+        single_instance::control_opened();
+        if let Some(roots) = &roots {
+            // As at start with --control: worker threads keep to the roots too.
+            file_access::confine_process(roots.clone());
+            log::info!("control channel on port {} confined to the automation roots: {}", ask.port, roots.describe());
+        }
+        self.app.enable_control(rx, roots);
+    }
+
     /// The frame's times for the hang report, and its last stage ([`hang_beacon::after_frame`]): a
     /// focused, shown window whose windows had input waits for the renderer and the next frame,
     /// which the input asks for at once; any other frame leaves the interface thread idle
@@ -185,6 +245,7 @@ impl App {
             open_files(&mut self.app, held);
             open_files(&mut self.app, files);
         }
+        self.agent_control(ctx);
         let (now, zoom) = (ctx.input(|i| i.time), ctx.zoom_factor());
         if let Some(w) = &self.winit_window
             && window::monitors_due(self.monitors_listed, now, zoom)

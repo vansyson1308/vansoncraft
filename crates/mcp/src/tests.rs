@@ -13,6 +13,7 @@ mod exportas;
 mod fileio;
 mod freeform;
 mod gradient;
+mod launch;
 mod limits;
 mod links;
 mod liquify;

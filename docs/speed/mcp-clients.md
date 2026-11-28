@@ -12,7 +12,7 @@ has two backends:
 
 | Mode | Start it with | What you get |
 |---|---|---|
-| **Desktop** | the app with `--control 7979`, then `vansoncraft-cli mcp --connect 127.0.0.1:7979` | the agent draws in the open window; you watch and can edit by hand |
+| **Desktop** | `vansoncraft-cli mcp --connect 127.0.0.1:7979 --launch`, which `setup` writes: the server starts the app when the agent needs it (`--no-launch`: you start it with `--control 7979`) | the agent draws in the window; you watch and can edit by hand |
 | **Headless** | `vansoncraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR` | an engine of its own, no window, files only inside DIR; save before the server stops |
 
 "Desktop" reaches the app over a TCP bridge **on your own machine** (127.0.0.1), not over the
@@ -106,14 +106,23 @@ this program.
 
 ### Every time you draw
 
-- **Desktop mode:** start the app with the control port, then start (or restart) the client:
+- **Desktop mode (VC-17):** nothing to start. The entry `setup` writes has `--launch`.
+  - When the agent first needs VansonCraft, the MCP server starts it, with the agent's files only in
+    `Documents\VansonCraft` (made when missing).
+  - When VansonCraft is already open, its window asks you "Let an AI agent control VansonCraft?"
+    (Vietnamese: "Cho phép AI điều khiển VansonCraft?") instead of a second window opening.
+  - The server waits about 20 s, then tells the agent what to do.
+
+  With `setup … --no-launch` (the 0.25.0 entry), and always on macOS, where `setup` writes no
+  `--launch`, start the app with the control port yourself, then start (or restart) the client:
 
   ```powershell
   & "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft.exe" --control 7979
   ```
 
   To confine what the agent's commands read and write, start the app with
-  `--automation-read-root C:\Art --automation-write-root C:\Art\out` as well.
+  `--automation-read-root C:\Art --automation-write-root C:\Art\out` as well. `doctor` says which
+  mode each entry uses.
 - **Headless mode:** nothing to start; the client starts the server.
 
 Nothing is downloaded or built again: the client starts the installed `vansoncraft-cli`.
@@ -206,10 +215,10 @@ clock ticks about every 16 ms, so its sub-second MCP timings (0.016, 0.031, 0.06
 1. download the MSI;
 2. run it;
 3. run `setup claude-desktop --apply` (Claude Code and Codex: `setup claude-code --apply`, `setup codex --apply`);
-4. start the app with `--control 7979`;
-5. restart Claude Desktop.
+4. restart Claude Desktop.
 
-Claude Code and Codex take the same five steps. Headless mode has no step 4.
+Claude Code and Codex take the same four steps. The server starts VansonCraft when the agent needs it
+(with `--no-launch`, start it with `--control 7979` first).
 
 ## Prompts to try (Vietnamese)
 
@@ -252,6 +261,7 @@ Read on 2026-11-12 and 2026-11-13:
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | Desktop mode starts the app when needed: `setup` writes `--launch` (VC-17); `--no-launch`; `doctor` shows each entry's mode. |
 | 2026-11-28 | minor | `setup --apply` writes Claude Code's and Codex's entries too, editing every settings file in place (VC-04); `--record` and `--remove-recorded` for installers; `doctor` lists Claude Desktop's extensions (VC-05). |
 | 2026-11-13 | minor | The first release, 0.25.0: its link; the matrix with the release workflow's checks on Windows Server 2025 and Ubuntu 24.04, the public download and the updater; first measurements. |
 | 2026-11-13 | major | For installed packages: install once, `setup`, `doctor`, what an agent checks before downloading; desktop-mode guards; the matrix with the desktop Claude Code run. |
