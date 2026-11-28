@@ -59,6 +59,8 @@ pub enum Lookup {
     Replay(Value),
     /// The key ran with another call: refuse, and run nothing.
     Mismatch,
+    /// Its request id holds [`MAX_KEYS_PER_REQUEST`] keys already: refuse, and run nothing.
+    Full,
 }
 
 #[derive(Clone, Debug)]
@@ -107,6 +109,9 @@ pub fn call_print(method: &str, params: &Value) -> u64 {
 /// The error a key used for another call gets.
 pub const MISMATCH: &str = "this request_id was already used for another call: nothing was run; if this is a retry, call doc_inspect to see what the first call did; otherwise give each call a new request_id (a UUID)";
 
+/// The error a request gets past [`MAX_KEYS_PER_REQUEST`] keys of one request id.
+pub const FULL: &str = "this call made more requests than a request_id keeps: nothing more was run; split it into smaller calls";
+
 /// The request id of key `key`: what comes before its last `#` (the MCP tools' `<request_id>#<n>`).
 fn request_id(key: &str) -> &str {
     key.rsplit_once('#').map_or(key, |(id, _)| id)
@@ -124,7 +129,9 @@ impl Replies {
         self.expire(now_ms);
         let id = request_id(key);
         let Some(r) = self.requests.iter().find(|r| r.id == id) else { return Lookup::Run };
-        let Some(e) = r.entries.iter().find(|e| e.key == key) else { return Lookup::Run };
+        let Some(e) = r.entries.iter().find(|e| e.key == key) else {
+            return if r.entries.len() >= MAX_KEYS_PER_REQUEST { Lookup::Full } else { Lookup::Run };
+        };
         if e.call != call {
             return Lookup::Mismatch;
         }
@@ -171,6 +178,8 @@ impl Replies {
         }
         // The key's own text counts too.
         let bytes = bytes.saturating_add(key.len());
+        // Past the cap, the request id's newest key stands for the rest: a retry is refused
+        // there ([`Lookup::Full`]) rather than run again unkept.
         if request.entries.len() < MAX_KEYS_PER_REQUEST {
             request.entries.push(Entry { key: key.to_string(), call, kept, bytes });
             self.bytes = self.bytes.saturating_add(bytes);
@@ -335,6 +344,12 @@ mod tests {
         }
         assert_eq!(r.lookup("batch#0", UNDO, 3.0), Lookup::Run);
         assert_eq!(r.lookup("batch#299", UNDO, 3.0), Lookup::Run);
+        // Past the cap, a request id's further keys are refused, never run unkept.
+        let mut r2 = Replies::default();
+        for n in 0..MAX_KEYS_PER_REQUEST {
+            r2.keep_reply(&format!("big#{n}"), UNDO, 0.0, &ok());
+        }
+        assert_eq!(r2.lookup(&format!("big#{MAX_KEYS_PER_REQUEST}"), UNDO, 1.0), Lookup::Full);
         // A long call isn't forgotten from its first key while it goes on.
         let mut r = Replies::default();
         for n in 0..20 {
