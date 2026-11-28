@@ -278,16 +278,34 @@ pub fn document_scoped(s: &Session, opts: SummaryOpts, scope: &Scope) -> Value {
     out
 }
 
+/// The open documents, in tab order: `{uid, title, path, dirty, active}` each (VC-06). Under
+/// automation read roots, a path outside them is null: the caller reaches no file there.
+pub fn documents(s: &Session) -> Value {
+    let active = s.active().map(|d| d.uid);
+    Value::Array(
+        s.documents()
+            .iter()
+            .map(|d| {
+                let path = d.path.as_deref().filter(|p| crate::file_access::check_read(p).is_ok());
+                json!({"uid": d.uid, "title": d.title(), "path": path, "dirty": d.is_dirty(), "active": Some(d.uid) == active})
+            })
+            .collect(),
+    )
+}
+
 /// Everything `document.inspect` reports except the layer tree.
 fn document_base(s: &Session) -> Value {
     let Some(st) = s.active() else { return Value::Null };
     let d = &st.doc;
     json!({
+        "documentOpen": true,
+        "documents": documents(s),
         "uid": st.uid,
         "title": st.title(),
         // The File Info title (`file.info`): the title the file gave itself, else the document's name. `title` is the tab's name.
         "fileInfoTitle": d.info_title(),
-        "path": st.path,
+        // Under automation read roots, a path outside them is null (as in `documents`).
+        "path": st.path.as_deref().filter(|p| crate::file_access::check_read(p).is_ok()),
         "dirty": st.is_dirty(),
         "revision": st.revision,
         "units": d.units.label(),

@@ -21,6 +21,10 @@ pub struct Headless {
     /// The folders its methods may read and write (`--automation-read-root`,
     /// `--automation-write-root`); `None`: anywhere.
     roots: Option<Arc<AutomationRoots>>,
+    /// The replies of requests that carried an idempotency key (VC-15), as the desktop app keeps
+    /// them; `started` is when the session was made, the clock they are kept by.
+    replies: vansoncraft_engine::replies::Replies,
+    started: std::time::Instant,
 }
 
 impl Default for Headless {
@@ -123,7 +127,14 @@ impl Headless {
         // An agent holding an id of an object an undo took away gets "no such object" rather than
         // changing a new object that took its id (F2 in docs/speed/audit.md).
         session.unique_ids = true;
-        Self { session, renderer: Renderer::new(), view: ViewInfo::default(), roots: None }
+        Self {
+            session,
+            renderer: Renderer::new(),
+            view: ViewInfo::default(),
+            roots: None,
+            replies: Default::default(),
+            started: std::time::Instant::now(),
+        }
     }
 
     /// Confine the files every method reads and writes to `roots` ([`file_access`]).
@@ -356,6 +367,47 @@ impl Headless {
     /// (`document.open`, with the importer plug-in `importer` names and its parameters `params`).
     pub fn open(&mut self, p: &Value) -> Result<Value, String> {
         let path = s(p, "path").ok_or("missing `path`")?;
+        let flag = |k: &str| match p.get(k) {
+            None | Some(Value::Null) => Ok(false),
+            Some(v) => v.as_bool().ok_or_else(|| format!("`{k}` must be true or false")),
+        };
+        let (reload, discard) = (flag("reload")?, flag("discardChanges")?);
+        // A file already open is its tab, as the desktop app answers (VC-10): brought to the front,
+        // or with `reload` read again from the disk as a new document. Never a second tab.
+        // A named importer opens the file with it, as the app's File › Open With does.
+        let importer = p.get("importer").is_some_and(|v| !v.is_null());
+        // A file outside the read root is reached by no call, open in a tab or not.
+        let roots = self.roots.clone();
+        file_access::confine(roots.as_ref(), || file_access::check_read(path))?;
+        if let Some(index) = self.session.documents().iter().position(|d| d.path.as_deref().is_some_and(|o| same_path(o, path))).filter(|_| !importer)
+        {
+            let roots = self.roots.clone();
+            let reloaded = if reload {
+                let params = json!({"index": index, "discardChanges": discard});
+                Some(file_access::confine(roots.as_ref(), || self.session.execute("document.reload", &params)).map_err(|e| e.to_string())?)
+            } else {
+                None
+            };
+            self.session.execute("document.activate", &json!({"index": index})).map_err(|e| e.to_string())?;
+            let st = self.session.active().ok_or("no document")?;
+            let mut r = json!({
+                "index": index,
+                "title": st.title(),
+                "format": st.format,
+                "warnings": [],
+                "restored": false,
+                "activated": true,
+                "alreadyOpen": true,
+                "reloaded": reloaded.is_some(),
+                "uid": st.uid,
+                "dirty": st.is_dirty(),
+            });
+            match reloaded {
+                Some(done) => r["discardedChanges"] = done.get("discardedChanges").cloned().unwrap_or(json!(false)),
+                None => r["hint"] = json!(OPEN_HINT),
+            }
+            return Ok(r);
+        }
         let mut params = json!({"path": path});
         for k in ["importer", "params"] {
             if let Some(v) = p.get(k).filter(|v| !v.is_null()) {
@@ -387,9 +439,39 @@ impl Headless {
 }
 
 impl Backend for Headless {
-    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        // A request with an idempotency key that came before gets the first reply (VC-15), as the
+        // desktop app answers it (`vansoncraft_ui_egui::control::handle`).
+        use vansoncraft_engine::replies::{Lookup, MISMATCH, call_print, take_key};
+        let key = take_key(&mut params)?;
+        let now = self.started.elapsed().as_secs_f64() * 1000.0;
+        // Only a keyed call is fingerprinted (it serializes the params).
+        let call = if key.is_some() { call_print(method, &params) } else { 0 };
+        if let Some(key) = &key {
+            match self.replies.lookup(key, call, now) {
+                Lookup::Replay(reply) => {
+                    return match reply.get("ok").and_then(Value::as_bool) {
+                        Some(false) => Err(reply.get("error").and_then(Value::as_str).unwrap_or("failed").to_string()),
+                        _ => Ok(reply.get("result").cloned().unwrap_or(Value::Null)),
+                    };
+                }
+                Lookup::Mismatch => return Err(MISMATCH.into()),
+                Lookup::Full => return Err(vansoncraft_engine::replies::FULL.into()),
+                Lookup::Run => {}
+            }
+        }
         let roots = self.roots.clone();
-        file_access::confine(roots.as_ref(), || self.answer(method, &params))
+        let r = file_access::confine(roots.as_ref(), || self.answer(method, &params));
+        // No views here to carry over to a reloaded document's new uid.
+        let _ = self.session.take_renamed_uids();
+        if let Some(key) = &key {
+            let reply = match &r {
+                Ok(v) => json!({"ok": true, "result": v}),
+                Err(e) => json!({"ok": false, "error": e}),
+            };
+            self.replies.keep_reply(key, call, now, &reply);
+        }
+        r
     }
 
     fn has_ui(&self) -> bool {
@@ -443,6 +525,7 @@ impl Headless {
             "ui.key" => self.key(p),
             "ui.render" | "ui.screenshot" => self.render(p),
             "app.open" => self.open(p),
+            "app.requests" => Ok(json!({"recent": self.replies.recent(self.started.elapsed().as_secs_f64() * 1000.0)})),
             "app.save" => self.save(p),
             "app.export" => self.export(p),
             "app.quit" => Ok(Value::Null),
@@ -451,5 +534,17 @@ impl Headless {
             }
             other => Err(format!("unknown method `{other}`")),
         }
+    }
+}
+
+/// What the reply for a file already open says to do to read it from the disk (VC-10), as the
+/// desktop app says it.
+const OPEN_HINT: &str = "the file is already open: this is its tab as it is now, not the file on disk; to read the file again, open it with reload: true (discardChanges: true too when the tab has unsaved changes)";
+
+/// Do paths `a` and `b` name the same file (the same once resolved, else the same text)?
+fn same_path(a: &str, b: &str) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }

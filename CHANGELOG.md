@@ -28,3 +28,25 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
   `paint.setFill` and `paint.setStroke` now check their top-level keys too. A call that sent such a key is refused
   where it used to be mishandled. Recorded actions and journals still play.
   ([ADR 0005](docs/adr/0005-nested-parameter-keys.md))
+
+### Added
+
+- **A tool call retried with its `request_id` runs once (VC-15).** Every MCP tool takes `request_id`.
+  - After a lost reply, `doc_inspect` lists the ids that ran (`recentRequests`).
+  - The same call sent again with the same id gets its first reply (`replayed: true`) instead of running
+    twice, also from a new server process.
+  - A call that failed runs again.
+  - The same id on another call is refused.
+  - The desktop app keeps the last 256 calls for 10 minutes.
+  - ([ADR 0002](docs/adr/0002-request-ids.md))
+- **`open_file` of a file already open says so, and `reload` reads the disk (VC-10).**
+  - The reply has `alreadyOpen: true`, the tab's `uid` and `dirty`.
+  - `reload: true` reads the saved file again into its tab as a new document (`document.reload`).
+  - A tab with unsaved changes is reloaded only with `discardChanges: true`.
+  - **Changed:** the headless MCP server used to open a second copy of an open file. It now answers
+    as the desktop app does.
+- **`doc_inspect` answers with no document open (VC-06):** `documentOpen: false`, `documents: []`,
+  `backend`. With documents open it lists them (`documents`). A desktop app restarted with no document
+  open no longer leaves the MCP server refusing every change.
+- `app.identity` names `features` (`idempotencyKey`, `openReload`, `radialFit`); the server sends each
+  only to an app that names it.

@@ -1123,6 +1123,42 @@ fn revert(s: &mut Session, _: &Value) -> Result<Value> {
     Ok(json!({ "path": path }))
 }
 
+/// `document.reload` (VC-10): read the saved file of the document in tab `index` (default: the
+/// current one) again into its tab, as a new document: a new uid, the history cleared, the tab's
+/// place and view kept. A document with unsaved changes is reloaded only with `discardChanges`.
+fn reload(s: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "document.reload";
+    let index = match p.get("index") {
+        None | Some(Value::Null) => s.active_index().ok_or(crate::EngineError::NoDocument)?,
+        Some(v) => v.as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| bad(C, "`index` must be a tab index"))?,
+    };
+    let discard = match p.get("discardChanges") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| bad(C, "`discardChanges` must be true or false"))?,
+    };
+    let st = s.documents().get(index).ok_or_else(|| bad(C, format!("no document in tab {index}")))?;
+    let path = st.path.clone().ok_or_else(|| bad(C, "the document has never been saved: there is no file to reload"))?;
+    let (dirty, old_uid) = (st.is_dirty(), st.uid);
+    if dirty && !discard {
+        return Err(bad(C, "the document has unsaved changes: save it first, or pass discardChanges: true to drop them"));
+    }
+    // Read and decode first: on any failure the document is left as it is.
+    let Loaded { mut doc, native_pdf_compatible, .. } = load(&path, &read_file(&path)?)?.with_grid_prefs(&s.prefs).with_unit_prefs(&s.prefs);
+    doc.template = false;
+    crate::cmd::recovery::forget(s, old_uid);
+    if !s.replace_document(index, doc) {
+        return Err(bad(C, format!("no document in tab {index}")));
+    }
+    let st = s.document_mut(old_uid).ok_or_else(|| bad(C, "the document closed while it was reloaded"))?;
+    let uid = st.renew_uid();
+    if let Some(pdf) = native_pdf_compatible {
+        st.save_options.insert("pdfCompatible".into(), json!(pdf));
+    }
+    // The same tab: what a front end keeps by uid (views, windows) goes with it.
+    s.renamed_uids.push((old_uid, uid));
+    Ok(json!({"index": index, "uid": uid, "path": path, "discardedChanges": dirty}))
+}
+
 /// `file.formatOptions`: a writable format's options with the values Save would use.
 fn format_options(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "file.formatOptions";
@@ -1222,6 +1258,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "{path} or {name, dataBase64}: open a template (or any readable file) as a new untitled document → {index, title, format, warnings}",
             always,
             super::load::new_from_template
+        ),
+        cmd!(
+            "document.reload",
+            "Reload Document",
+            [],
+            None,
+            "{index?: tab (default: the current document), discardChanges?: bool (needed for a document with unsaved changes, which are lost)} read the document's saved file again into its tab, as a new document: a new uid (commands pinned to the old one with expectDocument are refused), the history cleared, the tab's place and view kept; a file that can't be read leaves the document as it is → {index, uid, path, discardedChanges}",
+            has_doc,
+            reload
         ),
         cmd!(
             "file.revert",

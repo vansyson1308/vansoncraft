@@ -61,31 +61,17 @@ impl Backend for Pinned<'_> {
 /// vector (`start`/`end`), a `fit` or a swatch fits the ellipse of each object's bounds
 /// (`fit: "ellipse"`), so a soft glow on an ellipse fades out at every edge, where the engine's
 /// default, which the app's own calls, recorded actions and journals keep, is a circle with half
-/// the larger side as its radius. An app older than this server, which doesn't know `fit`, gets
-/// the params as given.
+/// the larger side as its radius. An app whose `app.identity` doesn't name `radialFit` (older
+/// than 0.26.0) gets the params as given.
 pub struct AgentDefaults<'a> {
     pub inner: &'a mut dyn Backend,
 }
 
 impl AgentDefaults<'_> {
-    /// Does the app take the defaults: headless (this build), or an app at least as new as this server.
+    /// Does the app take the defaults: one whose `app.identity` names `radialFit` ([`supports`]).
     fn applies(&self) -> bool {
-        match self.inner.app() {
-            None => true,
-            Some(me) => me.get("version").and_then(Value::as_str).is_some_and(|v| at_least(v, env!("CARGO_PKG_VERSION"))),
-        }
+        supports(self.inner, "radialFit")
     }
-}
-
-/// Is version `v` (`major.minor.patch`, a suffix after `-` or `+` ignored) at least `min`? A
-/// version that doesn't read as one isn't.
-pub(crate) fn at_least(v: &str, min: &str) -> bool {
-    fn parts(v: &str) -> Option<[u64; 3]> {
-        let core = v.split(['-', '+']).next()?;
-        let mut it = core.split('.').map(|p| p.parse::<u64>().ok());
-        Some([it.next()??, it.next()??, it.next()??])
-    }
-    matches!((parts(v), parts(min)), (Some(a), Some(b)) if a >= b)
 }
 
 impl Backend for AgentDefaults<'_> {
@@ -140,6 +126,62 @@ pub fn agent_defaults(command: &str, p: &mut Value) {
             }
         }
         _ => {}
+    }
+}
+
+/// Does the backend take `feature` (one of the `features` its `app.identity` names)? The headless
+/// session, this build's own engine, takes them all; an app that wasn't asked what it is
+/// (`Remote::connect`) takes none.
+pub(crate) fn supports(b: &dyn Backend, feature: &str) -> bool {
+    match b.app() {
+        Some(me) => me.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x.as_str() == Some(feature))),
+        None => !b.has_ui(),
+    }
+}
+
+/// `inner` with each request of one tool call keyed by the call's `request_id` (VC-15, ADR
+/// 0002): the n-th request (from 0) carries `idempotencyKey: "<request_id>#<n>"`. A tool call sent
+/// again with the same `request_id` and arguments makes the same requests with the same keys, and
+/// the app (or the headless session) answers each from the first time instead of running it again.
+pub struct Keyed<'a> {
+    pub inner: &'a mut dyn Backend,
+    pub id: String,
+    pub next: usize,
+    /// Whether a request was answered from the first time (`replayed`).
+    pub replayed: bool,
+    /// Whether a request was refused for a key used for another call: the rest of the tool call
+    /// is refused too, sent nowhere (it isn't the retry it was taken for).
+    pub mismatched: bool,
+}
+
+impl Backend for Keyed<'_> {
+    fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        if self.mismatched {
+            return Err(vansoncraft_engine::replies::MISMATCH.into());
+        }
+        // Who the app is, and which keys it kept, are asked as they are now.
+        if !matches!(method, "app.identity" | "app.requests")
+            && let Some(o) = params.as_object_mut()
+        {
+            o.insert(vansoncraft_engine::replies::KEY.into(), json!(format!("{}#{}", self.id, self.next)));
+            self.next += 1;
+        }
+        let r = self.inner.call(method, params);
+        match &r {
+            Ok(v) if v.get("replayed").and_then(Value::as_bool) == Some(true) => self.replayed = true,
+            Err(e) if e.contains(vansoncraft_engine::replies::MISMATCH) => self.mismatched = true,
+            _ => {}
+        }
+        r
+    }
+    fn has_ui(&self) -> bool {
+        self.inner.has_ui()
+    }
+    fn describe(&self) -> String {
+        self.inner.describe()
+    }
+    fn app(&self) -> Option<Value> {
+        self.inner.app()
     }
 }
 

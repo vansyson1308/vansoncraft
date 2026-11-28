@@ -15,6 +15,12 @@ fn string(desc: &str) -> Value {
 /// The arguments `save_file` passes on to `document.save` beside `path`.
 pub(super) const SAVE_FILE_OPTIONS: [&str; 5] = ["compress", "version", "preview", "precision", "options"];
 
+/// What `request_id` is (VC-15, ADR 0002).
+const REQUEST_ID: &str = "An id you pick for this call, new for each call (a UUID; no `#`). If the reply is lost (the connection broke), call doc_inspect: `recentRequests` lists the ids that ran; send the same call again with the same request_id and it doesn't run twice: the first reply comes back with `replayed: true`. The same id on another call is refused, with nothing run. A call that failed ran nothing, and its retry runs. The desktop app keeps the ids of the last 256 calls, each for 10 minutes after its last request.";
+
+/// Said in the description of each tool that changes something.
+const REQUEST_ID_HINT: &str = "Pass `request_id` so that a retry after a lost reply runs once.";
+
 /// The arguments `doc_inspect` / `inspect_document` pass on to `document.inspect`.
 pub(super) const INSPECT_KEYS: [&str; 6] = ["depth", "childLimit", "ids", "kind", "limit", "offset"];
 
@@ -79,9 +85,14 @@ fn save_extensions() -> Vec<&'static str> {
     SAVE_FORMATS.iter().filter_map(|id| format(id)?.extensions.first().copied()).collect()
 }
 
-fn tool(name: &str, title: &str, desc: &str, schema: Value, read_only: bool) -> Value {
+fn tool(name: &str, title: &str, desc: &str, mut schema: Value, read_only: bool) -> Value {
     let writes_file = matches!(name, "screenshot" | "save_file" | "export");
     let read_only = read_only && !writes_file;
+    // Every tool takes a `request_id` (VC-15); one that changes something uses it.
+    if let Some(props) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        props.insert("request_id".into(), json!({"type": "string", "maxLength": 128, "description": REQUEST_ID}));
+    }
+    let desc = if read_only { desc.to_string() } else { format!("{desc} {REQUEST_ID_HINT}") };
     json!({
         "name": name,
         "title": title,
@@ -128,7 +139,7 @@ pub fn tool_definitions() -> Vec<Value> {
         tool(
             "doc_inspect",
             "Inspect document",
-            "Summary of the active document, including artboards, layer tree, selection and history. A node below full opacity reports `opacity` as a 0–1 fraction and `opacityPct` in the 0–100 % scale the drawing tools and object.setProps take: pass `opacityPct` back, never `opacity`. On a large document scope it: depth 0 for the layer skeleton, ids for just those nodes, kind for every node of one kind, limit/offset to page. `uid` names the document (unique while the server or app runs) and `backend` says where the tools act: kind \"remote\" is a running desktop app (desktopWindow: true), \"headless\" an in-process session no window shows. inspect_document returns the same summary.",
+            "Summary of the active document, including artboards, layer tree, selection and history. A node below full opacity reports `opacity` as a 0–1 fraction and `opacityPct` in the 0–100 % scale the drawing tools and object.setProps take: pass `opacityPct` back, never `opacity`. On a large document scope it: depth 0 for the layer skeleton, ids for just those nodes, kind for every node of one kind, limit/offset to page. `uid` names the document (unique while the server or app runs) and `backend` says where the tools act: kind \"remote\" is a running desktop app (desktopWindow: true), \"headless\" an in-process session no window shows. `documents` lists the open documents ({uid, title, path, dirty, active}); with none open the reply is `documentOpen: false`, `documents: []` and `backend`, so it always answers. `lastRequestId` and `recentRequests` ({requestId, calls, agoMs}, the latest first) list the request_ids of calls that ran: after a lost reply, look for yours, then send the call again with it. inspect_document returns the same summary.",
             obj(inspect_props(), &[]),
             true,
         ),
@@ -369,7 +380,7 @@ pub fn tool_definitions() -> Vec<Value> {
             "open_file",
             "Open file",
             &format!(
-                "Open a file as a new, active document: .{} (see run_command document.formats). Templates (.ait, native templates) open as a new untitled document. The reply's `warnings` say what didn't come in as it was (an EPS shown as its preview image says why its PostScript couldn't be read). A file of an extension no built-in format reads opens with the installed importer plug-in that lists it; `importer` names the importer to use (File › Open With), also for an extension a built-in format reads, and `params` gives that importer's parameters.",
+                "Open a file as a new, active document: .{} (see run_command document.formats). A file that is already open isn't opened again: its tab comes to the front as it is (`alreadyOpen: true`, `uid`, `dirty`); pass `reload: true` to read the saved file again, e.g. to check what a save wrote. Templates (.ait, native templates) open as a new untitled document. The reply's `warnings` say what didn't come in as it was (an EPS shown as its preview image says why its PostScript couldn't be read). A file of an extension no built-in format reads opens with the installed importer plug-in that lists it; `importer` names the importer to use (File › Open With), also for an extension a built-in format reads, and `params` gives that importer's parameters.",
                 OPEN_EXTS.join(", .")
             ),
             obj(
@@ -377,6 +388,8 @@ pub fn tool_definitions() -> Vec<Value> {
                     "path": string("File path"),
                     "importer": string("An importer plug-in's format id, plugin.<id> (see run_command document.formats), which must list the file's extension (default: the built-in format that reads the file, else the first importer by id that lists its extension)"),
                     "params": {"type": "object", "description": "The importer plug-in's parameters (see run_command plugin.list; default: the defaults its manifest declares)"},
+                    "reload": {"type": "boolean", "description": "A file already open is brought to the front as it is (`alreadyOpen: true`, its unsaved changes kept); with reload: true it is read again from the disk into its tab as a new document (a new `uid`, `reloaded: true`)"},
+                    "discardChanges": {"type": "boolean", "description": "With reload: a tab with unsaved changes is reloaded only with this, and they are lost (`discardedChanges: true`); without it the reload is refused"},
                 }),
                 &["path"],
             ),

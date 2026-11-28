@@ -711,3 +711,24 @@ mod input {
 
 #[cfg(test)]
 mod tests;
+
+/// The document `old` took the uid `new` (`document.reload`): its windows and views follow it
+/// (its floating windows, the current and presented ones, the tab a window was dragged from).
+pub(crate) fn rekey(app: &mut VansoncraftApp, old: u64, new: u64) {
+    let moved = |k: &mut (u64, u32)| {
+        if k.0 == old {
+            k.0 = new;
+        }
+    };
+    let windows = &mut app.canvas.windows;
+    for u in windows.known.iter_mut().filter(|u| **u == old) {
+        *u = new;
+    }
+    windows.current.as_mut().map(moved);
+    windows.presented.iter_mut().flatten().for_each(moved);
+    for w in app.ui.floating.iter_mut().filter(|w| w.uid == old) {
+        w.uid = new;
+    }
+    app.ui.tab_document.as_mut().map(moved);
+    views::rekey(app, old, new);
+}

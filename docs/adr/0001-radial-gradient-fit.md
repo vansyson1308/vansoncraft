@@ -50,8 +50,9 @@ makes relies on.
    - `paint.editGradient` with `kind: "radial"` or `aspect`;
    - the steps of `command.batch` and `action.batch`.
 
-   It is skipped for a desktop app older than the server. An app from before `fit` (0.25.0)
-   ignores the key anyway and draws the circle, since it doesn't check those commands' keys.
+   It is skipped for a desktop app whose `app.identity` doesn't name `radialFit` in its
+   `features` (ADR 0002). An app from before `fit` (0.25.0) would ignore the key anyway and draw
+   the circle, since it doesn't check those commands' keys.
 6. **The app's own panels keep the circle.** The Gradient panel and the Gradient tool send no
    `fit`.
 

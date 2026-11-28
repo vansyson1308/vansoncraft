@@ -10,6 +10,14 @@ impl VansoncraftApp {
     /// to the documents by the uid each was synced with, a closed document's view is dropped and a
     /// new document gets its saved view.
     pub fn sync_views(&mut self) {
+        // A document reloaded in its tab took a new uid: its views and windows go with it first.
+        // A rename a rolled-back batch undid (the old uid is open again) moves nothing.
+        for (old, new) in self.session.take_renamed_uids() {
+            let open = |uid: u64| self.session.documents().iter().any(|d| d.uid == uid);
+            if open(new) && !open(old) {
+                self.rekey_document(old, new);
+            }
+        }
         let docs = self.session.documents();
         if self.view_uids.len() == self.views.len() && docs.iter().map(|d| d.uid).ne(self.view_uids.iter().copied()) {
             let mut old: Vec<Option<View>> = std::mem::take(&mut self.views).into_iter().map(Some).collect();
@@ -190,5 +198,16 @@ impl VansoncraftApp {
         let b = vansoncraft_geom::union_opt(st.doc.art_bounds(), boards);
         self.canvas.content_bounds = Some((key, b));
         b
+    }
+}
+
+impl VansoncraftApp {
+    /// The document `old` took the uid `new` (`document.reload`): its views, Window › New Window
+    /// views and window follow it, as if it had kept its uid.
+    pub(crate) fn rekey_document(&mut self, old: u64, new: u64) {
+        for u in self.view_uids.iter_mut().filter(|u| **u == old) {
+            *u = new;
+        }
+        crate::doc_windows::rekey(self, old, new);
     }
 }

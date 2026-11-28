@@ -245,3 +245,14 @@ pub(crate) fn window_param(app: &VansoncraftApp, p: &Value) -> Result<Option<Win
     };
     Ok(Some((i, n)))
 }
+
+/// The document `old` took the uid `new` (`document.reload`): its views follow it.
+pub(crate) fn rekey(app: &mut VansoncraftApp, old: u64, new: u64) {
+    let views = &mut app.canvas.windows.views;
+    if let Some(n) = views.shown.remove(&old) {
+        views.shown.insert(new, n);
+    }
+    for o in views.others.iter_mut().filter(|o| o.uid == old) {
+        o.uid = new;
+    }
+}

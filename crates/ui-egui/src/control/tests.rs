@@ -897,3 +897,108 @@ fn dialog_set_refuses_a_field_the_dialog_does_not_have() {
     app.ui.dialog = None;
     assert_eq!(input_request(&mut app, "ui.dialog.set", json!({"field": "name", "value": "A"}))["error"], "no dialog open");
 }
+
+/// VC-15: a request whose idempotency key came before gets the first reply and runs nothing
+/// again, whichever connection or server process sent it; `app.requests` lists the ids.
+#[test]
+fn a_request_sent_again_with_its_key_runs_once() {
+    let mut app = VansoncraftApp::new(Session::new(), Services::default());
+    app.run("file.new", json!({"width": 200, "height": 200})).unwrap();
+    for x in [0, 20] {
+        app.run("shape.rectangle", json!({"x": x, "y": 0, "width": 5, "height": 5})).unwrap();
+    }
+    let steps = |app: &VansoncraftApp| app.session.active().unwrap().history.undo.len();
+    let before = steps(&app);
+    let undo = json!({"command": "edit.undo", "params": {}, "idempotencyKey": "undo-1#0"});
+    let first = input_request(&mut app, "engine.execute", undo.clone());
+    assert_eq!(first["ok"], true, "{first}");
+    let again = input_request(&mut app, "engine.execute", undo);
+    assert_eq!(again["result"]["replayed"], true, "{again}");
+    assert_eq!(again["result"]["undone"], first["result"]["undone"]);
+    assert_eq!(steps(&app), before - 1, "undone once");
+    // Another key runs.
+    input_request(&mut app, "engine.execute", json!({"command": "edit.undo", "params": {}, "idempotencyKey": "undo-2#0"}));
+    assert_eq!(steps(&app), before - 2);
+    // The key never reaches the command (whose params are checked), and a bad one is refused.
+    let r = input_request(&mut app, "app.save", json!({"path": "", "idempotencyKey": 3}));
+    assert!(r["error"].as_str().unwrap().contains("`idempotencyKey` must be a string"), "{r}");
+    // A request that failed left no key: its retry runs (here it fails again, nothing to undo).
+    let empty = json!({"command": "edit.undo", "params": {}, "idempotencyKey": "undo-3#0"});
+    while !app.session.active().unwrap().history.undo.is_empty() {
+        app.run("edit.undo", json!({})).unwrap();
+    }
+    assert_eq!(input_request(&mut app, "engine.execute", empty.clone())["ok"], false);
+    app.run("shape.rectangle", json!({"x": 40, "y": 0, "width": 5, "height": 5})).unwrap();
+    let retried = input_request(&mut app, "engine.execute", empty);
+    assert_eq!((retried["ok"].as_bool(), retried["result"].get("replayed")), (Some(true), None), "{retried}");
+    // The key on another call is refused, and nothing runs.
+    let other = input_request(&mut app, "engine.execute", json!({"command": "edit.redo", "params": {}, "idempotencyKey": "undo-1#0"}));
+    assert!(other["error"].as_str().unwrap().contains("already used for another call"), "{other}");
+    let recent = input_request(&mut app, "app.requests", json!({}));
+    let ids: Vec<&str> = recent["result"]["recent"].as_array().unwrap().iter().filter_map(|e| e["requestId"].as_str()).collect();
+    assert_eq!(ids, ["undo-3", "undo-2", "undo-1"]);
+    // A client asks for the feature before it sends keys.
+    let me = input_request(&mut app, "app.identity", json!({}));
+    let features: Vec<&str> = me["result"]["features"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(features.contains(&"idempotencyKey") && features.contains(&"openReload"), "{me}");
+}
+
+/// VC-10: `app.open` of a file already open says it is (its tab as it is), and with `reload`
+/// reads the file again into that tab as a new document, never dropping unsaved changes unless
+/// told to.
+#[test]
+fn app_open_of_an_open_file_says_so_and_reloads_it_when_asked() {
+    let services = Services {
+        read: Some(Box::new(|p: &str| std::fs::read(p).map_err(|e| e.to_string()))),
+        write: Some(Box::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string()))),
+        ..Default::default()
+    };
+    let mut app = VansoncraftApp::new(Session::new(), services);
+    let d = std::env::temp_dir().join(format!("vc-control-reload-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("doc.vansoncraft").to_string_lossy().to_string();
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    app.run("shape.rectangle", json!({"x": 1, "y": 2, "width": 10, "height": 10})).unwrap();
+    app.run("file.saveAs", json!({"path": path})).unwrap();
+    let saved = app.session.doc().unwrap().doc.node_count();
+    let uid = app.session.doc().unwrap().uid;
+    app.run("shape.rectangle", json!({"x": 20, "y": 2, "width": 10, "height": 10})).unwrap();
+    let r = input_request(&mut app, "app.open", json!({"path": path}));
+    let res = &r["result"];
+    assert_eq!((res["alreadyOpen"].as_bool(), res["reloaded"].as_bool(), res["dirty"].as_bool()), (Some(true), Some(false), Some(true)), "{r}");
+    assert_eq!((res["uid"].as_u64(), res["activated"].as_bool()), (Some(uid), Some(true)));
+    assert!(res["hint"].as_str().unwrap().contains("reload: true"));
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));
+    assert!(r["error"].as_str().unwrap().contains("discardChanges: true"), "{r}");
+    assert_eq!(app.session.doc().unwrap().doc.node_count(), saved + 1, "left as it was");
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true, "discardChanges": true}));
+    let res = &r["result"];
+    assert_eq!((res["reloaded"].as_bool(), res["discardedChanges"].as_bool()), (Some(true), Some(true)), "{r}");
+    assert_ne!(res["uid"].as_u64(), Some(uid));
+    assert_eq!(app.session.documents().len(), 1, "never a second tab");
+    assert_eq!(app.session.doc().unwrap().doc.node_count(), saved);
+    // The tab keeps its view: the zoom set before the reload is still there.
+    app.sync_views();
+    app.views[0].zoom = 3.0;
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));
+    assert_eq!(r["result"]["reloaded"], true, "{r}");
+    assert_eq!(app.views[0].zoom, 3.0, "the view went with the document to its new uid");
+    // document.reload run as a command (the palette, engine.execute) keeps it too.
+    app.views[0].zoom = 2.0;
+    let r = input_request(&mut app, "engine.execute", json!({"command": "document.reload", "params": {}}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(app.views[0].zoom, 2.0);
+    // A floating window of the document stays open, showing it.
+    app.run("window.arrange.floatInWindow", json!({})).unwrap();
+    app.sync_views();
+    assert_eq!(app.ui.floating.len(), 1, "floated");
+    input_request(&mut app, "engine.execute", json!({"command": "document.reload", "params": {}}));
+    let uid_now = app.session.doc().unwrap().uid;
+    assert!(app.ui.floating.iter().any(|w| w.uid == uid_now), "the window shows the reloaded document");
+    // Not while a dialog acts on the document in front (#1694).
+    app.ui.dialog = Some(Dialog::new("saveOptions", json!({})));
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));
+    assert!(r["error"].as_str().unwrap().contains("a dialog or a drag is open"), "{r}");
+    app.ui.dialog = None;
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -20,6 +20,7 @@ mod pen;
 mod persp;
 mod place;
 mod protocol;
+mod reliability;
 mod speed;
 mod svg;
 mod verified;
@@ -1435,7 +1436,8 @@ fn remote_call_reports_nothing_sent_when_reconnect_is_refused() {
 #[test]
 fn headless_backend_methods() {
     let mut h = Headless::new();
-    assert!(h.call("document.inspect", json!({})).is_err(), "no document yet");
+    // No document yet: it says so (VC-06).
+    assert_eq!(h.call("document.inspect", json!({})).unwrap(), json!({"documentOpen": false, "documents": []}));
     h.call("engine.execute", json!({"command": "file.new", "params": {"width": 300, "height": 200}})).unwrap();
     let r = h.call("ui.render", json!({"scale": 2})).unwrap();
     assert_eq!((r["width"].as_u64(), r["height"].as_u64()), (Some(600), Some(400)));

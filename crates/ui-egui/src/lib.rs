@@ -171,6 +171,9 @@ pub struct VansoncraftApp {
     /// moves ([`native_menu::sync`]).
     run_count: u64,
     control_rx: Option<Receiver<ControlRequest>>,
+    /// The replies of control requests that carried an idempotency key (VC-15): the same key
+    /// again gets the first reply instead of running again ([`control::handle`]).
+    pub(crate) replies: vansoncraft_engine::replies::Replies,
     /// A `ui.pointer` request taken from the channel while synthetic input sent before it was not
     /// yet applied: it runs, ahead of the channel, on the first frame after that input is applied.
     deferred_control: Option<ControlRequest>,

@@ -152,6 +152,7 @@ mod recolor;
 mod recovery;
 mod reflecthit;
 mod registration;
+mod reload;
 mod repeat_edit;
 mod save;
 mod saveoptions;

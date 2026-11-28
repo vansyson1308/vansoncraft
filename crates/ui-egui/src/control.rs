@@ -1,13 +1,19 @@
 //! Programmatic control of the running app (agents, tests, MCP).
 //!
 //! Methods (JSON-lines over the host's transport):
-//! - `app.identity`: `{name: "VansonCraft", appId, version, pid, instance}`, so a client can tell this
-//!   app from another that listens on the same port, and a restart of it (`instance` is new each run)
+//! - `app.identity`: `{name: "VansonCraft", appId, version, pid, instance, features}`, so a client can
+//!   tell this app from another that listens on the same port, and a restart of it (`instance` is
+//!   new each run); `features` names what this app takes that an older one doesn't
+//!   (`idempotencyKey`, `openReload`)
+//! - `idempotencyKey` on any request (VC-15): a request whose key ran before with the same call
+//!   gets that reply, marked `replayed`, and runs nothing; the key on another call is refused
+//!   ([`vansoncraft_engine::replies`]); `app.requests` → `{recent: [{requestId, calls, agoMs}]}`
 //! - `engine.execute {command, params, expectDocument?}` / `ui.menu.invoke {command|id, params,
 //!   expectDocument?}`: run any command; with `expectDocument` (a uid from `document.inspect`) only
 //!   while that document is active, checked in the frame that runs it
 //! - `engine.commands`: engine + UI commands with enablement
-//! - `document.inspect`: document summary; `ui.inspect`: UI state
+//! - `document.inspect`: document summary (`{documentOpen: false, documents: []}` with none open);
+//!   `ui.inspect`: UI state
 //! - `ui.docking`: the panel layout in use, the open flyout, the focused panel and the docking
 //!   controls' rects
 //! - `ui.menu.list`: flattened menu tree
@@ -30,7 +36,10 @@
 //!   (`artboard`: its 0-based index, default the first; PNG with the pixels of a PNG export on
 //!   white; `traceViews: true` draws Image Trace objects in their View, as the canvas does; without
 //!   a path, or with `data: true`, as `pngBase64`)
-//! - `app.open {path}` (any readable format) / `app.save {path?, svg?: {…SVG options}}` / `app.quit`
+//! - `app.open {path, reload?, discardChanges?}` (any readable format; a file already open answers
+//!   `alreadyOpen: true` with its tab as it is, or with `reload: true` is read again into it as a new
+//!   document, a tab with unsaved changes only with `discardChanges: true`) /
+//!   `app.save {path?, svg?: {…SVG options}}` / `app.quit`
 //!   (`file.close`, `file.closeAll` and `app.quit` first open a `saveChanges` dialog for each
 //!   modified document: `ui.dialog.confirm` saves, set `discard: true` then confirm to discard)
 //! - `app.export {path?, format?, …document.export options}`: encoded by the engine, written through
@@ -508,8 +517,14 @@ pub fn identity() -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "pid": std::process::id(),
         "instance": instance(),
+        // What this app takes that an older one doesn't, so a client sends it only here.
+        "features": FEATURES,
     })
 }
+
+/// The features [`identity`] names: `idempotencyKey` on any request (VC-15) and `app.requests`;
+/// `reload` and `discardChanges` on `app.open` (VC-10); `fit` on radial gradients (VC-08).
+pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object
@@ -521,6 +536,31 @@ fn instance() -> &'static str {
         let keyed = std::collections::hash_map::RandomState::new();
         format!("{:016x}{:016x}", keyed.hash_one(std::process::id()), keyed.hash_one(std::time::SystemTime::now()))
     })
+}
+
+/// `app.open {reload: true}` of a file open in tab `index`: `document.reload` there, the tab
+/// brought to the front → `document.open`'s reply with `alreadyOpen`, `reloaded`, the new `uid`
+/// and `discardedChanges`.
+fn reload_open(app: &mut VansoncraftApp, index: usize, discard: bool) -> Result<Value, String> {
+    // Its views and windows follow it to its new uid (`sync_views`).
+    let r = app.run("document.reload", json!({"index": index, "discardChanges": discard}))?;
+    app.run("document.activate", json!({ "index": index }))?;
+    app.sync_views();
+    app.ui.home = None;
+    let st = app.session.documents().get(index).ok_or("the document closed while it was reloaded")?;
+    Ok(json!({
+        "index": index,
+        "title": st.title(),
+        "format": st.format,
+        "warnings": [],
+        "restored": false,
+        "activated": true,
+        "alreadyOpen": true,
+        "reloaded": true,
+        "uid": r.get("uid").cloned().unwrap_or(json!(st.uid)),
+        "dirty": st.is_dirty(),
+        "discardedChanges": r.get("discardedChanges").cloned().unwrap_or(json!(false)),
+    }))
 }
 
 /// `expectDocument` of a request that runs a command: the uid (`document.inspect`) of the document
@@ -540,10 +580,44 @@ fn expected_document(app: &VansoncraftApp, p: &Value) -> Result<(), String> {
     }
 }
 
+/// Answer `req`. A request with an idempotency key (`idempotencyKey`, VC-15) whose key ran
+/// before with the same call is not run again: it gets the first one's reply, marked `replayed`,
+/// or, when that reply came later or was too large to keep, an error saying it ran; the key on
+/// another call is refused. A request that failed left no key (nothing ran), and neither did one
+/// its caller gave up before it started. Requests are answered one at a time, so the first one
+/// has finished by then.
 pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlRequest) -> Outcome {
-    let p = &req.params;
+    let mut params = req.params.clone();
+    let key = match vansoncraft_engine::replies::take_key(&mut params) {
+        Ok(key) => key,
+        Err(e) => return err(e),
+    };
+    let Some(key) = key else { return respond(app, ctx, &req.method, &req.params) };
+    let now = crate::clock::now_ms();
+    let call = vansoncraft_engine::replies::call_print(&req.method, &params);
+    match app.replies.lookup(&key, call, now) {
+        vansoncraft_engine::replies::Lookup::Replay(reply) => return Outcome::Done(reply),
+        vansoncraft_engine::replies::Lookup::Mismatch => return err(vansoncraft_engine::replies::MISMATCH),
+        vansoncraft_engine::replies::Lookup::Full => return err(vansoncraft_engine::replies::FULL),
+        vansoncraft_engine::replies::Lookup::Run => {}
+    }
+    let outcome = respond(app, ctx, &req.method, &params);
+    match &outcome {
+        Outcome::Done(reply) => app.replies.keep_reply(&key, call, now, reply),
+        // A tool edit ran; its reply comes once the tool has applied it.
+        Outcome::AfterToolEdit { .. } => app.replies.keep_ran(&key, call, now),
+        // A screenshot may still be refused (too large, too many waiting): taking it again is
+        // harmless, so nothing is kept.
+        Outcome::Screenshot { .. } => {}
+    }
+    outcome
+}
+
+fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Value) -> Outcome {
     let s = |k: &str| p.get(k).and_then(Value::as_str);
-    match req.method.as_str() {
+    match method {
+        // The request ids of the keyed requests kept, newest first (VC-15).
+        "app.requests" => ok(json!({"recent": app.replies.recent(crate::clock::now_ms())})),
         "app.identity" => ok(identity()),
         "engine.execute" | "ui.menu.invoke" | "command" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
@@ -574,7 +648,7 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             let groups: Vec<_> = vansoncraft_tools::TOOL_GROUPS.iter().chain(vansoncraft_tools::addons::GROUPS).copied().collect();
             ok(serde_json::to_value(groups).unwrap_or_default())
         }
-        "ui.pointer" => pointer_events(app, ctx, req),
+        "ui.pointer" => pointer_events(app, ctx, &ControlRequest::new(method, p.clone()).0),
         "ui.key" => {
             let Some(k) = s("key").and_then(key_from) else { return err("unknown or missing `key`") };
             let m = match modifiers(p) {
@@ -605,7 +679,7 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             ctx.request_repaint();
             ok(Value::Null)
         }
-        "ui.click" | "ui.drag" => synthetic_click(app, ctx, req),
+        "ui.click" | "ui.drag" => synthetic_click(app, ctx, &ControlRequest::new(method, p.clone()).0),
         "ui.wheel" => {
             // Mouse wheel notches over screen point (x, y): `dy` up (+) or down, `dx` sideways
             // (`unit: "point"` for trackpad-like points), with modifiers as `ui.click` takes them.
@@ -640,7 +714,7 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             ctx.request_repaint();
             ok(Value::Null)
         }
-        "ui.set" => set_ui(app, req),
+        "ui.set" => set_ui(app, &ControlRequest::new(method, p.clone()).0),
         "ui.dialog.set" => match app.ui.dialog.as_mut() {
             Some(d) => {
                 let fields = match dialog_fields(p) {
@@ -760,6 +834,25 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
                 None => ok(with_data(json!({"width": img.width, "height": img.height}), Some(&png))),
             }
         }
+        // `reload`: a file already open is read again into its tab, as a new document (VC-10).
+        // A named importer opens the file with it (File › Open With), reload or not.
+        "app.open"
+            if crate::menus::opt_bool(p, "reload").ok().flatten() == Some(true)
+                && p.get("importer").is_none_or(Value::is_null)
+                && s("path").and_then(|path| crate::io::document_index_for_path(app, path)).is_some() =>
+        {
+            let Some(index) = s("path").and_then(|path| crate::io::document_index_for_path(app, path)) else { return err("not open") };
+            // A dialog's OK, or a drag, acts on the document in front (#1694): no other one comes
+            // to the front meanwhile.
+            if !crate::opening::may_switch(app) {
+                return err("a dialog or a drag is open in the app: finish it, then reload the file");
+            }
+            let discard = match crate::menus::opt_bool(p, "discardChanges") {
+                Ok(d) => d == Some(true),
+                Err(e) => return err(e),
+            };
+            wrap(reload_open(app, index, discard))
+        }
         "app.open" => match p.get("importer").filter(|v| !v.is_null()) {
             // The importer's parameters, else their defaults: automation gets no dialog asking for them.
             Some(importer) => {
@@ -786,7 +879,6 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             if let Some(o) = p.as_object_mut() {
                 o.remove("wait");
             }
-            let method = req.method.as_str();
             // The key check of `document.export` or `document.save` runs before the file is written.
             let checked = if method == "app.export" { "document.export" } else { "document.save" };
             if let Err(e) = crate::menus::check_params(&app.session, checked, &p) {
