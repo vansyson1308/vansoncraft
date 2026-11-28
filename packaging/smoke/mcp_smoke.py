@@ -260,9 +260,11 @@ def desktop(args, report):
     m.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     report["desktop_initialize_s"] = round(time.monotonic() - t0, 3)
     first = m.request("tools/call", {"name": "doc_inspect", "arguments": {}})
-    if first.get("isError"):
-        # The window shows its Home screen: start a document in it, as an agent would.
-        check("no document open" in text_of(first), f"no document open yet: {text_of(first)[:120]}")
+    # The window shows its Home screen: doc_inspect says so (`documentOpen: false`, VC-06, 0.26.0;
+    # 0.25.0 answered with an error), and an agent starts a document in it.
+    none_open = "no document open" in text_of(first) if first.get("isError") else json_of(first).get("documentOpen") is False
+    if first.get("isError") or none_open:
+        check(none_open, f"no document open yet: {text_of(first)[:120]}")
         m.tool("command_run", {"id": "file.new", "params": {"width": 600, "height": 400}})
     doc = json_of(m.tool("doc_inspect"))
     backend = doc.get("backend", {})
