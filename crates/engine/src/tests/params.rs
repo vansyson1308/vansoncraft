@@ -59,7 +59,11 @@ fn an_unknown_key_is_named_with_the_nearest_accepted_one() {
         "unknown parameter `colour`; the command takes: x1, y1, x2, y2, fill"
     );
     for (id, ok) in [
-        ("file.new", json!({"width": 300, "title": "a", "artboardLayout": {"anything": 1}})),
+        ("file.new", json!({"width": 300, "title": "a", "artboardLayout": {"layout": "row"}})),
+        // An object the command refuses an unknown key in itself: its own message (VC-16).
+        ("file.new", json!({"artboardLayout": {"anything": 1}})),
+        // An object inside a value whose keys are data: any key (VC-16).
+        ("dataset.new", json!({"name": "a", "values": {"anything": 1}})),
         ("file.new", json!({})),
         ("file.new", json!(null)),
         // Keys listed by reference, and any key where the description says so.
@@ -487,9 +491,9 @@ fn a_malformed_object_id_is_not_reported_as_missing() {
 /// A command that takes the keys of one that isn't checked yet isn't checked either.
 #[test]
 fn a_reference_to_an_unchecked_command_is_unchecked() {
-    assert!(UNCHECKED.contains(&"paint.setFill") && !UNCHECKED.contains(&"paint.setStroke"), "pick another pair");
-    assert!(check_params("paint.setStroke", &json!({"zzz": 1})).is_ok());
-    assert!(check_keys("x", "{a, …as paint.setFill}", &json!({"zzz": 1})).is_ok());
+    assert!(UNCHECKED.contains(&"effect.apply") && !UNCHECKED.contains(&"appearance.addEffect"), "pick another pair");
+    assert!(check_params("appearance.addEffect", &json!({"zzz": 1})).is_ok());
+    assert!(check_keys("x", "{a, …as effect.apply}", &json!({"zzz": 1})).is_ok());
 }
 
 #[test]
@@ -602,5 +606,167 @@ fn journal_entries_pass_the_check() {
     assert!(s.journal.iter().count() >= 5);
     for (id, params) in s.journal.iter() {
         assert!(check_params(id, params).is_ok(), "{id} {params}");
+    }
+}
+
+/// VC-16: the keys of the objects inside a value are checked as the top level's are, each named
+/// by its path, with the key it may have meant.
+#[test]
+fn keys_inside_objects_are_checked_and_named_by_their_path() {
+    assert_eq!(
+        refusal("path.create", json!({"anchors": [{"x": 0, "y": 0}, {"x": 5, "y": 5, "inn": [1, 1]}]})),
+        "unknown parameter `anchors[1].inn`; did you mean `anchors[1].in`?"
+    );
+    assert_eq!(
+        refusal("path.setAnchors", json!({"id": 2, "subpaths": [{"closed": true, "anchors": [{"x": 0, "y": 0, "zoom": 1}]}]})),
+        "unknown parameter `subpaths[0].anchors[0].zoom`; `subpaths[0].anchors[0]` takes: x, y, in, out, smooth"
+    );
+    assert_eq!(
+        refusal("text.replaceFont", json!({"from": {"family": "A", "styel": "Bold"}, "to": {"family": "B"}})),
+        "unknown parameter `from.styel`; did you mean `from.style`?"
+    );
+    // What the descriptions name passes, at every level.
+    assert!(check_params("text.replaceFont", &json!({"from": {"family": "A", "style": "Bold"}, "to": {"family": "B"}})).is_ok());
+    assert!(check_params("path.create", &json!({"anchors": [{"x": 0, "y": 0, "in": [1, 1], "out": [2, 2]}]})).is_ok());
+    // A value the description gives as something else than an object passes to the command.
+    assert!(check_params("path.create", &json!({"anchors": "M0 0"})).is_ok());
+}
+
+/// VC-16, the reproduction: a radial gradient whose `kind` was written `type` drew a linear one,
+/// silently.
+#[test]
+fn a_misspelt_gradient_key_is_refused_with_the_key_it_meant() {
+    let radial = json!({"type": "radial", "stops": [{"offset": 0, "color": "#ff0000"}, {"offset": 1, "color": "#ff0000"}]});
+    assert_eq!(refusal("paint.setFill", json!({"gradient": radial})), "unknown parameter `gradient.type`; did you mean `gradient.kind`?");
+    // paint.setStroke takes paint.setFill's keys, the gradient's too.
+    assert_eq!(refusal("paint.setStroke", json!({"gradient": radial})), "unknown parameter `gradient.type`; did you mean `gradient.kind`?");
+    let stops = json!({"kind": "radial", "stops": [{"offset": 0, "color": "#ff0000"}, {"offset": 1, "color": "#ff0000", "opactiy": 0}]});
+    assert_eq!(
+        refusal("paint.setFill", json!({"gradient": stops})),
+        "unknown parameter `gradient.stops[1].opactiy`; did you mean `gradient.stops[1].opacity`?"
+    );
+    // Through `execute`, nothing changes.
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
+    let before = s.doc().unwrap().doc.clone();
+    assert!(s.execute("paint.setFill", &json!({"gradient": radial})).is_err());
+    assert_eq!(s.doc().unwrap().doc, before);
+    // Saved steps still play: a key no description names passes there.
+    assert!(s.replay("paint.setFill", &json!({"gradient": {"kind": "radial", "legacyKey": 1}})).is_ok());
+    // `aligned`, which paint.setFill reads with `item`, is taken.
+    assert!(check_params("paint.setFill", &json!({"ids": [2], "item": 0, "aligned": true, "color": "#ff0000"})).is_ok());
+    assert!(check_params("paint.setStroke", &json!({"ids": [2], "item": 0, "aligned": false, "none": true})).is_ok());
+    // What the app writes for a gradient (every key, the freeform points and ink plates too) passes.
+    for g in [
+        json!({"kind": "radial", "fit": "ellipse", "angle": 0, "method": "perceptual", "spread": "reflect", "repeats": 2, "dither": true}),
+        json!({"kind": "linear", "stops": [{"offset": 0, "color": "#000000", "midpoint": 0.5, "plates": [0.5, 0, 0, 0]}, {"offset": 1, "color": "#ffffff"}]}),
+        json!({"kind": "freeform", "freeform": {"points": [{"at": [1, 1], "color": "#ff0000"}], "mode": "points"}}),
+    ] {
+        assert!(check_params("paint.setFill", &json!({"gradient": g})).is_ok(), "{g}");
+    }
+}
+
+/// VC-16: an object inside a value whose keys are data (a variable's name, an axis tag) or that
+/// another check reads takes any key; only the listed objects are checked key by key.
+#[test]
+fn objects_whose_keys_are_data_take_any_key() {
+    assert!(check_params("dataset.new", &json!({"name": "A", "values": {"Title": "x", "Badge": true}})).is_ok());
+    assert!(check_params("print.preview", &json!({"settings": {"copies": 2}})).is_ok());
+    assert!(check_params("text.setRangeStyle", &json!({"fontAxes": {"opsz": 12}})).is_ok());
+    assert!(check_params("dimension.create", &json!({"source": {"kind": "angle", "first": {}, "second": {}}})).is_ok());
+}
+
+/// VC-16: every object inside a value that a description names key by key is accounted for:
+/// checked ([`NESTED_CHECKED`]), read by another check, of a command not checked yet, or open
+/// with the reason; and each checked one refuses a key it doesn't name at its top (deeper levels
+/// are covered by the tests above).
+#[test]
+fn every_object_inside_a_value_is_accounted_for() {
+    use crate::cmd::params::{NESTED_CHECKED, entry_rest};
+    // Read by another check: export and save options, an effect's params, a batch's steps.
+    const ELSEWHERE: &[&str] = &[
+        "action.batch",
+        "appearance.addEffect",
+        "command.batch",
+        "document.export",
+        "document.exportEps",
+        "document.exportForScreens",
+        "document.exportPdf",
+        "document.exportPresets.save",
+        "document.save",
+        "effect.apply",
+        "effect.setParams",
+    ];
+    // The command refuses an unknown key in them itself, with its own message; their keys are
+    // data; or their description doesn't name each key yet (with the reason).
+    const OPEN: &[(&str, &str, &str)] = &[
+        ("addon.color.filter", "params", "an effect's params"),
+        ("artboard.setProps", "artboards", "not yet checked against the code that reads each artboard's fields"),
+        ("brush.new", "params", "the brush's definition fields"),
+        ("brush.options", "params", "the brush's fields"),
+        ("charStyle.edit", "attrs", "character attributes, refused one by one by the command"),
+        ("charStyle.new", "attrs", "character attributes, refused one by one by the command"),
+        ("charStyle.setAttrs", "attrs", "character attributes, refused one by one by the command"),
+        ("dataset.new", "values", "variable names"),
+        ("dataset.set", "values", "variable names"),
+        ("dimension.create", "options", "the command refuses an unknown option itself, with its own message"),
+        ("dimension.create", "source", "one of several objects, by its kind"),
+        ("document.setup", "quotes", "the command refuses an unknown key itself, with its own message"),
+        ("document.setup", "subscript", "the command refuses an unknown key itself, with its own message"),
+        ("document.setup", "superscript", "the command refuses an unknown key itself, with its own message"),
+        ("object.mesh.movePoints", "items", "not yet checked against the code that reads each item"),
+        ("object.mesh.setPointColor", "items", "not yet checked against the code that reads each item"),
+        ("file.new", "artboardLayout", "the command refuses an unknown key itself, with its own message"),
+        ("file.print", "settings", "print.setup's settings, which a reference can't name"),
+        ("imageTrace.make", "savedPreset", "the saved Image Trace settings"),
+        ("imageTrace.make", "params", "the command refuses an unknown setting itself, with its own message"),
+        ("imageTrace.presets.save", "params", "the Image Trace settings, read and checked by the command"),
+        ("importMatches.set", "matches", "its description puts a value (`\"\"`) where a key would start"),
+        ("paraStyle.edit", "attrs", "paragraph attributes, refused one by one by the command"),
+        ("paraStyle.new", "attrs", "paragraph attributes, refused one by one by the command"),
+        ("paraStyle.setAttrs", "attrs", "paragraph attributes, refused one by one by the command"),
+        ("plugin.run", "params", "the plug-in's own"),
+        ("prefs.set", "values", "preference names, checked by the command"),
+        ("print.presets.save", "settings", "print.setup's settings, which a reference can't name"),
+        ("print.preview", "settings", "print.setup's settings, which a reference can't name"),
+        ("script.run", "answers", "the command refuses an unknown key itself, with its own message"),
+        ("script.run", "args", "the script's own"),
+        ("text.create", "area", "it takes text.areaOptions' keys, and that description names any key"),
+        ("text.reshapeArea", "items", "not yet checked against the code that reads each item"),
+        ("type.compositeFonts.export", "fonts", "the command refuses an unknown key itself, with its own message"),
+        ("type.compositeFonts.set", "fonts", "parts take the composite font keys the command reads"),
+        ("view.saved.edit", "edits", "the command refuses an unknown key itself, with its own message"),
+    ];
+    let mut unaccounted = vec![];
+    let mut refused = vec![];
+    for spec in command_specs() {
+        let Ok(parsed) = doc_keys(spec.params) else { continue };
+        for key in parsed.keys {
+            let Some(rest) = entry_rest(spec.params, key) else { continue };
+            let value = rest.trim_start().trim_start_matches('?').trim_start();
+            let Some(value) = value.strip_prefix(':').map(str::trim_start) else { continue };
+            let list = value.starts_with("[{");
+            if !list && !value.starts_with('{') {
+                continue;
+            }
+            let id = spec.id;
+            if NESTED_CHECKED.contains(&(id, key)) {
+                let bogus = if list { json!({ key: [{"zzBogus": 1}] }) } else { json!({ key: {"zzBogus": 1} }) };
+                let at = if list { format!("`{key}[0].zzBogus`") } else { format!("`{key}.zzBogus`") };
+                match check_params(id, &bogus) {
+                    Err(EngineError::BadParams { msg, .. }) if msg.contains(&format!("unknown parameter {at}")) => {}
+                    other => refused.push(format!("{id} {key}: {other:?}")),
+                }
+            } else if !(ELSEWHERE.contains(&id) || UNCHECKED.contains(&id) || OPEN.iter().any(|(c, k, _)| *c == id && *k == key)) {
+                unaccounted.push(format!("{id} {key}"));
+            }
+        }
+    }
+    assert!(unaccounted.is_empty(), "objects inside values neither checked nor accounted for:\n{}", unaccounted.join("\n"));
+    assert!(refused.is_empty(), "checked objects that took a key they don't name:\n{}", refused.join("\n"));
+    for (id, key) in NESTED_CHECKED {
+        assert!(find_command(id).is_some_and(|c| entry_rest(c.params, key).is_some()), "{id} {key}: no such entry");
+        assert!(!UNCHECKED.contains(id), "{id} isn't checked yet");
     }
 }

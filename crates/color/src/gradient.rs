@@ -842,6 +842,31 @@ impl GradientGeom {
         }
     }
 
+    /// A radial gradient placed on the ellipse inscribed in `b` (VC-08): centred, its vector
+    /// reaching that ellipse and its extent across the vector reaching it too (aspect = the box's
+    /// height / width for a horizontal vector), so the last stop lands on the edge of an ellipse
+    /// drawn in the same box. The vector runs along the axis of the box nearest `angle_deg`
+    /// (0, 90, 180 or 270 degrees): a radial gradient without a focal point looks the same at any
+    /// angle, and only on an axis does its ellipse match the box's. `aspect`, when given,
+    /// replaces the extent across the vector (as a ratio of the radius). None when the box has no
+    /// area or isn't finite.
+    pub fn fit_ellipse(b: Rect, angle_deg: f64, aspect: Option<f64>) -> Option<Self> {
+        let (rx, ry) = (b.width() / 2.0, b.height() / 2.0);
+        if !(rx.is_finite() && ry.is_finite() && rx > 0.0 && ry > 0.0 && angle_deg.is_finite()) {
+            return None;
+        }
+        let quarter = (angle_deg / 90.0).round().rem_euclid(4.0);
+        // y points down: 90 degrees (counter-clockwise as seen) is up.
+        let (d, along, across) = match quarter as u8 {
+            1 => (Vec2::new(0.0, -1.0), ry, rx),
+            2 => (Vec2::new(-1.0, 0.0), rx, ry),
+            3 => (Vec2::new(0.0, 1.0), ry, rx),
+            _ => (Vec2::new(1.0, 0.0), rx, ry),
+        };
+        let aspect = aspect.unwrap_or(across / along);
+        aspect.is_finite().then(|| Self { start: b.center(), end: b.center() + d * along, aspect, focal: None })
+    }
+
     /// Map the placement through `a` so the gradient follows its object exactly.
     ///
     /// Linear (and freeform) gradients keep their isolines: the new vector is the normal to the

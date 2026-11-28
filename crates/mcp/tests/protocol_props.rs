@@ -560,7 +560,8 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 24, failure_persistence: None, ..ProptestConfig::default() })]
 
     /// Random engine command sequences through `run_command` keep the document valid and the
-    /// server responsive; the result equals running the same commands on a local session.
+    /// server responsive; the result equals running the same commands on a local session, with
+    /// the defaults the MCP tools give agents (`vansoncraft_mcp::agent_defaults`).
     #[test]
     fn run_command_sequences_match_local_session(ops in arb_ops(5..40)) {
         let mut srv = server();
@@ -575,7 +576,10 @@ proptest! {
         prop_assume!(d_remote == d_local);
         for op in &ops {
             let (id, params) = op.command(&local);
-            let a = local.execute(&id, &params).is_ok();
+            // The engine as the MCP tools run it: with the defaults they give agents (VC-08).
+            let mut as_mcp = params.clone();
+            vansoncraft_mcp::agent_defaults(&id, &mut as_mcp);
+            let a = local.execute(&id, &as_mcp).is_ok();
             let v = call(&mut srv, "run_command", json!({"command": id, "params": params}));
             let b = v["result"]["isError"] != json!(true);
             prop_assert_eq!(a, b, "`{}` {}: local ok={} mcp ok={} ({})", id, params, a, b, v);

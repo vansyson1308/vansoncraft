@@ -5,10 +5,12 @@
 //! `{name} | {names: […]}`. Each entry of an object starts with a key, or with alternatives split
 //! by `|`; a `?` marks an optional one, and a `:`, `=` or `(` starts what the entry says about it. An entry that starts
 //! with `…` stands for keys listed elsewhere: those of each command it names after `as` or `of`
-//! (`…settings as file.new`), or, naming none, any key (the options of the format an export picks). Objects inside a value aren't
-//! described key by key, so only the top level is checked, except in the options of an export, a
-//! save or Export for Screens: those are checked against the options of the formats the command
-//! can write, in `marks`, `bleed` and the other objects too ([`check_export_options`]).
+//! (`…settings as file.new`), or, naming none, any key (the options of the format an export picks).
+//! The objects inside a value that [`NESTED_CHECKED`] lists are checked key by key too, at every
+//! level their description names (`gradient.stops[1].opacty`, VC-16); the options of an export, a save or Export for Screens
+//! are checked against the options of the formats the command can write, in `marks`, `bleed` and
+//! the other objects too ([`check_export_options`]); other objects inside values are the
+//! command's to read.
 //!
 //! [`Session::execute`] answers a key the description doesn't name with a parameter error
 //! ([`check_params`]), for every caller (the app, the control channel, MCP, the CLI) and for the
@@ -233,6 +235,20 @@ fn nearest<'a>(key: &str, keys: &[&'a str]) -> Option<&'a str> {
     (near.0 <= most).then_some(near.1)
 }
 
+/// Keys agents write for one a description names under another name (VC-16): `type` for a
+/// gradient's `kind`, `colour` for `color`, `alpha` for `opacity`, `position` for a stop's
+/// `offset`.
+const SYNONYMS: &[(&str, &str)] = &[("type", "kind"), ("colour", "color"), ("alpha", "opacity"), ("position", "offset"), ("pos", "offset")];
+
+/// The key of `keys` that `key` most likely meant: the nearest one ([`nearest`]), else the one it
+/// is a common synonym of.
+fn suggestion<'a>(key: &str, keys: &[&'a str]) -> Option<&'a str> {
+    nearest(key, keys).or_else(|| {
+        let lower = key.to_ascii_lowercase();
+        SYNONYMS.iter().find(|(from, _)| *from == lower).and_then(|(_, to)| keys.iter().find(|k| *k == to).copied())
+    })
+}
+
 /// `params` has only keys the description `doc` of command `id` names, or the parameter error
 /// naming the first one it doesn't, with the nearest accepted key or the accepted ones.
 pub fn check_keys(id: &str, doc: &'static str, params: &Value) -> Result<()> {
@@ -240,17 +256,192 @@ pub fn check_keys(id: &str, doc: &'static str, params: &Value) -> Result<()> {
     if given.is_empty() {
         return Ok(());
     }
-    let Some(keys) = accepted(doc, 0) else { return Ok(()) };
-    match given.keys().find(|k| !keys.contains(&k.as_str())) {
-        Some(key) => Err(unknown(id, key, &keys)),
-        None => Ok(()),
+    // A description with a `…` entry naming no command takes any key at the top level; the
+    // objects inside values it names are still checked.
+    if let Some(keys) = accepted(doc, 0)
+        && let Some(key) = given.keys().find(|k| !keys.contains(&k.as_str()))
+    {
+        return Err(unknown(id, key, &keys));
     }
+    for (key, value) in given {
+        // Most keys hold no object that is checked: no description is read for them.
+        if !NESTED_CHECKED.iter().any(|(_, k)| k == key) {
+            continue;
+        }
+        if let Some((owner, rest)) = nested_entry(id, doc, key, 0)
+            && NESTED_CHECKED.iter().any(|(c, k)| *c == owner && k == key)
+        {
+            check_nested(id, key, rest, value, 0)?;
+        }
+    }
+    Ok(())
+}
+
+/// The objects inside values whose keys are checked (VC-16), as `(command, key)`: each one's
+/// description was checked against the code that reads it and the app's calls that write it, at
+/// every level inside it, and names every key they take, and the command would otherwise ignore
+/// a key it doesn't read. An object inside a value that isn't listed is the command's to read:
+/// the command refuses an unknown key itself, with its own message; its keys are data (a
+/// variable's or an axis's name, a plug-in's or a script's own); another check reads it
+/// ([`check_export_options`], [`check_effect_params`], the steps of a batch); or its description
+/// doesn't yet name each key
+/// (`tests::params::every_object_inside_a_value_is_accounted_for` lists which and why). A command
+/// that takes the keys of another (`…as paint.setFill`) checks them as that one does.
+pub(crate) const NESTED_CHECKED: &[(&str, &str)] = &[
+    ("addon.pathtools.cornerRemove", "items"),
+    ("addon.pathtools.cornerSet", "items"),
+    ("library.createGroup", "items"),
+    ("links.relink", "paths"),
+    ("paint.setFill", "gradient"),
+    ("path.create", "anchors"),
+    ("path.curvature", "points"),
+    ("path.freehand", "connect"),
+    ("path.freehand", "extend"),
+    ("path.freehand", "redraw"),
+    ("path.setAnchors", "subpaths"),
+    ("print.setup", "settings"),
+    ("recolor.reduce", "preserve"),
+    ("select.anchorsMany", "items"),
+    ("text.editRange", "runs"),
+    ("text.findFontFiles", "fonts"),
+    ("text.replaceFont", "from"),
+    ("text.replaceFont", "to"),
+];
+
+/// The command whose description names `key` (`id`, whose description is `doc`, or a command its
+/// `…as` entries name) and the text after the key in its entry ([`entry_rest`]).
+pub(crate) fn nested_entry<'a>(id: &'a str, doc: &'static str, key: &str, depth: usize) -> Option<(&'a str, &'static str)> {
+    if let Some(rest) = entry_rest(doc, key) {
+        return Some((id, rest));
+    }
+    if depth > 4 {
+        return None;
+    }
+    let parsed = doc_keys(doc).ok()?;
+    parsed.more.iter().flat_map(|more| named_commands(more)).find_map(|spec| nested_entry(spec.id, spec.params, key, depth + 1))
+}
+
+/// The text after the key of the entry of `doc`'s params object (the objects it takes instead
+/// included) that names `key`: `?: {kind?, …}` for `gradient?: {kind?, …}`. None when no entry
+/// names it directly (a key taken through a `…` entry).
+pub(crate) fn entry_rest<'a>(doc: &'a str, key: &str) -> Option<&'a str> {
+    let mut rest = doc;
+    while let Ok((body, after)) = object_body(rest) {
+        if let Some(found) = entries_rest(body, key) {
+            return Some(found);
+        }
+        rest = after.trim_start().strip_prefix("or ").or_else(|| after.trim_start().strip_prefix("| ")).filter(|r| r.starts_with('{'))?;
+    }
+    None
+}
+
+/// [`entry_rest`] in the entries of one object body.
+fn entries_rest<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+    for entry in split_top(body, ',').into_iter().map(str::trim_start) {
+        for alternative in split_top(entry, '|') {
+            let alternative = alternative.trim_start();
+            let name: &str = alternative.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or_default();
+            if !name.is_empty() && name == key {
+                return alternative.get(name.len()..);
+            }
+        }
+    }
+    None
+}
+
+/// The object a value's description `rest` describes key by key (`?: {kind?, …}` or, for a list
+/// of objects, `: [{offset, …}]`): its body, and whether the value is a list of them. None when
+/// the value isn't described as an object.
+fn nested_body(rest: &str) -> Option<(&str, bool)> {
+    let value = rest.trim_start().trim_start_matches('?').trim_start().strip_prefix(':')?.trim_start();
+    let (list, object) = match value.strip_prefix('[') {
+        Some(inner) => (true, inner.trim_start()),
+        None => (false, value),
+    };
+    if !object.starts_with('{') {
+        return None;
+    }
+    object_body(object).ok().map(|(body, _)| (body, list))
+}
+
+/// The keys an object's description `body` names, with each one's entry text after the key; None
+/// when it names them only in part: an entry that doesn't start with a key (`"wght": 650`), or a
+/// `…` entry naming no command (any key). A `…` entry naming commands adds their keys.
+fn nested_keys(body: &str) -> Option<Vec<(&str, &str)>> {
+    let mut out = vec![];
+    for entry in split_top(body, ',').into_iter().map(str::trim).filter(|e| !e.is_empty()) {
+        if let Some(more) = entry.strip_prefix('…') {
+            let mut named = named_commands(more).peekable();
+            named.peek()?;
+            for spec in named {
+                if UNCHECKED.contains(&spec.id) {
+                    return None;
+                }
+                out.extend(accepted(spec.params, 1)?.into_iter().map(|k| (k, "")));
+            }
+            continue;
+        }
+        let mut first = true;
+        for alternative in split_top(entry, '|') {
+            let alternative = alternative.trim();
+            let name: &str = alternative.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or_default();
+            let rest = alternative.get(name.len()..).unwrap_or_default();
+            let follows = rest.is_empty() || rest.starts_with(['?', ':', '=', '(', ' ']);
+            if first {
+                if !is_key(name) || !follows {
+                    return None;
+                }
+                out.push((name, rest));
+                first = false;
+            } else if is_key(name) && (rest.starts_with('?') || rest.trim_start().starts_with(':')) {
+                // `a?|b?: note` names two keys; in `a?: x|y` the `y` is a value.
+                out.push((name, rest));
+            }
+        }
+    }
+    Some(out)
+}
+
+/// How deep objects inside values are checked: descriptions nest two or three levels.
+const MAX_NESTING: usize = 6;
+
+/// `value`, given for the key at `within` (`gradient`, `stops[1]`) whose entry text is `rest`,
+/// has only the keys the description names in each object inside it (VC-16): an unknown one is
+/// a parameter error naming its path and the nearest key it may have meant. An object the
+/// description doesn't describe key by key is the command's to read.
+fn check_nested(id: &str, within: &str, rest: &str, value: &Value, depth: usize) -> Result<()> {
+    if depth >= MAX_NESTING {
+        return Ok(());
+    }
+    let Some((body, list)) = nested_body(rest) else { return Ok(()) };
+    let Some(keys) = nested_keys(body) else { return Ok(()) };
+    let objects: Vec<(String, &serde_json::Map<String, Value>)> = match (list, value) {
+        (true, Value::Array(items)) => items.iter().enumerate().filter_map(|(i, v)| v.as_object().map(|o| (format!("{within}[{i}]"), o))).collect(),
+        (false, Value::Object(o)) => vec![(within.to_string(), o)],
+        _ => return Ok(()),
+    };
+    let names: Vec<&str> = keys.iter().map(|(k, _)| *k).collect();
+    for (at, given) in objects {
+        for (key, inner) in given {
+            let Some((_, entry)) = keys.iter().find(|(k, _)| k == key) else {
+                let shown = shown_key(key);
+                let why = match suggestion(key, &names) {
+                    Some(near) => format!("did you mean `{at}.{near}`?"),
+                    None if names.is_empty() => format!("`{at}` takes no keys"),
+                    None => format!("`{at}` takes: {}", names.join(", ")),
+                };
+                return Err(bad(id, format!("unknown parameter `{at}.{shown}`; {why}")));
+            };
+            check_nested(id, &format!("{at}.{key}"), entry, inner, depth + 1)?;
+        }
+    }
+    Ok(())
 }
 
 /// The parameter error of command `id` for `key`, which isn't one of `keys`: with the nearest of
 /// them, or all of them.
 pub(crate) fn unknown(id: &str, key: &str, keys: &[&str]) -> crate::EngineError {
-    let near = nearest(key, keys);
+    let near = suggestion(key, keys);
     let key = shown_key(key);
     bad(
         id,
@@ -490,7 +681,6 @@ pub const UNCHECKED: &[&str] = &[
     "paint.invert",
     "paint.lastColor",
     "paint.lastGradient",
-    "paint.setFill",
     "paint.setGradientGeom",
     "path.appendAnchor",
     "pattern.options",

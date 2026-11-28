@@ -196,6 +196,38 @@ fn radial_fit_uses_the_angle_and_param_honours_aspect() {
     assert!((e.param_at(GradientKind::Linear, Point::new(5.0, 7.0)) - 0.5).abs() < 1e-12);
 }
 
+/// VC-08: a radial gradient fitted to the box's ellipse reaches its edge all round, so a last
+/// stop of opacity 0 leaves no rim on an ellipse drawn in the same box.
+#[test]
+fn radial_fit_to_the_ellipse_reaches_its_edge_all_round() {
+    let b = Rect::new(100.0, 100.0, 240.0, 430.0); // 140 × 330
+    for (angle, axis) in [(0.0, 0.0), (90.0, 90.0), (180.0, 180.0), (-90.0, -90.0), (30.0, 0.0), (137.0, 180.0), (-50.0, -90.0)] {
+        let g = GradientGeom::fit_ellipse(b, angle, None).unwrap();
+        let turn = (g.angle_deg() - axis).rem_euclid(360.0);
+        assert!(close(g.start, b.center()) && (turn < 1e-9 || 360.0 - turn < 1e-9), "{angle}: {g:?}");
+        for t in 0..16 {
+            let a = f64::from(t) * std::f64::consts::TAU / 16.0;
+            let edge = Point::new(170.0 + 70.0 * a.cos(), 265.0 + 165.0 * a.sin());
+            let p = g.param_at(GradientKind::Radial, edge);
+            assert!((p - 1.0).abs() < 1e-9, "angle {angle}, edge {edge:?}: {p}");
+        }
+    }
+    let g = GradientGeom::fit_ellipse(b, 0.0, None).unwrap();
+    assert!(close(g.end, Point::new(240.0, 265.0)) && (g.aspect - 330.0 / 140.0).abs() < 1e-12, "{g:?}");
+    let g = GradientGeom::fit_ellipse(b, 90.0, None).unwrap();
+    assert!(close(g.end, Point::new(170.0, 100.0)) && (g.aspect - 140.0 / 330.0).abs() < 1e-12, "{g:?}");
+    // An aspect given replaces the extent across the vector; the radius still reaches the edge.
+    let g = GradientGeom::fit_ellipse(b, 0.0, Some(1.0)).unwrap();
+    assert!(close(g.end, Point::new(240.0, 265.0)) && g.aspect == 1.0, "{g:?}");
+    // A box with no area, or not finite, has no ellipse.
+    assert!(GradientGeom::fit_ellipse(Rect::new(0.0, 0.0, 10.0, 0.0), 0.0, None).is_none());
+    assert!(GradientGeom::fit_ellipse(Rect::new(0.0, 0.0, f64::NAN, 5.0), 0.0, None).is_none());
+    assert!(GradientGeom::fit_ellipse(b, f64::INFINITY, None).is_none());
+    // The fit used without `fit: ellipse` is unchanged: half the larger side, aspect 1.
+    let legacy = GradientGeom::fit(GradientKind::Radial, b, 0.0);
+    assert!(close(legacy.end, Point::new(335.0, 265.0)) && legacy.aspect == 1.0, "{legacy:?}");
+}
+
 fn g3() -> Gradient {
     let mut g = Gradient::default();
     g.stops.insert(1, GradientStop::new(0.5, Color::rgb(1.0, 0.0, 0.0)));
