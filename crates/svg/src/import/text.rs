@@ -777,7 +777,10 @@ impl Ctx {
         // The first family listed is that family, or the legacy family of one of its faces (as
         // VansonCraft writes it): another font listed first was chosen elsewhere.
         let first = families.first()?;
+        // As VansonCraft writes it: the family first, or a legacy family then the family (the
+        // second is how it reads when the font isn't installed here).
         let ours = first.eq_ignore_ascii_case(family)
+            || families.get(1).is_some_and(|f| f.eq_ignore_ascii_case(family))
             || vansoncraft_text::FontDb::global().resolve(first, style).is_some_and(|(f, _)| f.family.eq_ignore_ascii_case(family));
         if family.is_empty() || style.is_empty() || !ours {
             return None;

@@ -315,3 +315,16 @@ fn compound_paths_with_several_fills_and_the_outlines_of_painted_type_stay_compo
     let kinds = group_kinds(&mut s);
     assert!(kinds.iter().any(|k| k == "Compound Path") && !kinds.iter().any(|k| k == "Path"), "{kinds:?}");
 }
+
+#[test]
+fn a_face_is_kept_where_its_font_is_not_installed() {
+    // As VansonCraft writes type in an optical-size face, from a computer that has the font.
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" data-vc-units="points"><text x="10" y="60" font-family="'Nowhere Banner', Nowhere, serif" font-weight="bold" font-size="40" data-vc-family="Nowhere" data-vc-style="Banner Bold">Hội An</text></svg>"#;
+    let path = tmp("not-installed.svg");
+    std::fs::write(&path, svg).unwrap();
+    let mut s = Session::new();
+    s.execute("document.open", &json!({"path": path})).unwrap();
+    let id = texts(&mut s)[0];
+    let (family, style, _) = face_and_width(&s, id);
+    assert_eq!((family.as_str(), style.as_str()), ("Nowhere", "Banner Bold"));
+}

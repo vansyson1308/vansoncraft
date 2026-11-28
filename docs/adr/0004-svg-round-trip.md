@@ -64,13 +64,15 @@ VansonCraft already writes private `data-vc-*` attributes in every export (`data
 Type with an object-level fill or stroke is written as a group of its glyph outlines and the
 `<text>`, and an appearance with several fills or strokes as one element per item. Reopened,
 these come back as a group with their parts, which keeps their look but not their structure.
-`docs/gaps.md` lists it. A file that must keep them is saved with Preserve Editing (`preserveEditing`), or
+`docs/gaps.md` lists it. An SVG Tiny 1.2 file leaves out `font-variation-settings`, so type with
+a `wght` setting reopens in the style of that weight. A file that must keep them is saved with Preserve Editing (`preserveEditing`), or
 as `.vansoncraft`, PDF or `.ai`, which carry the native document.
 
 ## Consequences
 
-- An SVG exported by VansonCraft reopens with the same faces, path and compound path count and
-  units.
+- An SVG exported by VansonCraft reopens with the same faces, units, paths and compound paths,
+  except for what "Not covered yet" lists. A face is kept even where its font isn't installed:
+  the file names it.
 - Other applications ignore `data-*` attributes. Browsers draw the same file as before, and the
   `font-family` list finds the optical size where the font has one.
 

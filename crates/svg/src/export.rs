@@ -60,12 +60,13 @@ pub(crate) fn export(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>
     out
 }
 
-/// `svg` without VansonCraft's own attributes (`data-vc-…` and `data-vansoncraft-…`), and with
+/// `svg` without VansonCraft's own attributes (`data-vc-…` and `data-vansoncraft-mask`), and with
 /// every other byte as it was. Attributes are taken out of start tags only, read as XML reads
 /// them: text, comments, CDATA sections and the values of other attributes are copied whatever
 /// they hold (a text that says ` data-vc-units="…"` stays).
 fn without_own_attributes(svg: &str) -> String {
-    let own = |name: &str| name.starts_with("data-vc-") || name.starts_with("data-vansoncraft-");
+    // `data-vansoncraft-mask` is VansonCraft's; another `data-vansoncraft-…` is the user's own data.
+    let own = |name: &str| name.starts_with("data-vc-") || name == "data-vansoncraft-mask";
     let mut out = String::with_capacity(svg.len());
     let mut rest = svg;
     while let Some(lt) = rest.find('<') {
