@@ -290,6 +290,13 @@ impl SameContent {
 }
 
 impl DocState {
+    /// Give the document a uid of its own again, as a newly opened one has (`document.reload`,
+    /// VC-10): commands pinned to the old uid (`expectDocument`) no longer reach it.
+    pub(crate) fn renew_uid(&mut self) -> u64 {
+        self.uid = NEXT_DOC_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.uid
+    }
+
     pub fn new(mut doc: Document, path: Option<String>) -> Self {
         let active_layer = doc.default_layer();
         // Saved view state lives here while the document is open (saves write it back).

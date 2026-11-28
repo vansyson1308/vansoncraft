@@ -225,12 +225,20 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
         "open_file" => {
             let path = absolute_path(b, req_str(a, "path")?)?;
             let mut p = json!({"path": path});
-            for k in ["importer", "params"] {
+            for k in ["importer", "params", "reload", "discardChanges"] {
                 if let Some(v) = a.get(k).filter(|v| !v.is_null()) {
                     p[k] = v.clone();
                 }
             }
-            j(b.call("app.open", p)?)
+            if (a.contains_key("reload") || a.contains_key("discardChanges")) && !crate::backend::supports(b, "openReload") {
+                return Err("this VansonCraft app is older than the server and can't reload an open file: update it".into());
+            }
+            let mut r = b.call("app.open", p)?;
+            // A file opened afresh: say so, as a file already open says it is (VC-10).
+            if let Some(o) = r.as_object_mut() {
+                o.entry("alreadyOpen").or_insert(json!(false));
+            }
+            j(r)
         }
         "save_file" => {
             let mut p = json!({"path": a.get("path").and_then(Value::as_str).map(|p| absolute_path(b, p)).transpose()?});

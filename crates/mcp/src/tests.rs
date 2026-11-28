@@ -20,6 +20,7 @@ mod pen;
 mod persp;
 mod place;
 mod protocol;
+mod reliability;
 mod speed;
 mod svg;
 mod verified;

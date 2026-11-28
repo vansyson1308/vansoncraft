@@ -508,8 +508,13 @@ pub fn identity() -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "pid": std::process::id(),
         "instance": instance(),
+        // What this app takes that an older one doesn't, so a client sends it only here.
+        "features": FEATURES,
     })
 }
+
+/// The features [`identity`] names: `reload` and `discardChanges` on `app.open` (VC-10).
+pub const FEATURES: &[&str] = &["openReload"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object
@@ -521,6 +526,30 @@ fn instance() -> &'static str {
         let keyed = std::collections::hash_map::RandomState::new();
         format!("{:016x}{:016x}", keyed.hash_one(std::process::id()), keyed.hash_one(std::time::SystemTime::now()))
     })
+}
+
+/// `app.open {reload: true}` of a file open in tab `index`: `document.reload` there, the tab
+/// brought to the front → `document.open`'s reply with `alreadyOpen`, `reloaded`, the new `uid`
+/// and `discardedChanges`.
+fn reload_open(app: &mut VansoncraftApp, index: usize, discard: bool) -> Result<Value, String> {
+    let r = app.run("document.reload", json!({"index": index, "discardChanges": discard}))?;
+    app.run("document.activate", json!({ "index": index }))?;
+    app.sync_views();
+    app.ui.home = None;
+    let st = app.session.documents().get(index).ok_or("the document closed while it was reloaded")?;
+    Ok(json!({
+        "index": index,
+        "title": st.title(),
+        "format": st.format,
+        "warnings": [],
+        "restored": false,
+        "activated": true,
+        "alreadyOpen": true,
+        "reloaded": true,
+        "uid": r.get("uid").cloned().unwrap_or(json!(st.uid)),
+        "dirty": st.is_dirty(),
+        "discardedChanges": r.get("discardedChanges").cloned().unwrap_or(json!(false)),
+    }))
 }
 
 /// `expectDocument` of a request that runs a command: the uid (`document.inspect`) of the document
@@ -759,6 +788,18 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
                 },
                 None => ok(with_data(json!({"width": img.width, "height": img.height}), Some(&png))),
             }
+        }
+        // `reload`: a file already open is read again into its tab, as a new document (VC-10).
+        "app.open"
+            if crate::menus::opt_bool(p, "reload").ok().flatten() == Some(true)
+                && s("path").and_then(|path| crate::io::document_index_for_path(app, path)).is_some() =>
+        {
+            let Some(index) = s("path").and_then(|path| crate::io::document_index_for_path(app, path)) else { return err("not open") };
+            let discard = match crate::menus::opt_bool(p, "discardChanges") {
+                Ok(d) => d == Some(true),
+                Err(e) => return err(e),
+            };
+            wrap(reload_open(app, index, discard))
         }
         "app.open" => match p.get("importer").filter(|v| !v.is_null()) {
             // The importer's parameters, else their defaults: automation gets no dialog asking for them.

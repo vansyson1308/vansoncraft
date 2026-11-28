@@ -140,6 +140,12 @@ pub fn agent_defaults(command: &str, p: &mut Value) {
             }
         }
         _ => {}
+/// Does the backend take `feature` (one of the `features` its `app.identity` names)? The headless
+/// session, this build's own engine, takes them all.
+pub(crate) fn supports(b: &dyn Backend, feature: &str) -> bool {
+    match b.app() {
+        None => true,
+        Some(me) => me.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x.as_str() == Some(feature))),
     }
 }
 

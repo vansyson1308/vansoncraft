@@ -897,3 +897,40 @@ fn dialog_set_refuses_a_field_the_dialog_does_not_have() {
     app.ui.dialog = None;
     assert_eq!(input_request(&mut app, "ui.dialog.set", json!({"field": "name", "value": "A"}))["error"], "no dialog open");
 }
+
+/// VC-10: `app.open` of a file already open says it is (its tab as it is), and with `reload`
+/// reads the file again into that tab as a new document, never dropping unsaved changes unless
+/// told to.
+#[test]
+fn app_open_of_an_open_file_says_so_and_reloads_it_when_asked() {
+    let services = Services {
+        read: Some(Box::new(|p: &str| std::fs::read(p).map_err(|e| e.to_string()))),
+        write: Some(Box::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string()))),
+        ..Default::default()
+    };
+    let mut app = VansoncraftApp::new(Session::new(), services);
+    let d = std::env::temp_dir().join(format!("vc-control-reload-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("doc.vansoncraft").to_string_lossy().to_string();
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    app.run("shape.rectangle", json!({"x": 1, "y": 2, "width": 10, "height": 10})).unwrap();
+    app.run("file.saveAs", json!({"path": path})).unwrap();
+    let saved = app.session.doc().unwrap().doc.node_count();
+    let uid = app.session.doc().unwrap().uid;
+    app.run("shape.rectangle", json!({"x": 20, "y": 2, "width": 10, "height": 10})).unwrap();
+    let r = input_request(&mut app, "app.open", json!({"path": path}));
+    let res = &r["result"];
+    assert_eq!((res["alreadyOpen"].as_bool(), res["reloaded"].as_bool(), res["dirty"].as_bool()), (Some(true), Some(false), Some(true)), "{r}");
+    assert_eq!((res["uid"].as_u64(), res["activated"].as_bool()), (Some(uid), Some(true)));
+    assert!(res["hint"].as_str().unwrap().contains("reload: true"));
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));
+    assert!(r["error"].as_str().unwrap().contains("discardChanges: true"), "{r}");
+    assert_eq!(app.session.doc().unwrap().doc.node_count(), saved + 1, "left as it was");
+    let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true, "discardChanges": true}));
+    let res = &r["result"];
+    assert_eq!((res["reloaded"].as_bool(), res["discardedChanges"].as_bool()), (Some(true), Some(true)), "{r}");
+    assert_ne!(res["uid"].as_u64(), Some(uid));
+    assert_eq!(app.session.documents().len(), 1, "never a second tab");
+    assert_eq!(app.session.doc().unwrap().doc.node_count(), saved);
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -449,6 +449,7 @@ fn try_activate_open_document(app: &mut VansoncraftApp, path: &str) -> Result<Op
         return Ok(None);
     };
     let st = &app.session.documents()[index];
+    // The tab as it is, not the file (VC-10): `alreadyOpen` says so, and `reload` reads the file.
     let r = json!({
         "index": index,
         "title": st.title(),
@@ -456,6 +457,11 @@ fn try_activate_open_document(app: &mut VansoncraftApp, path: &str) -> Result<Op
         "warnings": [],
         "restored": false,
         "activated": true,
+        "alreadyOpen": true,
+        "reloaded": false,
+        "uid": st.uid,
+        "dirty": st.is_dirty(),
+        "hint": OPEN_HINT,
     });
     app.run("document.activate", json!({ "index": index }))?;
     app.sync_views();
@@ -464,7 +470,10 @@ fn try_activate_open_document(app: &mut VansoncraftApp, path: &str) -> Result<Op
     Ok(Some(r))
 }
 
-fn document_index_for_path(app: &VansoncraftApp, path: &str) -> Option<usize> {
+/// What the reply for a file already open says to do to read it from the disk (VC-10).
+const OPEN_HINT: &str = "the file is already open: this is its tab as it is now, not the file on disk; to read the file again, open it with reload: true (discardChanges: true too when the tab has unsaved changes)";
+
+pub(crate) fn document_index_for_path(app: &VansoncraftApp, path: &str) -> Option<usize> {
     app.session.documents().iter().position(|st| st.path.as_deref().is_some_and(|p| same_open_path(p, path)))
 }
 

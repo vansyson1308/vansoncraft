@@ -356,6 +356,41 @@ impl Headless {
     /// (`document.open`, with the importer plug-in `importer` names and its parameters `params`).
     pub fn open(&mut self, p: &Value) -> Result<Value, String> {
         let path = s(p, "path").ok_or("missing `path`")?;
+        let flag = |k: &str| match p.get(k) {
+            None | Some(Value::Null) => Ok(false),
+            Some(v) => v.as_bool().ok_or_else(|| format!("`{k}` must be true or false")),
+        };
+        let (reload, discard) = (flag("reload")?, flag("discardChanges")?);
+        // A file already open is its tab, as the desktop app answers (VC-10): brought to the front,
+        // or with `reload` read again from the disk as a new document. Never a second tab.
+        if let Some(index) = self.session.documents().iter().position(|d| d.path.as_deref().is_some_and(|o| same_path(o, path))) {
+            let roots = self.roots.clone();
+            let reloaded = if reload {
+                let params = json!({"index": index, "discardChanges": discard});
+                Some(file_access::confine(roots.as_ref(), || self.session.execute("document.reload", &params)).map_err(|e| e.to_string())?)
+            } else {
+                None
+            };
+            self.session.execute("document.activate", &json!({"index": index})).map_err(|e| e.to_string())?;
+            let st = self.session.active().ok_or("no document")?;
+            let mut r = json!({
+                "index": index,
+                "title": st.title(),
+                "format": st.format,
+                "warnings": [],
+                "restored": false,
+                "activated": true,
+                "alreadyOpen": true,
+                "reloaded": reloaded.is_some(),
+                "uid": st.uid,
+                "dirty": st.is_dirty(),
+            });
+            match reloaded {
+                Some(done) => r["discardedChanges"] = done.get("discardedChanges").cloned().unwrap_or(json!(false)),
+                None => r["hint"] = json!(OPEN_HINT),
+            }
+            return Ok(r);
+        }
         let mut params = json!({"path": path});
         for k in ["importer", "params"] {
             if let Some(v) = p.get(k).filter(|v| !v.is_null()) {
@@ -451,5 +486,17 @@ impl Headless {
             }
             other => Err(format!("unknown method `{other}`")),
         }
+    }
+}
+
+/// What the reply for a file already open says to do to read it from the disk (VC-10), as the
+/// desktop app says it.
+const OPEN_HINT: &str = "the file is already open: this is its tab as it is now, not the file on disk; to read the file again, open it with reload: true (discardChanges: true too when the tab has unsaved changes)";
+
+/// Do paths `a` and `b` name the same file (the same once resolved, else the same text)?
+fn same_path(a: &str, b: &str) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }
