@@ -27,7 +27,12 @@ fn weights(style: &str) -> (Option<String>, Option<String>) {
 }
 
 fn style_back(family: &str, style: &str) -> String {
-    let svg = export(&doc(family, style).0, &ExportOptions::default());
+    style_back_with(family, style, &ExportOptions::default())
+}
+
+/// [`style_back`] through an SVG exported with `opts`.
+fn style_back_with(family: &str, style: &str, opts: &ExportOptions) -> String {
+    let svg = export(&doc(family, style).0, opts);
     let mut found = None;
     import(&svg).unwrap().walk(|n| {
         if let NodeKind::Text(t) = &n.kind {
@@ -76,8 +81,11 @@ fn numeric_weights_read_back_to_the_style() {
         let face = |s: &str| db.face(family, s).map(|f| f.style.clone());
         assert_eq!(face(&back), face(style), "{family} {style} came back as {back}");
     }
-    // Styles the family doesn't have keep their weight.
-    assert_eq!(style_back("Source Sans 3", "Light"), "Light");
-    assert_eq!(style_back("Source Sans 3", "Black Italic"), "Black Italic");
-    assert_eq!(style_back("Source Sans 3", "Heavy"), "Black");
+    // Styles the family doesn't have keep their weight in an SVG from elsewhere (`clean`, without
+    // VansonCraft's own attributes), and their name in VansonCraft's own (VC-11).
+    let clean = ExportOptions { clean: true, ..ExportOptions::default() };
+    assert_eq!(style_back_with("Source Sans 3", "Light", &clean), "Light");
+    assert_eq!(style_back_with("Source Sans 3", "Black Italic", &clean), "Black Italic");
+    assert_eq!(style_back_with("Source Sans 3", "Heavy", &clean), "Black");
+    assert_eq!(style_back("Source Sans 3", "Heavy"), "Heavy");
 }

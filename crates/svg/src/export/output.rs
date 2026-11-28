@@ -202,6 +202,11 @@ impl Writer<'_> {
                 self.warn("Object names containing invalid XML characters were left out of SVG name attributes");
             }
         }
+        // A compound path is written as one `<path>`, as a path of several subpaths is: say which
+        // (VC-11).
+        if matches!(n.kind, vansoncraft_doc::NodeKind::Compound { .. }) {
+            out.push_str(&format!(" {}=\"compound\"", crate::import::VC_KIND));
+        }
         // Preserve sublayer identity independently of object data attributes.
         if !out.is_empty() && n.is_layer() && self.layer_nest > 1 {
             out.push_str(&format!(" {}=\"sublayer\"", crate::import::SUBLAYER));

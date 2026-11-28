@@ -131,10 +131,16 @@ pub(crate) fn font_props(st: &CharStyle, len: &dyn Fn(f64) -> String) -> Props {
     let mut p = Props::new();
     // A quoted family escapes `\`, `'` and line breaks, which would otherwise end the string early.
     // Only a plain identifier (no leading digit) can be written bare; anything else is quoted.
-    let bare = st.font_family.chars().next().is_some_and(|c| !c.is_ascii_digit() && c != '-')
-        && st.font_family.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'));
-    let fam = if !bare { quoted(&st.font_family, '\'') } else { st.font_family.clone() };
-    p.push(("font-family", format!("{fam}{}", generic_fallback(&st.font_family))));
+    let family = |f: &str| {
+        let bare =
+            f.chars().next().is_some_and(|c| !c.is_ascii_digit() && c != '-') && f.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'));
+        if bare { f.to_string() } else { quoted(f, '\'') }
+    };
+    // The face's legacy family first (`'Sitka Banner', Sitka`, VC-11): readers that know a face by
+    // it find the optical size or width the type is set in; the others fall to the family.
+    let legacy = vansoncraft_text::FontDb::global().style_face(st).and_then(|f| f.legacy_family());
+    let first = legacy.map(|l| format!("{}, ", family(&l))).unwrap_or_default();
+    p.push(("font-family", format!("{first}{}{}", family(&st.font_family), generic_fallback(&st.font_family))));
     p.push(("font-size", len(st.size * st.v_scale / 100.0)));
     let (weight, italic) = font_descriptor(st);
     match weight {

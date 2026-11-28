@@ -792,7 +792,7 @@ SVG Options: `export` to SVG takes them in `options`, flat or as `{"svg": {…}}
 `style`, `entities`, `css`), `outlineText`, `images` (`embed`, or `link`: embedded images are written next to the
 SVG, or returned as `linked`), `objectIds` (`layerNames`, `minimal`, `unique`), `decimals` (1–7), `minify`,
 `responsive`, `useArtboards`, `range: "all"` (one SVG per artboard, listed in `files`, each holding only the art over its artboard), `preserveEditing` (the SVG
-reopens as the full document), `metadata` and `fewerTspans` (one `<tspan>` per line of type). Unknown keys inside `svg` are rejected; `run_command document.formats`
+reopens as the full document), `metadata`, `fewerTspans` (one `<tspan>` per line of type) and `clean` (below). Unknown keys inside `svg` are rejected; `run_command document.formats`
 lists every option with its default. `encoding` is `utf8`, `utf16` (big-endian after a byte order mark) or `latin1`
 (ISO 8859-1, other characters as `&#x…;` references); `document.serialize` still answers `text`, plus `dataBase64`
 (the file) when it isn't UTF-8, and such files open again. `profile: "tiny12"` writes a simplified SVG Tiny 1.2
@@ -803,6 +803,19 @@ with a warning. Type names its faces by numeric `font-weight` (600 for Semibold 
 embedded or not. `svgz` takes the same options and writes the SVG gzipped (`.svgz` files also open,
 place and paste). `run_command document.save {path: "x.svg", svg: {…}}` saves as SVG (or `.svgz`).
 Colorized grayscale and 1-bit images export in their fill color; linked mode writes a coverage PNG, and Tiny 1.2 writes a colorized PNG.
+
+An SVG that VansonCraft writes reopens as it went out (VC-11, [ADR 0004](adr/0004-svg-round-trip.md)):
+- type keeps its face: `<text>`, and a `<tspan>` in another face, carry `data-vc-family`, `data-vc-style` and
+  `data-vc-psname`. `font-family` lists the face's legacy family first when it has one, so the `Banner Bold` of an
+  optical-size family stays `Banner Bold`, with the same width;
+- a path of several subpaths stays one path, and a compound path (`data-vc-kind="compound"`) stays a compound path;
+- the document keeps its units (`data-vc-units` on the root).
+
+An SVG from elsewhere whose `font-family` names a legacy family (`'Sitka Banner'`) opens in that face too. Other
+applications ignore these attributes. `clean: true` (`{"svg": {"clean": true}}`) leaves out every `data-vc-*`
+attribute for a file meant only for other readers; reopened, it comes back as an SVG from elsewhere does. `export`
+and `document.save` keep them by default. Type with an object-level fill or stroke, and an appearance with several
+fills or strokes, still reopen as a group of their parts.
 
 Symbols export as one `<symbol>` with a `<use>` per instance. An instance the def can't stand for is written as its
 own art: one stained by its fill; one scaled while the symbol has strokes (their weight doesn't scale), or rotated or

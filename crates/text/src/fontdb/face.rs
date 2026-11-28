@@ -710,6 +710,25 @@ impl FontFace {
             }
         }
     }
+    /// The face's legacy family name (name ID 1, `Sitka Banner`) when it differs from its family
+    /// (`Sitka`, the typographic name): the name older apps and CSS readers know the face by, an
+    /// optical size or a width of a family with typographic names (VC-11). None for a font without
+    /// typographic names, and for a named instance of a variable font (its ID 1 is the default
+    /// instance's).
+    pub fn legacy_family(&self) -> Option<String> {
+        if !self.variations.is_empty() {
+            return None;
+        }
+        let f = self.skrifa()?;
+        if localized(&f, StringId::TYPOGRAPHIC_FAMILY_NAME).is_empty() {
+            return None;
+        }
+        let names = localized(&f, StringId::FAMILY_NAME);
+        // The English (or language-neutral) record, as the family itself is named.
+        let english = names.iter().find(|(lang, _)| lang.as_deref().is_none_or(|l| l.starts_with("en"))).or(names.first());
+        english.map(|(_, n)| n.trim().to_string()).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case(&self.family))
+    }
+
     /// Are the face's outlines TrueType (`glyf`), not PostScript (`CFF `)?
     pub fn is_truetype(&self) -> bool {
         use skrifa::raw::TableProvider;

@@ -36,6 +36,13 @@ use text::FontUse;
 const UNIQUE_PLACEHOLDER: &str = "u_vc_unique_-";
 
 pub(crate) fn export(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>) -> Output {
+    // `clean`: none of VansonCraft's own attributes, and no editing data (VC-11).
+    if opts.clean {
+        let opts = ExportOptions { preserve_editing: false, clean: false, ..opts.clone() };
+        let mut out = export(doc, &opts, None);
+        out.svg = without_own_attributes(&out.svg);
+        return out;
+    }
     // Live geometry effects (Roughen, Warp, Offset Path, Effect → Pathfinder…) export as their result.
     let baked = vansoncraft_effects::bake_document(doc);
     let doc = baked.as_ref().unwrap_or(doc);
@@ -50,6 +57,29 @@ pub(crate) fn export(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>
     if opts.preserve_editing && native.is_some() {
         update_editing_hash(&mut out.svg);
     }
+    out
+}
+
+/// `svg` without VansonCraft's own attributes: every ` data-vc-…="…"` (attribute values are
+/// written XML-escaped, so a value never holds a `"`).
+fn without_own_attributes(svg: &str) -> String {
+    const OWN: &str = " data-vc-";
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find(OWN) {
+        out.push_str(rest.get(..at).unwrap_or_default());
+        let after = rest.get(at..).unwrap_or_default();
+        // Up to the value's closing quote: `name="` then the value.
+        let end = after.find("=\"").and_then(|q| after.get(q + 2..).and_then(|v| v.find('"')).map(|e| q + 2 + e + 1));
+        match end {
+            Some(end) => rest = after.get(end..).unwrap_or_default(),
+            None => {
+                out.push_str(after);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
     out
 }
 
@@ -166,6 +196,8 @@ fn write(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>, id_prefix:
     if !opts.responsive {
         out.push_str(&format!(" width=\"{ww}\" height=\"{hh}\""));
     }
+    // The document's units, so VansonCraft opens the file in them (VC-11).
+    out.push_str(&format!(" {}=\"{}\"", crate::import::VC_UNITS, doc.units.key()));
     out.push_str(&format!(" viewBox=\"0 0 {ww} {hh}\">{nl}"));
     let css = opts.styling == Styling::InternalCss && !w.classes.is_empty();
     let fonts = w.font_faces();

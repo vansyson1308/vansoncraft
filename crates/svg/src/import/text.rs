@@ -60,6 +60,26 @@ fn list(v: &str) -> impl Iterator<Item = &str> {
     v.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty())
 }
 
+/// The face a legacy family name in `families` (a `font-family` list) stands for, by the first
+/// entry that is installed: `'Sitka Banner'` with `Bold` is family `Sitka`, style `Banner Bold`
+/// (VC-11), which weight and slant alone can't tell from `Sitka Text`'s `Bold`. None when the
+/// first installed entry is a family named as itself, or none is installed: the type keeps the
+/// first family and the style its weight and slant name, as before.
+fn listed_face(families: &[String], style: &str) -> Option<(String, String)> {
+    const GENERIC: [&str; 6] = ["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"];
+    let db = vansoncraft_text::FontDb::global();
+    for family in families.iter().take(8).filter(|f| !GENERIC.iter().any(|g| f.eq_ignore_ascii_case(g))) {
+        match db.resolve(family, style) {
+            Some((face, vansoncraft_text::FontMatch::Exact)) if !face.family.eq_ignore_ascii_case(family) => {
+                return Some((face.family.clone(), face.style.clone()));
+            }
+            Some((_, vansoncraft_text::FontMatch::Exact | vansoncraft_text::FontMatch::Style)) => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Style name for a CSS weight (rounded to the nearest hundred) and slant.
 fn style_name(weight: u16, italic: bool) -> String {
     const NAMES: [&str; 9] = ["Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black"];
@@ -750,6 +770,17 @@ impl Ctx {
     }
 
     /// Element `n` and the elements it inherits from, nearest first.
+    /// The face VansonCraft wrote for the type of element `n` (VC-11): the `data-vc-family` and
+    /// `data-vc-style` of `n` or of the nearest element around it that has them, as long as its
+    /// `font-family` (`families`) still names that family (a font changed elsewhere wins).
+    fn written_face(&self, n: XNode, families: &[String]) -> Option<(String, String)> {
+        use crate::import::{VC_FAMILY, VC_STYLE};
+        let e = self.lineage(n).find(|e| e.attribute(VC_FAMILY).is_some())?;
+        let (family, style) = (e.attribute(VC_FAMILY)?.trim(), e.attribute(VC_STYLE)?.trim());
+        let named = families.iter().any(|f| f.eq_ignore_ascii_case(family));
+        (named && !family.is_empty() && !style.is_empty()).then(|| (family.to_string(), style.to_string()))
+    }
+
     fn lineage<'a, 'i>(&self, n: XNode<'a, 'i>) -> impl Iterator<Item = XNode<'a, 'i>> {
         std::iter::successors(Some(n), |a| self.parent(*a))
     }
@@ -855,16 +886,20 @@ impl Ctx {
         }
         let css = &self.css;
         let mut st = CharStyle::default();
-        if let Some(f) = self.prop(n, "font-family") {
-            let fam = f.split(',').next().unwrap_or("").trim().trim_matches(|c| c == '\'' || c == '"').to_string();
-            if !fam.is_empty() {
-                st.font_family = fam;
-            }
+        let families: Vec<String> = self
+            .prop(n, "font-family")
+            .map(|f| f.split(',').map(|f| f.trim().trim_matches(|c| c == '\'' || c == '"').to_string()).filter(|f| !f.is_empty()).collect())
+            .unwrap_or_default();
+        if let Some(fam) = families.first() {
+            st.font_family = fam.clone();
         }
         let size = self.font_size(n);
         st.size = size;
         let italic = self.prop(n, "font-style").is_some_and(|s| s == "italic" || s == "oblique");
         st.font_style = style_name(self.weight(n), italic);
+        if let Some((family, style)) = self.written_face(n, &families).or_else(|| listed_face(&families, &st.font_style)) {
+            (st.font_family, st.font_style) = (family, style);
+        }
         // Inherited: `inherit`, `unset`, `revert` and a value CSS ignores leave the one inherited.
         let inherits = |v: &String| ["inherit", "unset", "revert", "revert-layer"].iter().any(|k| v.trim().eq_ignore_ascii_case(k));
         let own = |a: XNode| css.own(a, "font-variation-settings").filter(|v| !inherits(v)).and_then(|v| variation_settings(&v));

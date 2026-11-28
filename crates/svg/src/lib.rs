@@ -246,6 +246,11 @@ pub struct ExportOptions {
     /// its licence allows (whole where it forbids subsetting, left out where it forbids
     /// embedding). Not with outlined text or the Tiny profile.
     pub embed_fonts: bool,
+    /// Leave out VansonCraft's own attributes (`data-vc-*`: each type run's face, compound paths,
+    /// the document's units, sublayers, gradient midpoints, effect blend modes) and the editing
+    /// data, for a file meant only for other readers (VC-11). Reopened, it comes back as an SVG
+    /// from elsewhere does.
+    pub clean: bool,
 }
 
 impl Default for ExportOptions {
@@ -267,6 +272,7 @@ impl Default for ExportOptions {
             encoding: Encoding::Utf8,
             profile: Profile::Svg11,
             embed_fonts: false,
+            clean: false,
         }
     }
 }
