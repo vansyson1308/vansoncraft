@@ -24,7 +24,7 @@ mod server;
 mod tools;
 mod ui_catalog;
 
-pub use backend::{Backend, Remote};
+pub use backend::{Backend, Remote, agent_defaults};
 pub use headless::Headless;
 pub use prompts::{PROMPTS, PromptArg, PromptDef};
 pub use resources::{DOC_JSON_URI, DOC_URI, TEMPLATES};

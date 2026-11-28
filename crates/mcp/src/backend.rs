@@ -110,8 +110,9 @@ impl Backend for AgentDefaults<'_> {
 }
 
 /// Fill in the agents' defaults ([`AgentDefaults`]) in the params `p` of `command`, and of each
-/// step of a `command.batch` or `action.batch`. What the call gives is never replaced.
-pub(crate) fn agent_defaults(command: &str, p: &mut Value) {
+/// step of a `command.batch` or `action.batch`. What the call gives is never replaced. Public so
+/// that a caller can run the engine as the MCP tools do (`tests/protocol_props.rs`).
+pub fn agent_defaults(command: &str, p: &mut Value) {
     match command {
         "paint.setFill" | "paint.setStroke" | "appearance.setItem" => {
             if p.get("swatch").is_some() {
