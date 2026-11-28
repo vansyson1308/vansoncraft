@@ -84,6 +84,13 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 - **`doctor` lists Claude Desktop's extensions (VC-05)**, only reading them. It warns when one runs VansonCraft
   beside the settings file's entry: Claude Desktop would then start two servers.
 
+- **The Windows installer connects your AI apps (VC-01).** A new "Connect AI apps" page ticks Claude Desktop, and
+  Claude Code and Codex when they are found for you. After the files are in place it runs `vansoncraft-cli setup
+  <client> --apply --record --if-installed` for each, so the app's settings get VansonCraft's entry and nothing else
+  changes. Only an install connects: a repair doesn't put back an entry you took out. Uninstalling takes out only the
+  entries it wrote and nobody changed since. `msiexec … NOAGENTS=1` connects none.
+- **The uninstall entry records where VansonCraft is installed (VC-02)** (`InstallLocation`).
+
 ### Fixed
 
 - **An exported SVG reopens as it went out (VC-11).** Before, a poster exported to SVG and opened again had lost

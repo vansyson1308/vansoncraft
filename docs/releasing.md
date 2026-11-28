@@ -203,11 +203,29 @@ to the target triple, so host build scripts aren't affected.
   maintenance, uninstall or reduced and silent runs):
   a scope page ("Only for me" or "Everyone on this computer"), Welcome, install folder (remembered for
   upgrades in `HKLM` or `HKCU\Software\VansonCraft\InstallDir` according to scope),
-  Shortcuts (a ticked "Create a desktop shortcut" box), Ready, a progress page, and a Finish page
+  Shortcuts (a ticked "Create a desktop shortcut" box), Connect AI apps (VC-01: Claude Desktop ticked,
+  Claude Code and Codex ticked when their settings are found for this user), Ready, a progress page, and a Finish page
   that says where to find the app, with a ticked "Launch VansonCraft" box. The pages name the full
   version (`vansoncraft.en-us.wxl`). `package.ps1` draws the wizard's banner and side bitmaps from
   the app icon, so no WiX stock art ships. `msiexec /qn` still installs silently, with the desktop
-  shortcut unless `INSTALLDESKTOPSHORTCUT=""` is passed. Building needs the WiX UI and Util
+  shortcut unless `INSTALLDESKTOPSHORTCUT=""` is passed.
+  - Each AI app ticked is connected after the files are in place by `vansoncraft-cli setup <client>
+    --apply --record --if-installed`, when the product is installed, not on a repair or another run
+    of the same package (which show no page, and would put back an entry the person took out).
+    That is a deferred custom action, impersonated: it runs as the account installing, also for
+    Everyone, and so as SYSTEM when a deployment tool installs it; on a Terminal Server host
+    Windows Installer may run it without impersonation. It never fails the install
+    (`Return="ignore"`), and its output isn't logged (`WixSilentExec`: the output can name the
+    settings of an entry it replaced); `vansoncraft-cli doctor` shows what was connected.
+  - Uninstalling runs `setup --remove-recorded`, which takes out only the entries it wrote and
+    nobody changed since; an upgrade's removal of the version before doesn't.
+  - `NOAGENTS=1` connects none. On a silent install, a client found on the computer is ticked even
+    when its property is passed empty; `NOAGENTS=1` is the way to connect none.
+  - A silent major upgrade takes the defaults again (the choices aren't remembered yet).
+  - The uninstall entry records the install folder (`InstallLocation`, from `ARPINSTALLLOCATION`,
+    VC-02).
+
+  Building needs the WiX UI and Util
   extensions: `wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2`.
 - The ARM64 build is cross-compiled on the x64 runner. A release job for it would install that MSI
   on a Windows 11 ARM64 runner, check that both installed programs are ARM64, run
