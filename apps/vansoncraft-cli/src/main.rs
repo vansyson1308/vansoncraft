@@ -410,7 +410,10 @@ fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launc
     let folder = root.clone();
     let start = move || -> std::io::Result<()> {
         if !app.is_file() {
-            return Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("there is no desktop app beside this program ({})", app.display())));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("there is no desktop app beside this program ({})", app.display()),
+            ));
         }
         std::process::Command::new(&app)
             .arg("--agent-launch")

@@ -95,7 +95,9 @@ fn body(app: &mut VansoncraftApp, ui: &mut egui::Ui, _: &mut Dialog) -> DialogAc
     ui.label(egui::RichText::new(tl!("It may save files only in:")).strong());
     ui.label(egui::RichText::new(folders(&pending.ask.write)).color(dim));
     ui.add_space(8.0);
-    ui.label(egui::RichText::new(tl!("Allow only if you set up the agent yourself. It can change open documents until VansonCraft is closed.")).color(dim));
+    ui.label(
+        egui::RichText::new(tl!("Allow only if you set up the agent yourself. It can change open documents until VansonCraft is closed.")).color(dim),
+    );
     ui.add_space(16.0);
     let mut action = DialogAction::None;
     let row = egui::vec2(ui.min_rect().width(), ui.spacing().interact_size.y);

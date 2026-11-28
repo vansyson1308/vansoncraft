@@ -15,9 +15,9 @@
 #![forbid(unsafe_code)]
 
 mod backend;
-mod launch;
 mod headless;
 mod intake;
+mod launch;
 pub mod logging;
 mod prompts;
 mod resources;
@@ -26,8 +26,8 @@ mod tools;
 mod ui_catalog;
 
 pub use backend::{Backend, ConnectError, ConnectErrorKind, Remote, agent_defaults};
-pub use launch::{Launch, Launching};
 pub use headless::Headless;
+pub use launch::{Launch, Launching};
 pub use prompts::{PROMPTS, PromptArg, PromptDef};
 pub use resources::{DOC_JSON_URI, DOC_URI, TEMPLATES};
 pub use server::{PROTOCOL_VERSION, Server};

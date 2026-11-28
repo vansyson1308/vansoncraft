@@ -237,6 +237,26 @@ fn read_command_line(
     Ok(CommandLine { files, in_window_menus, new_instance, safe_mode, agent_launch })
 }
 
+/// A launch for an AI agent (`--agent-launch` with `--control <port>`, VC-17): whether a
+/// VansonCraft already running took the question about the control port (its person answers in
+/// its window), so this launch ends instead of opening a second window. macOS doesn't use the
+/// single-instance channel.
+fn asked_running_app(agent_launch: bool, control_port: Option<u16>, read: &[std::path::PathBuf], write: &[std::path::PathBuf]) -> bool {
+    #[cfg(not(target_os = "macos"))]
+    if let (true, Some(port)) = (agent_launch, control_port) {
+        match single_instance::ask_control(port, read, write) {
+            Ok(()) => {
+                eprintln!("vansoncraft: VansonCraft is already open: it asks whether the AI agent may control it");
+                return true;
+            }
+            Err(e) => log::debug!("no running VansonCraft to ask for the control port ({e}): this launch opens the window"),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let _ = (agent_launch, control_port, read, write);
+    false
+}
+
 fn main() -> std::process::ExitCode {
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     #[cfg(windows)]
@@ -279,18 +299,9 @@ fn main() -> std::process::ExitCode {
     // the log file is attached: a launch that hands its files over leaves the running app's log be.
     // A launch for an AI agent asks the app already running instead of opening a second window
     // (VC-17): the person answers there, and this launch ends.
-    #[cfg(not(target_os = "macos"))]
-    if let (true, Some(port)) = (agent_launch, control_port) {
-        match single_instance::ask_control(port, &read_roots, &write_roots) {
-            Ok(()) => {
-                eprintln!("vansoncraft: VansonCraft is already open: it asks whether the AI agent may control it");
-                return std::process::ExitCode::SUCCESS;
-            }
-            Err(e) => log::debug!("no running VansonCraft to ask for the control port ({e}): this launch opens the window"),
-        }
+    if asked_running_app(agent_launch, control_port, &read_roots, &write_roots) {
+        return std::process::ExitCode::SUCCESS;
     }
-    #[cfg(target_os = "macos")]
-    let _ = agent_launch;
     #[cfg(not(target_os = "macos"))]
     match single_instance::start(control_port.is_some(), agent_launch, new_instance, safe_mode_flag, &files) {
         single_instance::Start::Forwarded => return std::process::ExitCode::SUCCESS,

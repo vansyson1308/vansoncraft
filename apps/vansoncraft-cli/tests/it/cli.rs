@@ -359,6 +359,58 @@ fn mcp_headless_over_stdio() {
     assert_eq!(replies[3]["result"]["content"][0]["type"], "image");
 }
 
+/// `mcp --launch` (VC-17): with nothing on the port the server still starts, answers the client's
+/// `initialize` and `tools/list`, and starts no app for them; the folder is made.
+#[test]
+fn mcp_launch_starts_without_the_app() {
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    drop(held);
+    let folder = empty_dir(std::env::temp_dir().join(format!("vansoncraft-cli-test-launch-{}", std::process::id()))).join("Agent files");
+    let mut child = Command::new(crate::bin())
+        .args(["mcp", "--connect", &format!("127.0.0.1:{port}"), "--launch", "--folder"])
+        .arg(&folder)
+        .env("VANSONCRAFT_NO_PREFS", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        for m in [
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+        ] {
+            writeln!(stdin, "{m}").unwrap();
+        }
+    }
+    let out = child.wait_with_output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let replies: Vec<Value> = String::from_utf8(out.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(replies.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2]);
+    assert!(replies[1]["result"]["tools"].as_array().is_some_and(|t| !t.is_empty()));
+    assert!(err.contains("started when needed"), "{err}");
+    assert!(folder.is_dir(), "the agent's folder is made");
+    assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok(), "no app was started for that");
+}
+
+/// `--launch`'s options are checked before the server starts.
+#[test]
+fn mcp_launch_options_are_checked() {
+    for (args, says) in [
+        (&["mcp", "--folder", "x"][..], "--folder is for --launch"),
+        (&["mcp", "--launch", "--no-launch"], "either --launch or --no-launch"),
+        (&["mcp", "--launch", "--headless"], "--launch starts the desktop app"),
+    ] {
+        let out = Command::new(crate::bin()).args(args).env("VANSONCRAFT_NO_PREFS", "1").stdin(Stdio::null()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && err.contains(says), "{args:?}: {err}");
+    }
+}
+
 /// `--safe-mode mcp` serves a headless session without plug-ins: it refuses `--connect`, and by
 /// default it does not connect to an app listening on the default address, which loads its own
 /// plug-ins.

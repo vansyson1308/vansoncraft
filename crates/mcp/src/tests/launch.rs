@@ -87,7 +87,12 @@ fn the_server_starts_without_the_app_and_its_first_call_starts_it() {
     let me = me(json!({"read": [root], "write": [root]}));
     let mut s = crate::Server::new(Box::new(Launching::new(launch(port, &root, Duration::from_secs(10), started.clone(), Some(me)))));
     // The client starts the server and lists its tools before any app runs.
-    let init = super::rpc(&mut s, 1, "initialize", json!({"protocolVersion": crate::PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}));
+    let init = super::rpc(
+        &mut s,
+        1,
+        "initialize",
+        json!({"protocolVersion": crate::PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}),
+    );
     assert!(init.get("result").is_some(), "{init}");
     assert!(super::rpc(&mut s, 2, "tools/list", json!({}))["result"]["tools"].as_array().is_some_and(|t| !t.is_empty()));
     assert_eq!(started.load(Ordering::SeqCst), 0, "nothing started for that");

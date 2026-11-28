@@ -62,6 +62,8 @@ fn dont_allow_answers_no_at_once() {
     use egui_kittest::kittest::Queryable;
     let mut h = window(app());
     h.state_mut().ask_agent_control(ask());
+    // The first frame measures the window; the second draws it.
+    at(&mut h, 5.0);
     at(&mut h, 5.0);
     h.get_by_label("Don't Allow").click();
     at(&mut h, 5.0);

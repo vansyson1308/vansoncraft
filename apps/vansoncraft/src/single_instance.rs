@@ -259,7 +259,8 @@ pub fn take_control_asks() -> Vec<AgentControlAsk> {
 /// The control port a launch's `message` asks for, if it asks: a port and folders that exist.
 fn control_ask(message: &Value) -> io::Result<Option<AgentControlAsk>> {
     let Some(c) = message.get("control").filter(|c| !c.is_null()) else { return Ok(None) };
-    let port = c.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or_else(|| invalid("no control port"))?;
+    let port =
+        c.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or_else(|| invalid("no control port"))?;
     let folders = |k: &str| -> io::Result<Vec<PathBuf>> {
         let list = c.get(k).and_then(Value::as_array).ok_or_else(|| invalid("no folder list"))?;
         if list.is_empty() || list.len() > MAX_FOLDERS {
@@ -474,7 +475,8 @@ mod tests {
             assert!(take_control_asks().is_empty(), "{control}");
         }
         drop(primary);
-        assert!(ask_control_at(&path, 7990, &[root.clone()], &[root]).is_err(), "no app running: the launch opens the window");
+        let roots = std::slice::from_ref(&root);
+        assert!(ask_control_at(&path, 7990, roots, roots).is_err(), "no app running: the launch opens the window");
     }
 
     #[test]

@@ -1,4 +1,5 @@
 mod adjust;
+mod agent_control;
 mod aisave;
 mod automation;
 pub(super) mod background;
@@ -25,7 +26,6 @@ mod pdfoutput;
 pub(super) mod picks;
 mod place;
 mod plugin_runs;
-mod agent_control;
 mod plugins;
 mod printps;
 mod printtiling;

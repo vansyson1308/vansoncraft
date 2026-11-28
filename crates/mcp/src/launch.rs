@@ -102,14 +102,25 @@ fn confined(remote: &Remote, addr: &str, root: &Path) -> Result<(), String> {
             "VansonCraft {version} on {addr} doesn't say which folders it reads and writes, which `--launch` needs: update VansonCraft, or use `mcp --connect {addr}` without `--launch`"
         ));
     };
-    let list = |k: &str| -> Vec<PathBuf> { roots.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect() };
+    let list = |k: &str| -> Vec<PathBuf> {
+        roots.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect()
+    };
     let (read, write) = (list("read"), list("write"));
     if roots.is_null() || read.is_empty() || write.is_empty() {
-        return Err(format!("VansonCraft on {addr} may read and write files anywhere, and an agent started with `--launch` works only in {}: {}", root.display(), restart()));
+        return Err(format!(
+            "VansonCraft on {addr} may read and write files anywhere, and an agent started with `--launch` works only in {}: {}",
+            root.display(),
+            restart()
+        ));
     }
     let base = real(root);
     if let Some(wide) = read.iter().chain(&write).find(|r| !real(r).starts_with(&base)) {
-        return Err(format!("VansonCraft on {addr} reaches {}, outside {}, where an agent started with `--launch` works: {}", wide.display(), root.display(), restart()));
+        return Err(format!(
+            "VansonCraft on {addr} reaches {}, outside {}, where an agent started with `--launch` works: {}",
+            wide.display(),
+            root.display(),
+            restart()
+        ));
     }
     Ok(())
 }
