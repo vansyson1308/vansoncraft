@@ -145,10 +145,25 @@ impl App {
             Ok(roots) => roots,
             Err(e) => {
                 log::warn!("the AI agent's folders can't be used, so its control port stays closed: {e}");
+                self.app.tell_agent_control_changed();
                 return;
             }
         };
+        // The folders, resolved again, must be the ones the person was shown: one replaced by a
+        // link since would confine the agent elsewhere.
+        if let Some(r) = &roots {
+            let same = |shown: &[std::path::PathBuf], now: &[std::path::PathBuf]| {
+                now.iter().all(|f| shown.contains(f)) && shown.iter().all(|f| now.contains(f))
+            };
+            let (now_read, now_write) = r.folders();
+            if !same(&ask.read, &now_read) || !same(&ask.write, &now_write) {
+                log::warn!("the AI agent's folders changed after the question was shown, so its control port stays closed");
+                self.app.tell_agent_control_changed();
+                return;
+            }
+        }
         let rx = super::control_server::start(ask.port, ctx.clone());
+        single_instance::control_opened();
         if let Some(roots) = &roots {
             // As at start with --control: worker threads keep to the roots too.
             file_access::confine_process(roots.clone());

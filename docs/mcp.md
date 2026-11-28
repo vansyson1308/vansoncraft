@@ -26,14 +26,15 @@ VansonCraft runs: `initialize` and `tools/list` need no app.
   --automation-write-root DIR`. DIR is `--folder`, else `Documents/VansonCraft` in the home folder,
   made when missing. It waits up to 20 s for the app to answer, then fails the call with what to do;
   for the next 60 s calls fail at once with the same error instead of starting it again. The app is
-  started apart from the server, so quitting the AI app doesn't close it. ADDR must be on this
-  computer.
+  started apart from the server, so quitting the AI app doesn't close it. ADDR must be
+  `127.0.0.1:PORT`.
 - **Never a second window.** When VansonCraft is already open without the control port, the launch
   asks that window instead (Windows and Linux). The window asks the person "Let an AI agent control
   VansonCraft?", naming the port and the folders (resolved). Only the person can allow it, once the
   question has been on screen for half a second; automation can't. Allowed, the window opens the
-  port, confined to DIR. A window that already listens on a port says so in its status bar instead,
-  and a VansonCraft that refuses the question ends the launch with an error.
+  port, confined to DIR, if the folders are still the ones shown. A window that already listens on
+  a port refuses the question, and a VansonCraft that refuses it ends the launch: the server says
+  so at once.
 - **Never more than DIR.** `app.identity` reports `automationRoots` (`{read, write}`, `null` when
   unconfined). With `--launch`, an app on the port that may read or write outside DIR, has no read
   or no write folder, or doesn't say, is refused, with how to restart it. This is checked again on

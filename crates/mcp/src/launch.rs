@@ -38,9 +38,16 @@ pub struct Launch {
     /// How long a started app has to answer.
     pub wait: Duration,
     /// Starts the app: in the command line, the desktop app beside it with `--agent-launch
-    /// --control <port> --automation-read-root <root> --automation-write-root <root>`.
-    pub start: Box<dyn FnMut() -> std::io::Result<()> + Send>,
+    /// --control <port> --automation-read-root <root> --automation-write-root <root>`. What it
+    /// returns tells, while the server waits, whether that launch has ended and how.
+    pub start: Box<dyn FnMut() -> std::io::Result<Launched> + Send>,
 }
+
+/// Whether a started launch has ended: `None` while it runs (it is the window), `Some(true)` when
+/// it ended well (it handed the question to a VansonCraft already open, whose person answers it),
+/// `Some(false)` when it failed (an open VansonCraft didn't take the question, or the app couldn't
+/// start).
+pub type Launched = Box<dyn Fn() -> Option<bool> + Send>;
 
 /// A [`Backend`] that reaches VansonCraft at [`Launch::addr`], starting it when nothing answers.
 pub struct Launching {
@@ -86,26 +93,43 @@ impl Launching {
         if let Some((when, why)) = &self.gave_up
             && when.elapsed() < PAUSE_AFTER_GIVING_UP
         {
-            return Err(why.clone());
+            let left = PAUSE_AFTER_GIVING_UP.saturating_sub(when.elapsed()).as_secs().max(1);
+            return Err(format!("{why} (VansonCraft isn't started again for another {left} s)"));
         }
         let port = addr.rsplit(':').next().unwrap_or("7979").to_string();
-        (self.launch.start)().map_err(|e| format!("can't start VansonCraft to answer on {addr}: {e}"))?;
+        let launched = (self.launch.start)().map_err(|e| format!("can't start VansonCraft to answer on {addr}: {e}"))?;
+        let by_hand = format!(
+            "open VansonCraft with `vansoncraft --control {port} --automation-read-root \"{root}\" --automation-write-root \"{root}\"`, or see `vansoncraft-cli doctor`",
+            root = self.launch.root.display()
+        );
         let deadline = Instant::now() + self.launch.wait;
         loop {
             match Remote::connect_checked(&addr) {
                 Ok(r) => return Ok(r),
-                Err(e) if e.kind == ConnectErrorKind::NothingListens && Instant::now() < deadline => std::thread::sleep(POLL),
-                Err(e) if e.kind == ConnectErrorKind::NothingListens => {
-                    let why = format!(
-                        "VansonCraft was started but doesn't answer on {addr} after {} s. If VansonCraft was already open, answer its question “Let an AI agent control VansonCraft?” and try again. Otherwise open VansonCraft with `vansoncraft --control {port} --automation-read-root \"{root}\" --automation-write-root \"{root}\"`, or see `vansoncraft-cli doctor`",
-                        self.launch.wait.as_secs(),
-                        root = self.launch.root.display()
-                    );
-                    self.gave_up = Some((Instant::now(), why.clone()));
-                    return Err(why);
-                }
-                Err(e) => return Err(e.message),
+                Err(e) if e.kind != ConnectErrorKind::NothingListens => return Err(e.message),
+                Err(_) => {}
             }
+            // A launch that failed won't answer: a VansonCraft already open didn't take the
+            // question (it may listen on another control port already), or the app didn't start.
+            let why = match launched() {
+                Some(false) => Some(format!(
+                    "VansonCraft was started to answer on {addr}, but it stopped: a VansonCraft already open didn't take the question whether the AI agent may control it (it may already listen on another control port; see its log). Close VansonCraft and try again, or {by_hand}"
+                )),
+                _ if Instant::now() >= deadline => Some(match launched() {
+                    // The launch handed the question to the open window and ended.
+                    Some(true) => format!(
+                        "VansonCraft is open and asks whether the AI agent may control it (“Let an AI agent control VansonCraft?”), not answered after {} s: answer it in the VansonCraft window and try again",
+                        self.launch.wait.as_secs()
+                    ),
+                    _ => format!("VansonCraft was started but doesn't answer on {addr} after {} s: {by_hand}", self.launch.wait.as_secs()),
+                }),
+                _ => None,
+            };
+            if let Some(why) = why {
+                self.gave_up = Some((Instant::now(), why.clone()));
+                return Err(why);
+            }
+            std::thread::sleep(POLL);
         }
     }
 }

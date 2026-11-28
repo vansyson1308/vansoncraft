@@ -27,7 +27,7 @@ mod ui_catalog;
 
 pub use backend::{Backend, ConnectError, ConnectErrorKind, Remote, agent_defaults};
 pub use headless::Headless;
-pub use launch::{Launch, Launching};
+pub use launch::{Launch, Launched, Launching};
 pub use prompts::{PROMPTS, PromptArg, PromptDef};
 pub use resources::{DOC_JSON_URI, DOC_URI, TEMPLATES};
 pub use server::{PROTOCOL_VERSION, Server};

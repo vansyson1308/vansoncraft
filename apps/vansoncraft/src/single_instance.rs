@@ -56,6 +56,10 @@ const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
 static PENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Control ports later launches for agents asked for, that the UI hasn't asked about yet.
 static PENDING_CONTROL: Mutex<Vec<AgentControlAsk>> = Mutex::new(Vec::new());
+/// This window listens on a control port ([`control_opened`]): a window has one, so a launch for
+/// another agent is refused at once, and its MCP server says so, instead of waiting for a question
+/// nobody is asked.
+static CONTROL_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The most folders one ask names.
 const MAX_FOLDERS: usize = 16;
 /// This app while it is the one later launches hand their files to ([`hold`]).
@@ -284,9 +288,20 @@ pub fn take_control_asks() -> Vec<AgentControlAsk> {
     std::mem::take(&mut *PENDING_CONTROL.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// The control port a launch's `message` asks for, if it asks: a port and folders that exist.
+/// This window listens on a control port now (from the start with `--control`, or once a person
+/// allowed an agent): later launches for agents are refused ([`CONTROL_OPEN`]).
+pub fn control_opened() {
+    CONTROL_OPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The control port a launch's `message` asks for, if it asks: a port and folders that exist, of a
+/// window that has no control port yet.
 fn control_ask(message: &Value) -> io::Result<Option<AgentControlAsk>> {
     let Some(c) = message.get("control").filter(|c| !c.is_null()) else { return Ok(None) };
+    if CONTROL_OPEN.load(std::sync::atomic::Ordering::SeqCst) {
+        log::warn!("refused an AI agent's launch: this window already listens on a control port");
+        return Err(invalid("this window already listens on a control port"));
+    }
     let port =
         c.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or_else(|| invalid("no control port"))?;
     let folders = |k: &str| -> io::Result<Vec<PathBuf>> {
@@ -510,6 +525,12 @@ mod tests {
         let not_there = root.join("missing");
         let refused = ask_control_at(&path, 7990, std::slice::from_ref(&not_there), std::slice::from_ref(&root));
         assert!(matches!(refused, Err(AskError::Refused(_))), "{refused:?}");
+        // A window that listens on a control port already refuses another agent's launch.
+        control_opened();
+        let taken = ask_control_at(&path, 7991, std::slice::from_ref(&root), std::slice::from_ref(&root));
+        CONTROL_OPEN.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(matches!(taken, Err(AskError::Refused(_))), "{taken:?}");
+        assert!(take_control_asks().is_empty());
         // Asks the app can't act on are refused, and nothing is queued: no port, a folder that
         // isn't one, a relative one, too many.
         for control in [

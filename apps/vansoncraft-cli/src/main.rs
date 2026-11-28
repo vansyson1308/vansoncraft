@@ -412,17 +412,14 @@ pub(crate) fn default_launch_folder() -> Option<std::path::PathBuf> {
 /// this program is started for the agent.
 fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launch, String> {
     let port = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).filter(|p| *p != 0).ok_or_else(|| format!("{addr} has no port"))?;
-    // The app is started on this computer, where it listens on loopback only: another address
-    // would never reach the app started for it.
-    let on_this_computer = std::net::ToSocketAddrs::to_socket_addrs(addr).is_ok_and(|mut all| {
-        let mut any = false;
-        all.all(|sa| {
-            any = true;
-            sa.ip().is_loopback()
-        }) && any
-    });
+    // The app is started on this computer, where it listens on 127.0.0.1 only: another address
+    // (or only IPv6's ::1) would never reach the app started for it.
+    let found: Vec<std::net::SocketAddr> = std::net::ToSocketAddrs::to_socket_addrs(addr).map(Iterator::collect).unwrap_or_default();
+    let on_this_computer = found.iter().all(|sa| sa.ip().is_loopback()) && found.iter().any(|sa| sa.ip() == std::net::Ipv4Addr::LOCALHOST);
     if !on_this_computer {
-        return Err(format!("--launch starts VansonCraft on this computer, so --connect must name it (127.0.0.1:PORT), not {addr}"));
+        return Err(format!(
+            "--launch starts VansonCraft on this computer, where it listens on 127.0.0.1, so --connect must name that (127.0.0.1:PORT), not {addr}"
+        ));
     }
     // Checked before the folder is made: a refused command line leaves nothing behind.
     let root = folder.or_else(default_launch_folder).ok_or("can't tell where the home folder is: give --folder DIR")?;
@@ -431,7 +428,7 @@ fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launc
     let exe = std::env::current_exe().map_err(|e| format!("can't tell where this program is: {e}"))?;
     let app = exe.with_file_name(if cfg!(windows) { "vansoncraft.exe" } else { "vansoncraft" });
     let folder = root.clone();
-    let start = move || -> std::io::Result<()> {
+    let start = move || -> std::io::Result<vansoncraft_mcp::Launched> {
         if !app.is_file() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
@@ -450,12 +447,17 @@ fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launc
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
         let child = spawn_detached(&mut command)?;
-        // Reaped when it ends, so an app closed before the server leaves no zombie behind.
+        // Reaped when it ends, so an app closed before the server leaves no zombie behind; how it
+        // ended tells the server what to say while it waits (a launch that asked an open window
+        // ends at once).
+        let ended = std::sync::Arc::new(std::sync::Mutex::new(None::<bool>));
+        let seen = std::sync::Arc::clone(&ended);
         let _ = std::thread::Builder::new().name("launched-app".into()).spawn(move || {
             let mut child = child;
-            let _ = child.wait(); // Only the exit status is lost.
+            let success = child.wait().is_ok_and(|status| status.success());
+            *seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(success);
         });
-        Ok(())
+        Ok(Box::new(move || *ended.lock().unwrap_or_else(std::sync::PoisonError::into_inner)))
     };
     Ok(Launch { addr: addr.to_string(), root, wait: LAUNCH_WAIT, start: Box::new(start) })
 }

@@ -406,13 +406,25 @@ fn mcp_launch_options_are_checked() {
         (&["mcp", "--folder", "x"][..], "--folder is for --launch"),
         (&["mcp", "--launch", "--no-launch"], "either --launch or --no-launch"),
         (&["mcp", "--launch", "--headless"], "--launch starts the desktop app"),
-        // The app is started on this computer: an address elsewhere would never reach it. Refused
-        // before the agent's folder is made.
-        (&["mcp", "--connect", "192.0.2.1:7979", "--launch", "--folder", "never-made"], "--connect must name it"),
     ] {
         let out = Command::new(crate::bin()).args(args).env("VANSONCRAFT_NO_PREFS", "1").stdin(Stdio::null()).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success() && err.contains(says), "{args:?}: {err}");
+    }
+    // The app is started on this computer, where it listens on 127.0.0.1: an address elsewhere, or
+    // IPv6's alone, would never reach it. Refused before the agent's folder is made. (macOS refuses
+    // `--launch` itself, below.)
+    if !cfg!(target_os = "macos") {
+        for addr in ["192.0.2.1:7979", "[::1]:7979"] {
+            let out = Command::new(crate::bin())
+                .args(["mcp", "--connect", addr, "--launch", "--folder", "never-made"])
+                .env("VANSONCRAFT_NO_PREFS", "1")
+                .stdin(Stdio::null())
+                .output()
+                .unwrap();
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(!out.status.success() && err.contains("--connect must name that"), "{addr}: {err}");
+        }
     }
     assert!(!std::path::Path::new("never-made").exists());
     if cfg!(target_os = "macos") {

@@ -90,8 +90,22 @@ fn folder(name: &str) -> std::path::PathBuf {
     std::fs::canonicalize(d).unwrap()
 }
 
-/// A launch whose "app" is started by `start` on `port`; `started` counts the starts.
+/// A launch whose "app" is started by `start` on `port`; `started` counts the starts. The launch
+/// keeps running (it is the window), as when no VansonCraft was open.
 fn launch(port: u16, root: &std::path::Path, wait: Duration, started: Arc<AtomicUsize>, identity: Option<Value>) -> Launch {
+    launch_ending(port, root, wait, started, identity, None)
+}
+
+/// [`launch`] whose launch ends at once, as one that asked a VansonCraft already open does:
+/// `Some(true)` when that window took the question, `Some(false)` when it didn't.
+fn launch_ending(
+    port: u16,
+    root: &std::path::Path,
+    wait: Duration,
+    started: Arc<AtomicUsize>,
+    identity: Option<Value>,
+    ended: Option<bool>,
+) -> Launch {
     Launch {
         addr: format!("127.0.0.1:{port}"),
         root: root.to_path_buf(),
@@ -102,12 +116,17 @@ fn launch(port: u16, root: &std::path::Path, wait: Duration, started: Arc<Atomic
                 // The app takes a moment to open its port, as a real one does.
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(300));
-                    app_on(TcpListener::bind(("127.0.0.1", port)).unwrap(), identity);
+                    app_on(rebind(port), identity);
                 });
             }
-            Ok(())
+            Ok(Box::new(move || ended))
         }),
     }
+}
+
+/// A listener on `port` again, which a stand-in app just closed.
+fn rebind(port: u16) -> TcpListener {
+    super::reusable_listener(([127, 0, 0, 1], port).into())
 }
 
 #[test]
@@ -184,18 +203,53 @@ fn a_started_app_that_never_answers_is_given_up_on_with_what_to_do() {
     let took = t.elapsed();
     assert!(took >= Duration::from_secs(1) && took < Duration::from_secs(5), "{took:?}");
     assert_eq!(started.load(Ordering::SeqCst), 1);
-    assert!(err.contains("doesn't answer") && err.contains("Let an AI agent control VansonCraft?"), "{err}");
-    assert!(err.contains(&format!("--control {port}")), "{err}");
+    assert!(err.contains("doesn't answer") && err.contains(&format!("--control {port}")), "{err}");
+    assert!(!err.contains("asks whether"), "no question was asked: {err}");
     // The next calls only look for the app for a while: starting it again would ask a person who
     // hasn't answered yet once more for every call.
     let t = Instant::now();
-    assert_eq!(b.prepare().unwrap_err(), err);
+    let again = b.prepare().unwrap_err();
+    assert!(again.starts_with(&err) && again.contains("isn't started again"), "{again}");
     assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
     assert_eq!(started.load(Ordering::SeqCst), 1, "not started again");
     // An app that answers by then (the person allowed it late) is used at once.
-    app_on(TcpListener::bind(("127.0.0.1", port)).unwrap(), me(json!({"read": [root], "write": [root]})));
+    app_on(rebind(port), me(json!({"read": [root], "write": [root]})));
     b.prepare().unwrap();
     assert_eq!(started.load(Ordering::SeqCst), 1);
+}
+
+/// The launch's end says what the agent is told (review of VC-17): a launch that handed the
+/// question to an open window means the person hasn't answered yet; one that failed means that
+/// window didn't take it, which is said at once rather than after the whole wait.
+#[test]
+fn what_the_agent_is_told_follows_how_the_launch_ended() {
+    let root = folder("launch-ended");
+    let port = free_port();
+    let mut b = Launching::new(launch_ending(port, &root, Duration::from_millis(600), Arc::new(AtomicUsize::new(0)), None, Some(true)));
+    let err = b.prepare().unwrap_err();
+    assert!(err.contains("asks whether the AI agent may control it") && err.contains("answer it in the VansonCraft window"), "{err}");
+    let port = free_port();
+    let mut b = Launching::new(launch_ending(port, &root, Duration::from_secs(10), Arc::new(AtomicUsize::new(0)), None, Some(false)));
+    let t = Instant::now();
+    let err = b.prepare().unwrap_err();
+    assert!(t.elapsed() < Duration::from_secs(2), "at once: {:?}", t.elapsed());
+    assert!(err.contains("didn't take the question") && err.contains("another control port"), "{err}");
+}
+
+/// An app confined to a folder inside the agent's, or to the folder named another way, reaches no
+/// more than it: it is used.
+#[test]
+fn an_app_confined_to_less_than_the_folder_is_used() {
+    let root = folder("launch-wide");
+    let inner = root.join("Art");
+    std::fs::create_dir_all(&inner).unwrap();
+    for roots in [json!({"read": [inner], "write": [inner]}), json!({"read": [root.join("Art").join("..")], "write": [root]})] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        app_on(listener, me(roots.clone()));
+        let mut b = Launching::new(launch(port, &root, Duration::from_secs(2), Arc::new(AtomicUsize::new(0)), None));
+        b.prepare().unwrap_or_else(|e| panic!("{roots}: {e}"));
+    }
 }
 
 /// The folder check holds for every connection, not only the first (review of VC-17): the app the
@@ -212,7 +266,7 @@ fn an_app_reached_on_a_reconnect_is_checked_for_the_folder_too() {
     assert_eq!(r["echo"], "engine.execute");
     first.join().unwrap();
     // Opened again by hand, unconfined (a new launch).
-    app_on_every(TcpListener::bind(("127.0.0.1", port)).unwrap(), launch_of(Value::Null, "b"));
+    app_on_every(rebind(port), launch_of(Value::Null, "b"));
     std::thread::sleep(Duration::from_millis(100));
     let err = b.call("engine.execute", json!({"command": "file.new"})).unwrap_err();
     assert!(err.contains("may read and write files anywhere") && err.contains("nothing was sent"), "{err}");
@@ -260,7 +314,7 @@ fn an_app_reached_after_a_failed_start_is_treated_as_restarted() {
     let err = b.call("engine.execute", json!({"command": "shape.rectangle"})).unwrap_err();
     assert!(err.contains("doesn't answer"), "{err}");
     // Then the app answers, a new launch: the next call is refused until the client inspected it.
-    app_on_every(TcpListener::bind(("127.0.0.1", port)).unwrap(), launch_of(roots, "b"));
+    app_on_every(rebind(port), launch_of(roots, "b"));
     let err = b.call("engine.execute", json!({"command": "shape.rectangle"})).unwrap_err();
     assert!(err.contains("was restarted"), "{err}");
     assert_eq!(b.call("document.inspect", json!({})).unwrap()["echo"], "document.inspect");

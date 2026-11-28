@@ -383,6 +383,10 @@ fn entry_mode(args: &[String]) -> String {
             folder.or_else(|| crate::default_launch_folder().map(|f| f.display().to_string())).unwrap_or_else(|| "Documents/VansonCraft".into());
         return format!("desktop, starts VansonCraft when needed, files in {folder}");
     }
+    if !crate::LAUNCH_SUPPORTED {
+        // macOS: setup writes no --launch there (it would open a second window).
+        return "desktop, needs VansonCraft open with --control".into();
+    }
     "desktop, needs VansonCraft open with --control (no --launch; run setup again to add it)".into()
 }
 

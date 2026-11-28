@@ -40,11 +40,15 @@ The maintainer's conditions for starting the app from the server:
     window, as a plug-in install's approval does, and never from automation.
   - Allowed, the window opens the control port confined to those folders, as `--control` with
     the roots does at start. The folders are shown resolved (links and `..` followed), as they are
-    confined to, and checked again when Allow is pressed.
-  - A window that already listens on a control port asks nothing: it says in its status bar that
-    an agent asked, as it does when a second question is allowed after a first one.
+    confined to. When Allow is pressed they are resolved again and must still be the ones shown;
+    otherwise the port stays closed and the status bar says why.
+  - A window that already listens on a control port refuses the question (a window has one). A
+    second question allowed after a first one is ignored, and the status bar says so.
   - The launch exits either way. A running VansonCraft that was reached but didn't take the
-    question also ends the launch, with an error: never a second window.
+    question also ends the launch, with an error: never a second window. The server sees how the
+    launch ended: a failed one is said at once ("didn't take the question … may already listen on
+    another control port"), and one that handed the question over makes the timeout say the
+    question waits for an answer.
   - With no VansonCraft running, the launch becomes the window, and the one later launches hand
     their files to.
   - The app is started apart from the server (its own process group; on Windows detached and, where
@@ -64,12 +68,13 @@ The maintainer's conditions for starting the app from the server:
 - **A bounded wait.** The server waits 20 s for the started app to answer, polling every 200 ms.
   It then fails the call. The error says to answer the window's question if VansonCraft was open,
   and gives the command line otherwise. For the next 60 s, calls only look for the app and fail at
-  once with the same error, rather than ask a person who hasn't answered yet once more per call.
+  once with the same error (saying when it will be started again), rather than ask a person who
+  hasn't answered yet once more per call.
 - **The app closed later:** a call that finds nothing listening any more (so nothing was sent)
   starts it again, once. The new launch has other documents and ids than the client holds, so it
   counts as a restart: only reads go through until the client called `doc_inspect`.
-- **On this computer only.** `--launch` refuses a `--connect` address that isn't loopback: the app
-  it starts listens there only.
+- **On this computer only.** `--launch` refuses a `--connect` address that isn't `127.0.0.1` (IPv6's
+  `::1` alone included): the app it starts listens there only.
 - **Not on macOS.** macOS doesn't use the single-instance channel (Finder hands files to the
   running app), so a launch there would open a second window while VansonCraft is open, and the
   packaged app isn't beside the CLI. `mcp --launch` is refused there with what to do instead, and
@@ -106,15 +111,19 @@ The maintainer's conditions for starting the app from the server:
     refused, and nothing is started;
   - a started app that never answers is given up on after the wait, with the hint; the next call
     in the pause fails at once without starting it again, and an app that answers by then is used;
+  - what the agent is told follows how the launch ended: the question waits for an answer, or an
+    open window didn't take it (said at once);
+  - an app confined to less than the folder is used;
   - an app reached on a reconnect, opened by hand without the folder, is refused for every call;
   - an app started again after it was closed counts as restarted: only reads until `doc_inspect`.
 - `apps/vansoncraft/src/single_instance.rs`: a launch for an agent asks the running app, which
   queues the question before it answers; folders are shown resolved; asks it can't act on (no
-  port, a file, a relative folder, too many folders, a port out of range) are refused; a running
-  app that refuses ends the launch (`Refused`); with no app running the ask fails (`NoApp`), so the
+  port, a file, a relative folder, too many folders, a port out of range) are refused, as is an
+  ask to a window that already listens on a control port; a running app that refuses ends the
+  launch (`Refused`); with no app running the ask fails (`NoApp`), so the
   launch opens the window.
-- `apps/vansoncraft-cli/tests/it/cli.rs`: `--launch` with an address elsewhere is refused before
-  the folder is made; on macOS `--launch` is refused.
+- `apps/vansoncraft-cli/tests/it/cli.rs`: `--launch` with an address elsewhere, or `[::1]`, is
+  refused before the folder is made; on macOS `--launch` is refused.
 - `crates/ui-egui/src/tests/agent_control.rs`:
   - Allow only after the delay, never from automation;
   - Don't Allow answers no;

@@ -6636,6 +6636,7 @@ breakText	Glyphs	Glyph
 	Box	Khung
 	Swatch	Mẫu màu
 	Let an AI agent control VansonCraft?	Cho phép AI điều khiển VansonCraft?
+	The AI agent's folders changed after you were asked, so VansonCraft doesn't listen for it: let the agent try again.	Thư mục của agent AI đã thay đổi sau khi bạn được hỏi, nên VansonCraft không nhận lệnh của agent: hãy để agent thử lại.
 	An AI agent asked to control this window on port {port}, but VansonCraft already listens on another port: close VansonCraft and let the agent start it again.	Một agent AI muốn điều khiển cửa sổ này qua cổng {port}, nhưng VansonCraft đang nhận lệnh qua một cổng khác: hãy đóng VansonCraft để agent mở lại.
 	An AI agent asks to draw in this window. VansonCraft will listen for it on port {port} of this computer.	Một agent AI muốn vẽ trong cửa sổ này. VansonCraft sẽ nhận lệnh của agent qua cổng {port} trên máy này.
 	It may open files only in:	Agent chỉ được mở tệp trong:

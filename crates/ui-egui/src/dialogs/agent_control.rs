@@ -61,6 +61,13 @@ impl VansoncraftApp {
         self.agent_control_answer.take()
     }
 
+    /// The folders an allowed agent asked for are no longer the ones the person was shown (or no
+    /// longer folders): the control port stays closed, and the person is told in the status bar.
+    pub fn tell_agent_control_changed(&mut self) {
+        self.ui.status =
+            tl!("The AI agent's folders changed after you were asked, so VansonCraft doesn't listen for it: let the agent try again.").to_string();
+    }
+
     /// An agent asked for control port `port` while this window already listens on one, which a
     /// window has only one of: the person is told in the status bar, as the agent's launch was
     /// told the window would ask them.

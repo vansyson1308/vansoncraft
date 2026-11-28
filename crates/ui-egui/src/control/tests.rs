@@ -27,6 +27,27 @@ fn the_identity_names_vansoncraft_and_its_version() {
     assert_eq!(input_request(&mut app, "app.identity", json!({}))["result"]["instance"], instance.as_str(), "the same for the whole run");
 }
 
+/// `app.identity` names the folders the control channel reads and writes (VC-17), resolved as it
+/// is confined to them, and `null` when it may reach any file: `mcp --launch` refuses an app that
+/// reaches beyond the agent's folder.
+#[test]
+fn the_identity_names_the_folders_requests_reach() {
+    let mut app = VansoncraftApp::new(Session::new(), Services::default());
+    let r = input_request(&mut app, "app.identity", json!({}));
+    assert!(r["result"]["automationRoots"].is_null(), "{r}");
+    assert!(r["result"]["features"].as_array().unwrap().iter().any(|f| f == "automationRoots"), "{r}");
+    let dir = std::env::temp_dir().join(format!("vc-identity-roots-{}", std::process::id()));
+    let (read, write) = (dir.join("in"), dir.join("out"));
+    std::fs::create_dir_all(&read).unwrap();
+    std::fs::create_dir_all(&write).unwrap();
+    let roots = vansoncraft_engine::file_access::AutomationRoots::new(&[read.join("..").join("in").as_path()], &[write.as_path()]).unwrap();
+    let mut app = VansoncraftApp::new(Session::new(), Services::default()).with_automation_roots(roots);
+    let r = input_request(&mut app, "app.identity", json!({}));
+    let shown = |p: &std::path::Path| vansoncraft_engine::cmd::findfiles::plain(std::fs::canonicalize(p).unwrap()).to_string_lossy().into_owned();
+    assert_eq!(r["result"]["automationRoots"], json!({"read": [shown(&read)], "write": [shown(&write)]}), "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `expectDocument` is checked in the request that runs the command: after the person switched
 /// to another document, nothing runs in it (F2b in docs/speed/audit.md).
 #[test]
