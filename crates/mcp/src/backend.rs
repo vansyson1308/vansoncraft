@@ -149,10 +149,16 @@ pub struct Keyed<'a> {
     pub next: usize,
     /// Whether a request was answered from the first time (`replayed`).
     pub replayed: bool,
+    /// Whether a request was refused for a key used for another call: the rest of the tool call
+    /// is refused too, sent nowhere (it isn't the retry it was taken for).
+    pub mismatched: bool,
 }
 
 impl Backend for Keyed<'_> {
     fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        if self.mismatched {
+            return Err(vansoncraft_engine::replies::MISMATCH.into());
+        }
         // Who the app is, and which keys it kept, are asked as they are now.
         if !matches!(method, "app.identity" | "app.requests")
             && let Some(o) = params.as_object_mut()
@@ -161,10 +167,10 @@ impl Backend for Keyed<'_> {
             self.next += 1;
         }
         let r = self.inner.call(method, params);
-        if let Ok(v) = &r
-            && v.get("replayed").and_then(Value::as_bool) == Some(true)
-        {
-            self.replayed = true;
+        match &r {
+            Ok(v) if v.get("replayed").and_then(Value::as_bool) == Some(true) => self.replayed = true,
+            Err(e) if e.contains(vansoncraft_engine::replies::MISMATCH) => self.mismatched = true,
+            _ => {}
         }
         r
     }

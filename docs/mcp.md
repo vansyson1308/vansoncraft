@@ -884,8 +884,10 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
     `recentRequests: [{requestId, calls, agoMs}]` and `lastRequestId` list the ids that ran. Send the
     same call again with the same `request_id`: it doesn't run twice, and the first reply comes back
     with `replayed: true`.
-  - **A call that failed** ran nothing and runs again.
-  - **The same id on another call** is refused, with nothing run.
+  - **A call that failed** ran nothing. It runs again when the failure ended it. A failure the call
+    went on past (an atomic batch that stopped and rolled back) is replayed, so the retry is told
+    what the first attempt did.
+  - **The same id on another call** is refused, with nothing run, and so is the rest of that call.
   - Read-only tools send no key.
   - An app whose `app.identity` doesn't name `idempotencyKey` gets no keys.
 - **`open_file` of a file already open (VC-10).** The file is not opened again: its tab comes to the

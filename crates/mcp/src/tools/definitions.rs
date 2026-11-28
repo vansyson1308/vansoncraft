@@ -16,7 +16,7 @@ fn string(desc: &str) -> Value {
 pub(super) const SAVE_FILE_OPTIONS: [&str; 5] = ["compress", "version", "preview", "precision", "options"];
 
 /// What `request_id` is (VC-15, ADR 0002).
-const REQUEST_ID: &str = "An id you pick for this call, new for each call (a UUID; no `#`). If the reply is lost (the connection broke), call doc_inspect: `recentRequests` lists the ids that ran; send the same call again with the same request_id and it doesn't run twice: the first reply comes back with `replayed: true`. The same id on another call is refused. A call that failed ran nothing, so its retry runs. The desktop app keeps the ids of the last 256 calls, each for 10 minutes after its last request.";
+const REQUEST_ID: &str = "An id you pick for this call, new for each call (a UUID; no `#`). If the reply is lost (the connection broke), call doc_inspect: `recentRequests` lists the ids that ran; send the same call again with the same request_id and it doesn't run twice: the first reply comes back with `replayed: true`. The same id on another call is refused, with nothing run. A call that failed ran nothing, and its retry runs. The desktop app keeps the ids of the last 256 calls, each for 10 minutes after its last request.";
 
 /// Said in the description of each tool that changes something.
 const REQUEST_ID_HINT: &str = "Pass `request_id` so that a retry after a lost reply runs once.";

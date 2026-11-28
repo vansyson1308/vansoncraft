@@ -4,10 +4,11 @@
 //! (`<request_id>#<n>`, the n-th control call of the tool call), so a tool call retried after a
 //! lost reply, even from a new server process, runs once.
 //!
-//! - Only what ran is kept: a successful reply, or the note that a request ran whose reply comes
-//!   later. A failed request changed nothing (a command that fails leaves the document as it
-//!   was), so its retry runs again, as its error usually asks (a script was running, another
-//!   document was active).
+//! - A failed request changed nothing (a command that fails leaves the document as it was). It
+//!   runs again when it was the last request of its call that the host saw, as its error usually
+//!   asks (a script was running, another document was active); a failure the call went on past is
+//!   replayed, so the retry takes the path the first attempt took (an atomic batch that stopped
+//!   at a refused step and rolled back is told so again, not run half again).
 //! - A key is kept with a fingerprint of its call (method and params). The same key on another
 //!   call is refused, never answered with the other call's reply.
 //! - The keys of one request id (one tool call) are kept and forgotten together: at most
@@ -34,6 +35,8 @@ pub const KEEP_MS: f64 = 600_000.0;
 pub const MAX_REPLY_BYTES: usize = 1024 * 1024;
 /// The longest key taken.
 pub const MAX_KEY_CHARS: usize = 200;
+/// Most keys kept for one request id (a `command_batch` of 256 steps makes 258 requests).
+pub const MAX_KEYS_PER_REQUEST: usize = 1024;
 
 /// What a key's first request left.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +46,8 @@ pub enum Kept {
     /// It ran, but its reply was sent later or was too large to keep: a request sent again
     /// with the key is refused, never run a second time.
     Ran,
+    /// It failed, and changed nothing: its reply.
+    Failed(Value),
 }
 
 /// What a keyed request finds ([`Replies::lookup`]).
@@ -100,11 +105,17 @@ pub fn call_print(method: &str, params: &Value) -> u64 {
 }
 
 /// The error a key used for another call gets.
-pub const MISMATCH: &str = "this request_id was already used for another call: nothing was run; give each call its own request_id (a UUID)";
+pub const MISMATCH: &str = "this request_id was already used for another call: nothing was run; if this is a retry, call doc_inspect to see what the first call did; otherwise give each call a new request_id (a UUID)";
 
 /// The request id of key `key`: what comes before its last `#` (the MCP tools' `<request_id>#<n>`).
 fn request_id(key: &str) -> &str {
     key.rsplit_once('#').map_or(key, |(id, _)| id)
+}
+
+/// The place `n` of key `key` among its request id's (`<request_id>#<n>`); a key without one is
+/// its request id's only key.
+fn place(key: &str) -> u64 {
+    key.rsplit_once('#').and_then(|(_, n)| n.parse().ok()).unwrap_or(0)
 }
 
 impl Replies {
@@ -112,24 +123,33 @@ impl Replies {
     pub fn lookup(&mut self, key: &str, call: u64, now_ms: f64) -> Lookup {
         self.expire(now_ms);
         let id = request_id(key);
-        let Some(e) = self.requests.iter().find(|r| r.id == id).and_then(|r| r.entries.iter().find(|e| e.key == key)) else { return Lookup::Run };
+        let Some(r) = self.requests.iter().find(|r| r.id == id) else { return Lookup::Run };
+        let Some(e) = r.entries.iter().find(|e| e.key == key) else { return Lookup::Run };
         if e.call != call {
             return Lookup::Mismatch;
+        }
+        // A failure nothing came after in its call runs again; one the call went on past is
+        // replayed, so the retry goes the way the first attempt went.
+        if matches!(e.kept, Kept::Failed(_)) && r.entries.iter().all(|other| place(&other.key) <= place(key)) {
+            return Lookup::Run;
         }
         Lookup::Replay(e.kept.replayed())
     }
 
     /// Keep `reply`, the reply of the request with `key` for `call` (`{ok, result|error}` as the
-    /// host sends it), at `now_ms`. A failed one is not kept: nothing ran. One larger than
-    /// [`MAX_REPLY_BYTES`] is kept as [`Kept::Ran`].
+    /// host sends it), at `now_ms`: a failed one as [`Kept::Failed`]; a successful one larger than
+    /// [`MAX_REPLY_BYTES`] as [`Kept::Ran`].
     pub fn keep_reply(&mut self, key: &str, call: u64, now_ms: f64, reply: &Value) {
-        if reply.get("ok").and_then(Value::as_bool) == Some(false) {
-            return;
-        }
+        let failed = reply.get("ok").and_then(Value::as_bool) == Some(false);
         // Measured without writing it out.
         let mut size = Counter(0);
         let small = serde_json::to_writer(&mut size, reply).is_ok() && size.0 <= MAX_REPLY_BYTES;
-        let (kept, bytes) = if small { (Kept::Reply(reply.clone()), size.0) } else { (Kept::Ran, 0) };
+        let (kept, bytes) = match (failed, small) {
+            (true, true) => (Kept::Failed(reply.clone()), size.0),
+            (true, false) => (Kept::Failed(json!({"ok": false, "error": "the request failed (its error was too long to keep)"})), 0),
+            (false, true) => (Kept::Reply(reply.clone()), size.0),
+            (false, false) => (Kept::Ran, 0),
+        };
         self.put(key, call, now_ms, kept, bytes);
     }
 
@@ -149,9 +169,13 @@ impl Replies {
             let old = request.entries.remove(i);
             self.bytes = self.bytes.saturating_sub(old.bytes);
         }
-        request.entries.push(Entry { key: key.to_string(), call, kept, bytes });
+        // The key's own text counts too.
+        let bytes = bytes.saturating_add(key.len());
+        if request.entries.len() < MAX_KEYS_PER_REQUEST {
+            request.entries.push(Entry { key: key.to_string(), call, kept, bytes });
+            self.bytes = self.bytes.saturating_add(bytes);
+        }
         request.last_ms = now_ms;
-        self.bytes = self.bytes.saturating_add(bytes);
         // The one used last goes to the back; the front is forgotten first, whole.
         self.requests.push_back(request);
         while self.requests.len() > MAX_REQUESTS || (self.bytes > MAX_BYTES && self.requests.len() > 1) {
@@ -218,6 +242,13 @@ impl Kept {
                 }
                 reply
             }
+            Kept::Failed(reply) => {
+                let mut reply = reply.clone();
+                if let Some(o) = reply.as_object_mut() {
+                    o.insert("replayed".into(), json!(true));
+                }
+                reply
+            }
             Kept::Ran => json!({
                 "ok": false,
                 "error": "a request with this request_id already ran and its reply was not kept: nothing was run again; call doc_inspect to see the document",
@@ -251,10 +282,22 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_request_is_not_kept_and_runs_again() {
+    fn a_failure_the_call_ended_on_runs_again_and_one_it_went_on_past_is_replayed() {
         let mut r = Replies::default();
-        r.keep_reply("e#0", UNDO, 0.0, &json!({"ok": false, "error": "a script is running"}));
-        assert_eq!(r.lookup("e#0", UNDO, 1.0), Lookup::Run);
+        let busy = json!({"ok": false, "error": "a script is running"});
+        r.keep_reply("e#0", UNDO, 0.0, &busy);
+        assert_eq!(r.lookup("e#0", UNDO, 1.0), Lookup::Run, "nothing came after it");
+        // An atomic batch: begin, two steps, step 3 refused, then its group cancelled.
+        for n in 0..3 {
+            r.keep_reply(&format!("b#{n}"), UNDO, 0.0, &ok());
+        }
+        r.keep_reply("b#3", UNDO, 0.0, &json!({"ok": false, "error": "another document is active: nothing was run"}));
+        r.keep_reply("b#4", UNDO, 0.0, &ok());
+        let Lookup::Replay(again) = r.lookup("b#3", UNDO, 1.0) else { panic!("replayed, not run half again") };
+        assert_eq!((again["ok"].as_bool(), again["replayed"].as_bool()), (Some(false), Some(true)));
+        // A key without a place is its request id's only one.
+        r.keep_reply("lone", UNDO, 0.0, &busy);
+        assert_eq!(r.lookup("lone", UNDO, 1.0), Lookup::Run);
     }
 
     #[test]

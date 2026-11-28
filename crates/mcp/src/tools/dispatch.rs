@@ -328,7 +328,7 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
     let mut keyed: Option<crate::backend::Keyed> = None;
     let b: &mut dyn Backend = match request_id {
         Some(id) if !is_read_only(name) && crate::backend::supports(b, "idempotencyKey") => {
-            keyed = Some(crate::backend::Keyed { inner: b, id, next: 0, replayed: false });
+            keyed = Some(crate::backend::Keyed { inner: b, id, next: 0, replayed: false, mismatched: false });
             match keyed.as_mut() {
                 Some(k) => k,
                 None => return ToolResult::error("internal error: no keyed backend"),

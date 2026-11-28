@@ -18,7 +18,7 @@ knows nothing about the calls of the one before. Nothing let the agent retry saf
 ## Decision
 
 1. **Every tool takes an optional `request_id`**, a string of 1 to 128 characters without `#`
-   that the agent picks (a counter, a UUID). The descriptions of the tools that change something
+   that the agent picks: a UUID, new for each call. The descriptions of the tools that change something
    say to pass it. `call_tool` takes it out of the arguments before the tool reads them.
 2. **Each control call the tool makes carries a key derived from it.** The key is
    `idempotencyKey = "<request_id>#<n>"`, where `n` counts that tool call's control calls from 0.
@@ -32,8 +32,14 @@ knows nothing about the calls of the one before. Nothing let the agent retry saf
      stored reply comes back with `replayed: true`.
    - **A reused id.** The same key on another call is refused, with nothing run. This is a
      reused `request_id`, such as a counter that started again elsewhere.
-   - **A request that failed** is not kept: it changed nothing, and its retry runs, as its error
-     usually asks (a script was running, another document was active).
+   - **A request that failed** changed nothing.
+     - **The last request of its call:** if no request of the call came after it, its retry runs,
+       as its error usually asks (a script was running, another document was active).
+     - **A failure the call went on past:** its failure is replayed, so the retry takes the path
+       the first attempt took. An atomic batch that stopped at a refused step and rolled back is
+       told so again, instead of running that step alone, outside its group.
+   - **A reused id refuses the whole call.** After a key used for another call, the server sends
+     nothing more for that tool call: it isn't the retry it was taken for.
    - **A request its caller gave up** before it started never ran and isn't kept either.
    - **Order.** The app runs requests one at a time, in order, so a duplicate is always handled
      after the original has finished.
@@ -41,11 +47,12 @@ knows nothing about the calls of the one before. Nothing let the agent retry saf
      run. Its retry is refused ("ran; its reply was lost: call doc_inspect"), never run twice.
    - **Screenshots** aren't kept: one may still be refused after it is handled, and taking it
      again is harmless.
-   - **Limits.** The keys of one request id are kept and forgotten together, so a retry never
-     finds part of its call forgotten and the rest replayed:
+   - **Limits.** The keys of one request id (at most 1024) are kept and forgotten together, so a
+     retry never finds part of its call forgotten and the rest replayed:
      - the last 256 request ids;
-     - 64 MiB of replies in all, and replies of at most 1 MiB each (a larger one is kept as
-       having run);
+     - 64 MiB of replies in all, and replies of at most 1 MiB each. A larger one is kept as
+       having run, so the retry of an export without a path, whose data is larger, is refused
+       rather than run again; export to a path to retry it freely;
      - each request id is kept for 10 minutes after its last request.
 4. **The headless backend keeps the same ring** in its process.
 5. **`doc_inspect` reports `lastRequestId` and `recentRequests`** (`app.requests`):

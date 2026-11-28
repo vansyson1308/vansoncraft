@@ -43,7 +43,9 @@ each call (method and params):
 - **The same key on the same call is not run again.** The first reply comes back, its `result`
   marked `replayed: true`.
 - **The same key on another call is refused**, with nothing run.
-- **A request that failed is not kept**: it changed nothing, so it can be sent again and runs.
+- **A request that failed** changed nothing. Sent again, it runs when no request with a higher `<n>`
+  of its request id came after it. Otherwise its failure is replayed, so a retried call takes the
+  path the first attempt took.
 - **A tool edit whose reply comes later** is kept as having run. Sent again, it is refused, never
   run twice.
 - **Screenshots aren't kept.**

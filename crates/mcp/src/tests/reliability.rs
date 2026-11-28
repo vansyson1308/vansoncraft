@@ -201,6 +201,13 @@ fn a_failed_call_runs_again_and_a_reused_id_is_refused() {
     let e = error(&call_tool(&mut h, "draw_shape", &json!({"shape": "rect", "x": 0, "y": 0, "width": 5, "height": 5, "request_id": "u-1"})));
     assert!(e.contains("already used for another call") && e.contains("nothing was run"), "{e}");
     assert_eq!(objects(&h), 1);
+    // A reused id refuses the rest of its call too, sent nowhere: not the retry it was taken for.
+    let before = objects(&h);
+    let batch = |shapes: &[&str]| json!({"request_id": "batch-1", "stop_on_error": false, "steps": shapes.iter().map(|k| json!({"id": format!("shape.{k}"), "params": {"x": 0, "y": 0, "width": 5, "height": 5}})).collect::<Vec<_>>()});
+    text(&call_tool(&mut h, "command_batch", &batch(&["rectangle"])));
+    let r = call_tool(&mut h, "command_batch", &batch(&["ellipse", "polygon"]));
+    assert!(r.content[0]["text"].as_str().unwrap().contains("already used for another call"), "{r:?}");
+    assert_eq!(objects(&h), before + 1, "only the first batch drew");
     // A step of command_batch takes no request_id of its own.
     let steps = json!({"steps": [{"id": "draw_shape", "params": {"shape": "rect", "x": 0, "y": 0, "width": 5, "height": 5, "request_id": "s"}}]});
     let r = call_tool(&mut h, "command_batch", &steps);
