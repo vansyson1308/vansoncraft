@@ -631,6 +631,7 @@ fn main() -> std::process::ExitCode {
                 app.desktop_frame = !custom_titlebar;
                 if let Some(port) = control_port {
                     let rx = control_server::start(port, cc.egui_ctx.clone());
+                    #[cfg(not(target_os = "macos"))]
                     single_instance::control_opened();
                     app = app.with_control(rx).with_automation_roots(roots.clone());
                     // An agent drives this window: a new object never takes the id of one an undo

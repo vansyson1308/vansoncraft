@@ -163,6 +163,7 @@ impl App {
             }
         }
         let rx = super::control_server::start(ask.port, ctx.clone());
+        #[cfg(not(target_os = "macos"))]
         single_instance::control_opened();
         if let Some(roots) = &roots {
             // As at start with --control: worker threads keep to the roots too.
