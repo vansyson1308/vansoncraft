@@ -24,17 +24,25 @@ VansonCraft runs: `initialize` and `tools/list` need no app.
 - **Starting the app.** The first tool call connects. When nothing answers, the server starts the
   desktop app beside the CLI with `--agent-launch --control PORT --automation-read-root DIR
   --automation-write-root DIR`. DIR is `--folder`, else `Documents/VansonCraft` in the home folder,
-  made when missing. It waits up to 20 s for the app to answer, then fails the call with what to do.
+  made when missing. It waits up to 20 s for the app to answer, then fails the call with what to do;
+  for the next 60 s calls fail at once with the same error instead of starting it again. The app is
+  started apart from the server, so quitting the AI app doesn't close it. ADDR must be on this
+  computer.
 - **Never a second window.** When VansonCraft is already open without the control port, the launch
   asks that window instead (Windows and Linux). The window asks the person "Let an AI agent control
-  VansonCraft?", naming the port and the folders. Only the person can allow it, once the question has
-  been on screen for half a second; automation can't. Allowed, the window opens the port, confined
-  to DIR.
+  VansonCraft?", naming the port and the folders (resolved). Only the person can allow it, once the
+  question has been on screen for half a second; automation can't. Allowed, the window opens the
+  port, confined to DIR. A window that already listens on a port says so in its status bar instead,
+  and a VansonCraft that refuses the question ends the launch with an error.
 - **Never more than DIR.** `app.identity` reports `automationRoots` (`{read, write}`, `null` when
-  unconfined). With `--launch`, an app on the port that may read or write outside DIR, or doesn't
-  say, is refused, with how to restart it.
-- **Later.** A call that finds the app closed starts it again, once. `--no-launch` (the default)
-  needs the app running.
+  unconfined). With `--launch`, an app on the port that may read or write outside DIR, has no read
+  or no write folder, or doesn't say, is refused, with how to restart it. This is checked again on
+  every new connection.
+- **Later.** A call that finds nothing listening any more starts the app again, once; the new launch
+  counts as restarted, so only reads go through until `doc_inspect`. `--no-launch` is the default:
+  with `--connect`, the app must be running; without it, the server falls back to headless.
+- **Not on macOS.** `--launch` is refused there (it would open a second window while VansonCraft is
+  open), and `setup` writes the entry without it.
 
 A failed connect says why (VC-03): on this computer, a refused or timed-out connect (Windows retries a
 closed port for about two seconds; the server gives up after 500 ms) is "nothing answers on ADDR:

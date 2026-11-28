@@ -122,6 +122,7 @@ impl App {
         for ask in single_instance::take_control_asks() {
             if self.app.has_control() {
                 log::warn!("an AI agent asked for control port {}, but this window already listens on one", ask.port);
+                self.app.tell_agent_control_taken(ask.port);
                 continue;
             }
             bring_window_forward(ctx);
@@ -130,6 +131,12 @@ impl App {
         let Some((ask, allowed)) = self.app.take_agent_control_answer() else { return };
         if !allowed {
             log::info!("the person didn't allow an AI agent to control this window (port {})", ask.port);
+            return;
+        }
+        // A question asked before an earlier one was allowed: the window listens on one port only.
+        if self.app.has_control() {
+            log::warn!("an AI agent was allowed control port {}, but this window already listens on one", ask.port);
+            self.app.tell_agent_control_taken(ask.port);
             return;
         }
         let read: Vec<&std::path::Path> = ask.read.iter().map(std::path::PathBuf::as_path).collect();

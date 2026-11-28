@@ -113,8 +113,8 @@ this program.
     (Vietnamese: "Cho phép AI điều khiển VansonCraft?") instead of a second window opening.
   - The server waits about 20 s, then tells the agent what to do.
 
-  With `setup … --no-launch` (the 0.25.0 entry), start the app with the control port yourself, then
-  start (or restart) the client:
+  With `setup … --no-launch` (the 0.25.0 entry), and always on macOS, where `setup` writes no
+  `--launch`, start the app with the control port yourself, then start (or restart) the client:
 
   ```powershell
   & "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft.exe" --control 7979

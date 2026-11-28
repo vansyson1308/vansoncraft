@@ -61,6 +61,18 @@ impl VansoncraftApp {
         self.agent_control_answer.take()
     }
 
+    /// An agent asked for control port `port` while this window already listens on one, which a
+    /// window has only one of: the person is told in the status bar, as the agent's launch was
+    /// told the window would ask them.
+    pub fn tell_agent_control_taken(&mut self, port: u16) {
+        self.ui.status = crate::i18n::fmt(
+            tl!(
+                "An AI agent asked to control this window on port {port}, but VansonCraft already listens on another port: close VansonCraft and let the agent start it again."
+            ),
+            &[("port", &port.to_string())],
+        );
+    }
+
     /// Open the question when no other dialog is: called each frame while one waits.
     pub(crate) fn show_agent_control(&mut self) {
         if self.pending_agent_control.is_some() && self.ui.dialog.is_none() {

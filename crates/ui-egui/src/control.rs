@@ -625,8 +625,11 @@ fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Valu
             let mut me = identity();
             me["automationRoots"] = match &app.automation_roots {
                 Some(r) => {
+                    // As text: `json!` of a path that isn't UTF-8 would panic. A folder whose name
+                    // the text changes no longer matches the server's, which then refuses the app.
                     let (read, write) = r.folders();
-                    json!({"read": read, "write": write})
+                    let text = |l: Vec<std::path::PathBuf>| l.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
+                    json!({"read": text(read), "write": text(write)})
                 }
                 None => Value::Null,
             };

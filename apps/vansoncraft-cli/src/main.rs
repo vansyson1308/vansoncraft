@@ -89,7 +89,8 @@ USAGE:
       only in DIR (--folder; default Documents/VansonCraft in the home folder, made when missing).
       When VansonCraft is already open without the control port, its window asks the person
       whether the agent may control it instead of a second window opening. An app on ADDR that
-      may read or write outside DIR is refused. --no-launch (the default) needs the app running.
+      may read or write outside DIR is refused. ADDR must be on this computer. Not on macOS.
+      --no-launch (the default without --launch): an app must be running on ADDR.
       --automation-read-root / --automation-write-root confine the files the agent's commands read
       (open, place, relink, library loads…) and write (save, export, package, library saves…) to
       DIR, links followed; each may be given more than once, a path inside any of its folders being
@@ -329,6 +330,9 @@ fn mcp(args: &[String], safe_mode: bool) -> Result<(), String> {
     if launch && (headless || safe_mode || allow_grants || !(read_roots.is_empty() && write_roots.is_empty())) {
         return Err("--launch starts the desktop app: it can't be used with --headless, --safe-mode, --allow-plugin-grants or the automation roots (use --folder)".into());
     }
+    if launch && !LAUNCH_SUPPORTED {
+        return Err("--launch isn't available on macOS: VansonCraft can't ask a window already open there, so it would open a second one. Open VansonCraft with `--control PORT --automation-read-root DIR --automation-write-root DIR` and use `mcp --connect 127.0.0.1:PORT`".into());
+    }
     if launch {
         let addr = connect.unwrap_or_else(|| DEFAULT_ADDR.to_string());
         return serve(Box::new(Launching::new(launch_config(&addr, folder)?)), false);
@@ -391,6 +395,12 @@ fn serve(backend: Box<dyn Backend>, fell_back: bool) -> Result<(), String> {
 /// How long a desktop app started for `--launch` has to answer (VC-17).
 const LAUNCH_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// Whether `mcp --launch` works here (VC-17, ADR 0003). macOS doesn't use the single-instance
+/// channel (Finder hands files to the running app), so a launch for an agent there would open a
+/// second window while VansonCraft is open, which `--launch` must never do; and the packaged app
+/// isn't beside this program there. `setup` writes no `--launch` on macOS.
+pub(crate) const LAUNCH_SUPPORTED: bool = !cfg!(target_os = "macos");
+
 /// The agent's folder for `--launch` when `--folder` doesn't name one: `Documents/VansonCraft` in
 /// the home folder (`%USERPROFILE%` on Windows).
 pub(crate) fn default_launch_folder() -> Option<std::path::PathBuf> {
@@ -401,10 +411,23 @@ pub(crate) fn default_launch_folder() -> Option<std::path::PathBuf> {
 /// `--launch`'s settings: the folder (made when missing, absolute), and how the desktop app beside
 /// this program is started for the agent.
 fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launch, String> {
+    let port = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).filter(|p| *p != 0).ok_or_else(|| format!("{addr} has no port"))?;
+    // The app is started on this computer, where it listens on loopback only: another address
+    // would never reach the app started for it.
+    let on_this_computer = std::net::ToSocketAddrs::to_socket_addrs(addr).is_ok_and(|mut all| {
+        let mut any = false;
+        all.all(|sa| {
+            any = true;
+            sa.ip().is_loopback()
+        }) && any
+    });
+    if !on_this_computer {
+        return Err(format!("--launch starts VansonCraft on this computer, so --connect must name it (127.0.0.1:PORT), not {addr}"));
+    }
+    // Checked before the folder is made: a refused command line leaves nothing behind.
     let root = folder.or_else(default_launch_folder).ok_or("can't tell where the home folder is: give --folder DIR")?;
     std::fs::create_dir_all(&root).map_err(|e| format!("can't make the agent's folder {}: {e}", root.display()))?;
     let root = std::path::absolute(&root).map_err(|e| format!("{}: {e}", root.display()))?;
-    let port = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).filter(|p| *p != 0).ok_or_else(|| format!("{addr} has no port"))?;
     let exe = std::env::current_exe().map_err(|e| format!("can't tell where this program is: {e}"))?;
     let app = exe.with_file_name(if cfg!(windows) { "vansoncraft.exe" } else { "vansoncraft" });
     let folder = root.clone();
@@ -415,7 +438,8 @@ fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launc
                 format!("there is no desktop app beside this program ({})", app.display()),
             ));
         }
-        std::process::Command::new(&app)
+        let mut command = std::process::Command::new(&app);
+        command
             .arg("--agent-launch")
             .args(["--control", &port.to_string()])
             .arg("--automation-read-root")
@@ -424,11 +448,49 @@ fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launc
             .arg(&folder)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map(drop)
+            .stderr(std::process::Stdio::null());
+        let child = spawn_detached(&mut command)?;
+        // Reaped when it ends, so an app closed before the server leaves no zombie behind.
+        let _ = std::thread::Builder::new().name("launched-app".into()).spawn(move || {
+            let mut child = child;
+            let _ = child.wait(); // Only the exit status is lost.
+        });
+        Ok(())
     };
     Ok(Launch { addr: addr.to_string(), root, wait: LAUNCH_WAIT, start: Box::new(start) })
+}
+
+/// Start `command` apart from this server: the app started for an agent is the person's window,
+/// with their unsaved work, and must outlive the server, which its AI app ends (with its process
+/// group, its console, or on Windows its job) when it quits or restarts the server.
+fn spawn_detached(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        command.process_group(0);
+        command.spawn()
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        // Out of the server's job when the job allows it; a job that doesn't refuses the flag, and
+        // the app then starts inside it.
+        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
+        match command.spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+                command.spawn()
+            }
+            other => other,
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        command.spawn()
+    }
 }
 
 fn commands() -> Result<(), String> {

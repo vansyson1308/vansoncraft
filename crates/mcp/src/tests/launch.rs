@@ -21,23 +21,67 @@ fn free_port() -> u16 {
 fn app_on(listener: TcpListener, identity: Value) {
     std::thread::spawn(move || {
         let Ok((stream, _)) = listener.accept() else { return };
+        serve(stream, &identity);
+    });
+}
+
+/// [`app_on`] for every connection made to it.
+fn app_on_every(listener: TcpListener, identity: Value) {
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let identity = identity.clone();
+            std::thread::spawn(move || serve(stream, &identity));
+        }
+    });
+}
+
+fn serve(stream: std::net::TcpStream, identity: &Value) {
+    let mut out = stream.try_clone().unwrap();
+    for line in BufReader::new(stream).lines() {
+        let Ok(line) = line else { return };
+        let msg: Value = serde_json::from_str(&line).unwrap();
+        let reply = match msg["method"].as_str() {
+            Some("app.identity") => json!({"id": msg["id"], "ok": true, "result": identity}),
+            _ => json!({"id": msg["id"], "ok": true, "result": {"echo": msg["method"]}}),
+        };
+        if writeln!(out, "{reply}").is_err() {
+            return;
+        }
+    }
+}
+
+/// A VansonCraft on `listener` that answers `lines` requests on one connection, then closes it
+/// and the port, as an app the person closes does.
+fn app_closing_after(listener: TcpListener, identity: Value, lines: usize) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let Ok((stream, _)) = listener.accept() else { return };
         let mut out = stream.try_clone().unwrap();
-        for line in BufReader::new(stream).lines() {
-            let Ok(line) = line else { return };
+        let mut reader = BufReader::new(stream);
+        for _ in 0..lines {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                return;
+            }
             let msg: Value = serde_json::from_str(&line).unwrap();
             let reply = match msg["method"].as_str() {
                 Some("app.identity") => json!({"id": msg["id"], "ok": true, "result": identity}),
                 _ => json!({"id": msg["id"], "ok": true, "result": {"echo": msg["method"]}}),
             };
-            if writeln!(out, "{reply}").is_err() {
-                return;
-            }
+            writeln!(out, "{reply}").unwrap();
         }
-    });
+        drop((reader, out));
+        drop(listener);
+    })
 }
 
 fn me(roots: Value) -> Value {
-    json!({"name": "VansonCraft", "version": "9.9.9", "pid": 7, "instance": "a", "features": ["automationRoots"], "automationRoots": roots})
+    launch_of(roots, "a")
+}
+
+/// What the app of launch `instance` says it is, confined to `roots`.
+fn launch_of(roots: Value, instance: &str) -> Value {
+    json!({"name": "VansonCraft", "version": "9.9.9", "pid": 7, "instance": instance, "features": ["automationRoots"], "automationRoots": roots})
 }
 
 fn folder(name: &str) -> std::path::PathBuf {
@@ -109,7 +153,8 @@ fn an_app_that_may_reach_beyond_the_folder_is_refused() {
     for (roots, says) in [
         (Value::Null, "may read and write files anywhere"),
         (json!({"read": [root], "write": [elsewhere]}), "outside"),
-        (json!({"read": [], "write": [root]}), "may read and write files anywhere"),
+        (json!({"read": [], "write": [root]}), "may open no files"),
+        (json!({"read": [root], "write": []}), "may save no files"),
     ] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -141,4 +186,83 @@ fn a_started_app_that_never_answers_is_given_up_on_with_what_to_do() {
     assert_eq!(started.load(Ordering::SeqCst), 1);
     assert!(err.contains("doesn't answer") && err.contains("Let an AI agent control VansonCraft?"), "{err}");
     assert!(err.contains(&format!("--control {port}")), "{err}");
+    // The next calls only look for the app for a while: starting it again would ask a person who
+    // hasn't answered yet once more for every call.
+    let t = Instant::now();
+    assert_eq!(b.prepare().unwrap_err(), err);
+    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    assert_eq!(started.load(Ordering::SeqCst), 1, "not started again");
+    // An app that answers by then (the person allowed it late) is used at once.
+    app_on(TcpListener::bind(("127.0.0.1", port)).unwrap(), me(json!({"read": [root], "write": [root]})));
+    b.prepare().unwrap();
+    assert_eq!(started.load(Ordering::SeqCst), 1);
+}
+
+/// The folder check holds for every connection, not only the first (review of VC-17): the app the
+/// server was confined to is closed, and one opened by hand without the folder takes the port.
+#[test]
+fn an_app_reached_on_a_reconnect_is_checked_for_the_folder_too() {
+    let root = folder("launch-reconnect");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let first = app_closing_after(listener, me(json!({"read": [root], "write": [root]})), 2);
+    let started = Arc::new(AtomicUsize::new(0));
+    let mut b = Launching::new(launch(port, &root, Duration::from_secs(2), started.clone(), None));
+    let r = b.call("engine.execute", json!({"command": "file.new"})).unwrap();
+    assert_eq!(r["echo"], "engine.execute");
+    first.join().unwrap();
+    // Opened again by hand, unconfined (a new launch).
+    app_on_every(TcpListener::bind(("127.0.0.1", port)).unwrap(), launch_of(Value::Null, "b"));
+    std::thread::sleep(Duration::from_millis(100));
+    let err = b.call("engine.execute", json!({"command": "file.new"})).unwrap_err();
+    assert!(err.contains("may read and write files anywhere") && err.contains("nothing was sent"), "{err}");
+    let err = b.call("document.inspect", json!({})).unwrap_err();
+    assert!(err.contains("anywhere"), "refused for every call: {err}");
+    assert_eq!(started.load(Ordering::SeqCst), 0, "an app was there: nothing started");
+}
+
+/// An app the server started again after it was closed is a new launch (review of VC-17): its
+/// documents and ids aren't the ones the client holds, so only reads go through until the client
+/// inspected it, as after a restart the connection notices itself.
+#[test]
+fn an_app_started_again_is_treated_as_restarted() {
+    let root = folder("launch-again");
+    let roots = json!({"read": [root], "write": [root]});
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let first = app_closing_after(listener, me(roots.clone()), 2);
+    let started = Arc::new(AtomicUsize::new(0));
+    let mut b = Launching::new(launch(port, &root, Duration::from_secs(10), started.clone(), Some(launch_of(roots, "b"))));
+    b.call("engine.execute", json!({"command": "file.new"})).unwrap();
+    first.join().unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    let err = b.call("engine.execute", json!({"command": "shape.rectangle"})).unwrap_err();
+    assert_eq!(started.load(Ordering::SeqCst), 1, "started again, once");
+    assert!(err.contains("was restarted") && err.contains("nothing was sent"), "{err}");
+    assert_eq!(b.call("document.inspect", json!({})).unwrap()["echo"], "document.inspect");
+    assert_eq!(b.call("engine.execute", json!({"command": "shape.rectangle"})).unwrap()["echo"], "engine.execute");
+}
+
+/// … also when starting it again failed at first, and the app is reached by a later call.
+#[test]
+fn an_app_reached_after_a_failed_start_is_treated_as_restarted() {
+    let root = folder("launch-later");
+    let roots = json!({"read": [root], "write": [root]});
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let first = app_closing_after(listener, me(roots.clone()), 2);
+    let started = Arc::new(AtomicUsize::new(0));
+    // The start answers nothing in time: the person hasn't allowed it yet.
+    let mut b = Launching::new(launch(port, &root, Duration::from_millis(400), started.clone(), None));
+    b.call("engine.execute", json!({"command": "file.new"})).unwrap();
+    first.join().unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    let err = b.call("engine.execute", json!({"command": "shape.rectangle"})).unwrap_err();
+    assert!(err.contains("doesn't answer"), "{err}");
+    // Then the app answers, a new launch: the next call is refused until the client inspected it.
+    app_on_every(TcpListener::bind(("127.0.0.1", port)).unwrap(), launch_of(roots, "b"));
+    let err = b.call("engine.execute", json!({"command": "shape.rectangle"})).unwrap_err();
+    assert!(err.contains("was restarted"), "{err}");
+    assert_eq!(b.call("document.inspect", json!({})).unwrap()["echo"], "document.inspect");
+    assert_eq!(started.load(Ordering::SeqCst), 1);
 }

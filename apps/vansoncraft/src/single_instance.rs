@@ -223,31 +223,59 @@ fn forward(path: &Path, files: &[String]) -> io::Result<()> {
     }
 }
 
+/// Why a launch for an agent didn't hand its question to a running app ([`ask_control`]).
+#[derive(Debug)]
+pub enum AskError {
+    /// No VansonCraft runs (or none this launch can reach): this launch becomes the window.
+    NoApp(io::Error),
+    /// A VansonCraft runs and was reached, but didn't take the question (or its answer was lost):
+    /// this launch ends with the error rather than open a second window.
+    Refused(io::Error),
+}
+
+impl std::fmt::Display for AskError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoApp(e) => write!(f, "no running VansonCraft: {e}"),
+            Self::Refused(e) => write!(f, "the running VansonCraft didn't take the question: {e}"),
+        }
+    }
+}
+
 /// A launch for an agent: ask the app already running to open control port `port` with the
 /// agent's files in `read` and `write` (absolute folders). `Ok` once it took the question, which
-/// the person answers in its window; `Err` when no app runs (this launch then becomes the app).
-pub fn ask_control(port: u16, read: &[PathBuf], write: &[PathBuf]) -> io::Result<()> {
+/// the person answers in its window.
+pub fn ask_control(port: u16, read: &[PathBuf], write: &[PathBuf]) -> Result<(), AskError> {
     if !prefs_enabled() {
-        return Err(invalid("no settings folder"));
+        return Err(AskError::NoApp(invalid("no settings folder")));
     }
-    let path = prefs_path().and_then(|p| Some(p.parent()?.join(FILE_NAME))).ok_or_else(|| invalid("no settings folder"))?;
+    let path = prefs_path().and_then(|p| Some(p.parent()?.join(FILE_NAME))).ok_or_else(|| AskError::NoApp(invalid("no settings folder")))?;
     ask_control_at(&path, port, read, write)
 }
 
-fn ask_control_at(path: &Path, port: u16, read: &[PathBuf], write: &[PathBuf]) -> io::Result<()> {
-    let endpoint = read_endpoint(path).ok_or_else(|| invalid("no endpoint file"))?;
-    let stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, endpoint.port).into(), CONNECT_TIMEOUT)?;
+fn ask_control_at(path: &Path, port: u16, read: &[PathBuf], write: &[PathBuf]) -> Result<(), AskError> {
+    let endpoint = read_endpoint(path).ok_or_else(|| AskError::NoApp(invalid("no endpoint file")))?;
+    let stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, endpoint.port).into(), CONNECT_TIMEOUT).map_err(AskError::NoApp)?;
+    let greeted = greeting(&stream).map_err(AskError::NoApp)?;
+    // A listener that doesn't know the greeting is another program on a port a closed app left.
+    if !same(greeted.get("hello"), &endpoint.hello) {
+        return Err(AskError::NoApp(invalid("the listener isn't VansonCraft")));
+    }
+    // From here on VansonCraft runs: whatever goes wrong, a second window isn't the answer.
+    let shown = |l: &[PathBuf]| l.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
+    write_message(&stream, &json!({ "token": endpoint.token, "files": [], "control": {"port": port, "read": shown(read), "write": shown(write)} }))
+        .map_err(AskError::Refused)?;
+    match read_message(&stream).map_err(AskError::Refused)?.get("ok") {
+        Some(Value::Bool(true)) => Ok(()),
+        _ => Err(AskError::Refused(invalid("refused"))),
+    }
+}
+
+/// The listener's first message, with this launch's timeouts set.
+fn greeting(stream: &TcpStream) -> io::Result<Value> {
     stream.set_read_timeout(Some(CLIENT_TIMEOUT))?;
     stream.set_write_timeout(Some(CLIENT_TIMEOUT))?;
-    if !same(read_message(&stream)?.get("hello"), &endpoint.hello) {
-        return Err(invalid("the listener isn't VansonCraft"));
-    }
-    let shown = |l: &[PathBuf]| l.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
-    write_message(&stream, &json!({ "token": endpoint.token, "files": [], "control": {"port": port, "read": shown(read), "write": shown(write)} }))?;
-    match read_message(&stream)?.get("ok") {
-        Some(Value::Bool(true)) => Ok(()),
-        _ => Err(invalid("refused")),
-    }
+    read_message(stream)
 }
 
 /// The control ports later launches for agents asked for since the last call, for the person to
@@ -266,8 +294,18 @@ fn control_ask(message: &Value) -> io::Result<Option<AgentControlAsk>> {
         if list.is_empty() || list.len() > MAX_FOLDERS {
             return Err(invalid("too few or too many folders"));
         }
+        // Resolved (links, `..`), as the person is shown them and the control port is confined
+        // to them: a name made to look like another folder shows the folder it is.
         list.iter()
-            .map(|f| f.as_str().map(PathBuf::from).filter(|p| p.is_absolute() && p.is_dir()).ok_or_else(|| invalid("a folder that isn't one")))
+            .map(|f| {
+                f.as_str()
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .and_then(|p| fs::canonicalize(p).ok())
+                    .filter(|p| p.is_dir())
+                    .map(vansoncraft_engine::cmd::findfiles::plain)
+                    .ok_or_else(|| invalid("a folder that isn't one"))
+            })
             .collect()
     };
     Ok(Some(AgentControlAsk { port, read: folders("read")?, write: folders("write")? }))
@@ -295,15 +333,16 @@ fn try_listen(path: &Path, deliver: impl Fn(Vec<String>) + Send + 'static) -> io
     let primary = Primary { path: path.to_path_buf(), token: token.clone() };
     std::thread::Builder::new().name("open-files-listener".into()).spawn(move || {
         for stream in listener.incoming() {
-            match stream.and_then(|s| receive(&s, &hello, &token)) {
-                Ok((files, ask)) => {
-                    if let Some(ask) = ask {
-                        queue_control(ask);
-                    }
-                    if !files.is_empty() {
-                        deliver(files);
-                    }
+            let take = |files: Vec<String>, ask: Option<AgentControlAsk>| {
+                if let Some(ask) = ask {
+                    queue_control(ask);
                 }
+                if !files.is_empty() {
+                    deliver(files);
+                }
+            };
+            match stream.and_then(|s| receive(&s, &hello, &token, take)) {
+                Ok(()) => {}
                 Err(e) => {
                     log::warn!("refused files from another launch: {e}");
                     // An accept that keeps failing (out of handles) doesn't spin.
@@ -315,9 +354,10 @@ fn try_listen(path: &Path, deliver: impl Fn(Vec<String>) + Send + 'static) -> io
     Ok(primary)
 }
 
-/// Serve one launch: greet it, check its token, keep the paths that are existing files, and the
-/// control port it asks for, if any ([`control_ask`]).
-fn receive(stream: &TcpStream, hello: &str, token: &str) -> io::Result<(Vec<String>, Option<AgentControlAsk>)> {
+/// Serve one launch: greet it, check its token, and hand `take` the paths that are existing files
+/// and the control port it asks for, if any ([`control_ask`]), before the launch is told they were
+/// taken: once it is, it ends, and what it handed over must already be this app's.
+fn receive(stream: &TcpStream, hello: &str, token: &str, take: impl FnOnce(Vec<String>, Option<AgentControlAsk>)) -> io::Result<()> {
     stream.set_read_timeout(Some(SERVER_TIMEOUT))?;
     stream.set_write_timeout(Some(SERVER_TIMEOUT))?;
     write_message(stream, &json!({ "hello": hello }))?;
@@ -343,8 +383,8 @@ fn receive(stream: &TcpStream, hello: &str, token: &str) -> io::Result<(Vec<Stri
         })
         .map(str::to_owned)
         .collect();
-    write_message(stream, &json!({ "ok": true }))?;
-    Ok((files, ask))
+    take(files, ask);
+    write_message(stream, &json!({ "ok": true }))
 }
 
 /// One JSON line of at most [`MAX_MESSAGE`] bytes. Each side sends one line and waits for the
@@ -456,10 +496,20 @@ mod tests {
         let (primary, rx) = primary(&path);
         let root = fs::canonicalize(&*dir).unwrap();
         take_control_asks();
+        // Queued before the launch is told it was taken (it ends then): no wait needed here.
         ask_control_at(&path, 7990, std::slice::from_ref(&root), std::slice::from_ref(&root)).unwrap();
         let asks = take_control_asks();
         assert_eq!(asks, [AgentControlAsk { port: 7990, read: vec![root.clone()], write: vec![root.clone()] }]);
         assert!(rx.try_recv().is_err(), "no files were handed over");
+        // The person is shown the folder a name with `..` is.
+        let roundabout = root.join("sub").join("..");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        ask_control_at(&path, 7990, std::slice::from_ref(&roundabout), std::slice::from_ref(&root)).unwrap();
+        assert_eq!(take_control_asks(), [AgentControlAsk { port: 7990, read: vec![root.clone()], write: vec![root.clone()] }]);
+        // An ask the running app refuses ends the launch: it doesn't open a second window.
+        let not_there = root.join("missing");
+        let refused = ask_control_at(&path, 7990, std::slice::from_ref(&not_there), std::slice::from_ref(&root));
+        assert!(matches!(refused, Err(AskError::Refused(_))), "{refused:?}");
         // Asks the app can't act on are refused, and nothing is queued: no port, a folder that
         // isn't one, a relative one, too many.
         for control in [
@@ -476,7 +526,8 @@ mod tests {
         }
         drop(primary);
         let roots = std::slice::from_ref(&root);
-        assert!(ask_control_at(&path, 7990, roots, roots).is_err(), "no app running: the launch opens the window");
+        let none = ask_control_at(&path, 7990, roots, roots);
+        assert!(matches!(none, Err(AskError::NoApp(_))), "no app running: the launch opens the window: {none:?}");
     }
 
     #[test]

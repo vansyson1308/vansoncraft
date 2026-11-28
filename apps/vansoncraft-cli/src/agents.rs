@@ -30,7 +30,7 @@ vansoncraft-cli setup --remove-recorded
   --desktop (default): the agent draws in the VansonCraft window, on port N (--port, default 7979).
     The entry has --launch: the MCP server starts VansonCraft when the agent needs it, confined to
     Documents/VansonCraft, and an open VansonCraft asks you first. --no-launch: the window must
-    already run with `vansoncraft --control N`, as before 0.26.0.
+    already run with `vansoncraft --control N`, as before 0.26.0, and always on macOS.
   --headless --folder DIR: the agent draws in a session of its own, with no window, and may read and
     write files only inside DIR (give --folder more than once for more folders; missing ones are made).
   Without --apply, prints the entry and how to add it.
@@ -227,8 +227,9 @@ fn entry(headless: bool, port: u16, launch: bool, folders: &[String]) -> Result<
         }
     } else {
         args.extend(["--connect".into(), format!("127.0.0.1:{port}")]);
-        // VC-17: the server starts the app when needed (ADR 0003).
-        if launch {
+        // VC-17: the server starts the app when needed (ADR 0003); not on macOS, where it would
+        // open a second window.
+        if launch && crate::LAUNCH_SUPPORTED {
             args.push("--launch".into());
         }
     }

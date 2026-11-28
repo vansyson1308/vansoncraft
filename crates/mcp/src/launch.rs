@@ -24,6 +24,9 @@ use crate::backend::{Backend, ConnectErrorKind, Remote};
 
 /// How often the server looks for the started app while it waits.
 const POLL: Duration = Duration::from_millis(200);
+/// After a started app never answered, calls in this time only look for it: starting it again
+/// would ask a person who hasn't answered the window's question yet once more for every call.
+const PAUSE_AFTER_GIVING_UP: Duration = Duration::from_secs(60);
 
 /// What [`Launching`] connects to, and how it starts the app.
 pub struct Launch {
@@ -43,22 +46,36 @@ pub struct Launch {
 pub struct Launching {
     launch: Launch,
     remote: Option<Remote>,
+    /// When a started app last never answered, and what the call was told then
+    /// ([`PAUSE_AFTER_GIVING_UP`]).
+    gave_up: Option<(Instant, String)>,
+    /// The connection to an app that was closed since, until a new one follows it
+    /// ([`Remote::follow`]): kept while starting the app again fails, so whichever app is reached
+    /// later is still compared with the launch the client worked with.
+    earlier: Option<Remote>,
 }
 
 impl Launching {
     pub fn new(launch: Launch) -> Self {
-        Self { launch, remote: None }
+        Self { launch, remote: None, gave_up: None, earlier: None }
     }
 
     /// The app, connected, checked, and confined to the root; started first when nothing answers.
+    /// The folder check is kept on the connection, which asks it again of every app a reconnect
+    /// reaches ([`Remote::require`]).
     fn ensure(&mut self) -> Result<&mut Remote, String> {
         if self.remote.is_none() {
-            let remote = match Remote::connect_checked(&self.launch.addr) {
+            let mut remote = match Remote::connect_checked(&self.launch.addr) {
                 Ok(r) => r,
                 Err(e) if e.kind == ConnectErrorKind::NothingListens => self.start_and_wait()?,
                 Err(e) => return Err(e.message),
             };
-            confined(&remote, &self.launch.addr, &self.launch.root)?;
+            let (addr, root) = (self.launch.addr.clone(), self.launch.root.clone());
+            remote.require(Box::new(move |me| confined(me, &addr, &root)))?;
+            if let Some(earlier) = self.earlier.take() {
+                remote.follow(&earlier);
+            }
+            self.gave_up = None;
             self.remote = Some(remote);
         }
         self.remote.as_mut().ok_or_else(|| "not connected to VansonCraft".to_string())
@@ -66,6 +83,11 @@ impl Launching {
 
     fn start_and_wait(&mut self) -> Result<Remote, String> {
         let addr = self.launch.addr.clone();
+        if let Some((when, why)) = &self.gave_up
+            && when.elapsed() < PAUSE_AFTER_GIVING_UP
+        {
+            return Err(why.clone());
+        }
         let port = addr.rsplit(':').next().unwrap_or("7979").to_string();
         (self.launch.start)().map_err(|e| format!("can't start VansonCraft to answer on {addr}: {e}"))?;
         let deadline = Instant::now() + self.launch.wait;
@@ -74,11 +96,13 @@ impl Launching {
                 Ok(r) => return Ok(r),
                 Err(e) if e.kind == ConnectErrorKind::NothingListens && Instant::now() < deadline => std::thread::sleep(POLL),
                 Err(e) if e.kind == ConnectErrorKind::NothingListens => {
-                    return Err(format!(
+                    let why = format!(
                         "VansonCraft was started but doesn't answer on {addr} after {} s. If VansonCraft was already open, answer its question “Let an AI agent control VansonCraft?” and try again. Otherwise open VansonCraft with `vansoncraft --control {port} --automation-read-root \"{root}\" --automation-write-root \"{root}\"`, or see `vansoncraft-cli doctor`",
                         self.launch.wait.as_secs(),
                         root = self.launch.root.display()
-                    ));
+                    );
+                    self.gave_up = Some((Instant::now(), why.clone()));
+                    return Err(why);
                 }
                 Err(e) => return Err(e.message),
             }
@@ -86,10 +110,9 @@ impl Launching {
     }
 }
 
-/// Refuse the app `remote` reached unless every folder it reads and writes is inside `root`: an
-/// app started by hand without roots, or with wider ones, would give the agent more.
-fn confined(remote: &Remote, addr: &str, root: &Path) -> Result<(), String> {
-    let me = remote.identity().cloned().unwrap_or(Value::Null);
+/// Refuse the app whose identity is `me` unless every folder it reads and writes is inside `root`:
+/// an app started by hand without roots, or with wider ones, would give the agent more.
+fn confined(me: &Value, addr: &str, root: &Path) -> Result<(), String> {
     let version = me.get("version").and_then(Value::as_str).unwrap_or("?");
     let restart = || {
         format!(
@@ -105,13 +128,24 @@ fn confined(remote: &Remote, addr: &str, root: &Path) -> Result<(), String> {
     let list = |k: &str| -> Vec<PathBuf> {
         roots.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect()
     };
-    let (read, write) = (list("read"), list("write"));
-    if roots.is_null() || read.is_empty() || write.is_empty() {
+    if roots.is_null() {
         return Err(format!(
             "VansonCraft on {addr} may read and write files anywhere, and an agent started with `--launch` works only in {}: {}",
             root.display(),
             restart()
         ));
+    }
+    let (read, write) = (list("read"), list("write"));
+    // An app confined with no folder of a kind may do nothing of that kind: it reaches no more than
+    // the folder, but the agent couldn't open or save its files there.
+    let none = match (read.is_empty(), write.is_empty()) {
+        (true, true) => Some("may neither open nor save files"),
+        (true, false) => Some("may open no files"),
+        (false, true) => Some("may save no files"),
+        (false, false) => None,
+    };
+    if let Some(none) = none {
+        return Err(format!("VansonCraft on {addr} {none}, which an agent started with `--launch` does in {}: {}", root.display(), restart()));
     }
     let base = real(root);
     if let Some(wide) = read.iter().chain(&write).find(|r| !real(r).starts_with(&base)) {
@@ -134,10 +168,11 @@ impl Backend for Launching {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         let result = self.ensure()?.call(method, params.clone());
         match result {
-            // The app was closed since (its connection is gone before anything was sent): start it
-            // again, once.
-            Err(e) if e.contains("is not reachable") => {
-                self.remote = None;
+            // The app was closed since (nothing listens, so nothing was sent): start it again,
+            // once. The new launch has other documents and ids than the client holds, so it is
+            // treated as a restart: only reads go through until the client inspected it.
+            Err(_) if self.remote.as_ref().is_some_and(Remote::found_nothing_listening) => {
+                self.earlier = self.remote.take();
                 self.ensure()?.call(method, params)
             }
             other => other,

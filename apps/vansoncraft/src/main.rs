@@ -237,24 +237,34 @@ fn read_command_line(
     Ok(CommandLine { files, in_window_menus, new_instance, safe_mode, agent_launch })
 }
 
-/// A launch for an AI agent (`--agent-launch` with `--control <port>`, VC-17): whether a
-/// VansonCraft already running took the question about the control port (its person answers in
-/// its window), so this launch ends instead of opening a second window. macOS doesn't use the
-/// single-instance channel.
-fn asked_running_app(agent_launch: bool, control_port: Option<u16>, read: &[std::path::PathBuf], write: &[std::path::PathBuf]) -> bool {
+/// A launch for an AI agent (`--agent-launch` with `--control <port>`, VC-17): `Some` when a
+/// VansonCraft already runs, so this launch ends instead of opening a second window: with success
+/// when it took the question about the control port (its person answers in its window), with
+/// failure when it refused it. `None` when no VansonCraft runs: this launch is the window. macOS
+/// doesn't use the single-instance channel.
+fn asked_running_app(
+    agent_launch: bool,
+    control_port: Option<u16>,
+    read: &[std::path::PathBuf],
+    write: &[std::path::PathBuf],
+) -> Option<std::process::ExitCode> {
     #[cfg(not(target_os = "macos"))]
     if let (true, Some(port)) = (agent_launch, control_port) {
         match single_instance::ask_control(port, read, write) {
             Ok(()) => {
                 eprintln!("vansoncraft: VansonCraft is already open: it asks whether the AI agent may control it");
-                return true;
+                return Some(std::process::ExitCode::SUCCESS);
             }
-            Err(e) => log::debug!("no running VansonCraft to ask for the control port ({e}): this launch opens the window"),
+            Err(single_instance::AskError::Refused(e)) => {
+                eprintln!("vansoncraft: VansonCraft is already open, but didn't take the AI agent's question ({e}): see its log");
+                return Some(std::process::ExitCode::FAILURE);
+            }
+            Err(e) => log::debug!("{e}: this launch opens the window"),
         }
     }
     #[cfg(target_os = "macos")]
     let _ = (agent_launch, control_port, read, write);
-    false
+    None
 }
 
 fn main() -> std::process::ExitCode {
@@ -299,8 +309,8 @@ fn main() -> std::process::ExitCode {
     // the log file is attached: a launch that hands its files over leaves the running app's log be.
     // A launch for an AI agent asks the app already running instead of opening a second window
     // (VC-17): the person answers there, and this launch ends.
-    if asked_running_app(agent_launch, control_port, &read_roots, &write_roots) {
-        return std::process::ExitCode::SUCCESS;
+    if let Some(code) = asked_running_app(agent_launch, control_port, &read_roots, &write_roots) {
+        return code;
     }
     #[cfg(not(target_os = "macos"))]
     match single_instance::start(control_port.is_some(), agent_launch, new_instance, safe_mode_flag, &files) {

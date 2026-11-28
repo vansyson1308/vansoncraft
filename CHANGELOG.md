@@ -35,11 +35,15 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
   --launch` starts whether or not the app runs. The first tool call starts the desktop app beside it, confined to
   `--folder DIR` (default `Documents/VansonCraft`), and waits up to 20 s.
   - When VansonCraft is already open without the control port, its window asks "Let an AI agent control
-    VansonCraft?" instead of a second window opening. Only the person can allow it.
-  - An app on the port that may reach files outside the folder is refused.
+    VansonCraft?" instead of a second window opening. Only the person can allow it. A VansonCraft that refuses
+    the question ends the launch with an error.
+  - An app on the port that may reach files outside the folder is refused, on every connection, reconnects
+    included. An app started again after it was closed counts as restarted: only reads until `doc_inspect`.
+  - The started app outlives the AI app. `--launch` needs an address on this computer, and isn't available on
+    macOS, where it would open a second window.
   - `app.identity` reports `automationRoots`.
-  - `setup` writes `--launch` into every desktop entry, replacing a 0.25.0 entry on `--apply`; `setup --no-launch`
-    and `mcp --no-launch` keep the old behaviour. `doctor` says which an entry uses.
+  - `setup` writes `--launch` into every desktop entry (not on macOS), replacing a 0.25.0 entry on `--apply`;
+    `setup --no-launch` and `mcp --no-launch` keep the old behaviour. `doctor` says which an entry uses.
     ([ADR 0003](docs/adr/0003-launch-the-app.md))
 - **A failed connect says why (VC-03).** On this computer, a refused or timed-out connect now reads "VansonCraft
   isn't running with `--control PORT`", within half a second (Windows retries a closed port for about two

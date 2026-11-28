@@ -243,6 +243,20 @@ pub struct Remote {
     /// An identity check found a new launch of the app (it was restarted): until a
     /// `document.inspect` goes through, every call that could change something is refused.
     stale: bool,
+    /// What else an app must be to carry calls ([`Remote::require`]): asked of the identity on
+    /// every new connection, so a reconnect can't reach an app the first check would refuse.
+    accept: Option<Accept>,
+    /// The last call failed because nothing listens on the address any more (the app was closed):
+    /// nothing was sent ([`Remote::found_nothing_listening`]).
+    nothing_listens: bool,
+}
+
+/// A check of an app's identity (`app.identity`'s result): `Err` says why it may not carry calls.
+pub(crate) type Accept = Box<dyn Fn(&Value) -> Result<(), String> + Send + Sync>;
+
+/// Which launch of the app an identity names: a restart changes it.
+fn launch_of(identity: &Value) -> (Option<Value>, Option<Value>) {
+    (identity.get("instance").cloned(), identity.get("pid").cloned())
 }
 
 /// How long the app has to answer `app.identity` (it answers in its next frame).
@@ -257,7 +271,7 @@ const MAX_REPLY_BYTES: usize = 256 * 1024 * 1024;
 impl Remote {
     /// Connect to `addr` (e.g. `127.0.0.1:7979`), failing fast when nothing is listening.
     pub fn connect(addr: &str) -> std::io::Result<Self> {
-        let mut r = Self { addr: addr.to_string(), conn: None, next_id: 1, identity: None, stale: false };
+        let mut r = Self { addr: addr.to_string(), conn: None, next_id: 1, identity: None, stale: false, accept: None, nothing_listens: false };
         r.reconnect()?;
         Ok(r)
     }
@@ -286,6 +300,36 @@ impl Remote {
     /// [`Remote::connect_verified`].
     pub fn identity(&self) -> Option<&Value> {
         self.identity.as_ref().filter(|v| !v.is_null())
+    }
+
+    /// Carry calls only through an app whose identity `accept` takes: checked now, and again on
+    /// every new connection, before it carries anything. `mcp --launch` requires an app confined
+    /// to the agent's folder (VC-17): without the check on reconnects, an app closed and opened
+    /// again by hand without the folder would be driven as the first one was.
+    pub(crate) fn require(&mut self, accept: Accept) -> Result<(), String> {
+        let me = self.identity().cloned().unwrap_or(Value::Null);
+        let checked = accept(&me);
+        self.accept = Some(accept);
+        if checked.is_err() {
+            self.conn = None;
+        }
+        checked
+    }
+
+    /// Whether the last call failed because nothing listens on the address any more (the app was
+    /// closed), so nothing was sent.
+    pub(crate) fn found_nothing_listening(&self) -> bool {
+        self.nothing_listens
+    }
+
+    /// This connection replaces `earlier`, which reached the app before it was closed: unless it
+    /// reaches the same launch, every call that could change something is refused until the
+    /// client inspected the new launch, as after a restart [`Remote::verify`] notices.
+    pub(crate) fn follow(&mut self, earlier: &Remote) {
+        let launch = |r: &Remote| r.identity().map(launch_of);
+        if earlier.stale || launch(earlier) != launch(self) {
+            self.stale = true;
+        }
     }
 
     /// Ask the program on the current connection what it is, and refuse anything but VansonCraft.
@@ -332,8 +376,12 @@ impl Remote {
         let me = v.get("result").cloned().unwrap_or(Value::Null);
         match me.get("name").and_then(Value::as_str) {
             Some("VansonCraft") => {
-                let launch = |i: &Value| (i.get("instance").cloned(), i.get("pid").cloned());
-                if before.as_ref().is_some_and(|b| launch(b) != launch(&me)) {
+                // Before the identity is kept: a refused app leaves the earlier one's, so the next
+                // connection is compared with what the client last worked with.
+                if let Some(accept) = &self.accept {
+                    accept(&me)?;
+                }
+                if before.as_ref().is_some_and(|b| launch_of(b) != launch_of(&me)) {
                     self.stale = true;
                 }
                 self.identity = Some(me);
@@ -413,7 +461,10 @@ impl Remote {
             }
         }
         if self.conn.is_none() {
-            self.reconnect().map_err(|e| format!("is not reachable: {e}"))?;
+            self.reconnect().map_err(|e| {
+                self.nothing_listens = connect_error(&self.addr, &e).kind == ConnectErrorKind::NothingListens;
+                format!("is not reachable: {e}")
+            })?;
             // A new connection may reach another program than the first one did (the app was
             // closed and something else took the port): it is asked again.
             if self.identity.is_some() {
@@ -499,6 +550,7 @@ fn connect_error(addr: &str, e: &std::io::Error) -> ConnectError {
 
 impl Backend for Remote {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.nothing_listens = false;
         self.prepare_connection().map_err(|e| format!("VansonCraft app at {}: {e}; `{method}`: nothing was sent", self.addr))?;
         // After a restart every launch counts document uids and object ids from 1 again, so what
         // the client holds would name other documents and objects: nothing that could change

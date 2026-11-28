@@ -360,8 +360,10 @@ fn mcp_headless_over_stdio() {
 }
 
 /// `mcp --launch` (VC-17): with nothing on the port the server still starts, answers the client's
-/// `initialize` and `tools/list`, and starts no app for them; the folder is made.
+/// `initialize` and `tools/list`, and starts no app for them; the folder is made. Not on macOS,
+/// where `--launch` is refused (`mcp_launch_options_are_checked`).
 #[test]
+#[cfg(not(target_os = "macos"))]
 fn mcp_launch_starts_without_the_app() {
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
@@ -404,10 +406,20 @@ fn mcp_launch_options_are_checked() {
         (&["mcp", "--folder", "x"][..], "--folder is for --launch"),
         (&["mcp", "--launch", "--no-launch"], "either --launch or --no-launch"),
         (&["mcp", "--launch", "--headless"], "--launch starts the desktop app"),
+        // The app is started on this computer: an address elsewhere would never reach it. Refused
+        // before the agent's folder is made.
+        (&["mcp", "--connect", "192.0.2.1:7979", "--launch", "--folder", "never-made"], "--connect must name it"),
     ] {
         let out = Command::new(crate::bin()).args(args).env("VANSONCRAFT_NO_PREFS", "1").stdin(Stdio::null()).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success() && err.contains(says), "{args:?}: {err}");
+    }
+    assert!(!std::path::Path::new("never-made").exists());
+    if cfg!(target_os = "macos") {
+        // A second window would open there while VansonCraft runs (ADR 0003).
+        let out = Command::new(crate::bin()).args(["mcp", "--launch"]).env("VANSONCRAFT_NO_PREFS", "1").stdin(Stdio::null()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && err.contains("isn't available on macOS"), "{err}");
     }
 }
 
