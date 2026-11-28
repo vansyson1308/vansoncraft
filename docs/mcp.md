@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-28 · **Change:** radial gradients from the MCP tools fit the ellipse of their object (`fit`); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-28 · **Change:** radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -1411,8 +1411,20 @@ refused before the command runs:
 → invalid parameters for `file.new`: unknown parameter `widht`; did you mean `width`?
 ```
 
-Only the top level is checked, except for the export and save commands below: the keys of an object inside a value
-(`artboardLayout: {…}`) are the command's to read. Another exception is an effect's `params`: `effect.apply` (and `appearance.addEffect`) and `effect.setParams`
+The keys of an object inside a value are checked too, at every level the description names, for the objects whose
+description has been checked against the code that reads them (`NESTED_CHECKED` in `crates/engine/src/cmd/params.rs`:
+`gradient` of `paint.setFill` and `paint.setStroke`, `anchors` of `path.create`, `artboardLayout` of `file.new`,
+`superscript` of `document.setup` and the others listed there). The error names the key's path and the key it may have meant, common
+synonyms included (`type` for a gradient's `kind`, `colour`, `alpha`, `position` for a stop's `offset`):
+
+```json
+{"id": "paint.setFill", "params": {"gradient": {"type": "radial"}}}
+→ invalid parameters for `paint.setFill`: unknown parameter `gradient.type`; did you mean `gradient.kind`?
+```
+
+Other objects inside values are the command's to read: those whose keys are data (a variable's or an axis's name, a
+plug-in's or a script's own params), and those whose description doesn't yet name each key. Saved steps played with
+`replay` (journals, recorded actions) are not checked. The export and save commands below are checked their own way. Another exception is an effect's `params`: `effect.apply` (and `appearance.addEffect`) and `effect.setParams`
 check them against the effect's own entry in `effect.list`, its `defaults` and the keys its `params` text names. A key
 the effect doesn't take, or a value of another type than its default (a string for a number, a number for a switch),
 is refused the same way:
@@ -10223,6 +10235,6 @@ the error text. The interactive fallback applies only to ordinary File > Save, n
 
 | Date | Change |
 |---|---|
-| 2026-11-28 | VC-08: a radial gradient from the MCP tools without a vector fits the ellipse of its object (`fit: "ellipse"`); the engine's default stays `circle`. |
+| 2026-11-28 | VC-08: a radial gradient from the MCP tools without a vector fits the ellipse of its object (`fit: "ellipse"`); the engine's default stays `circle`. VC-16: the keys of the objects inside params that `NESTED_CHECKED` lists are checked, named by their path, with synonyms suggested; `paint.setFill` and `paint.setStroke` are checked. |
 | 2026-11-12 | Drawing-method resources (`vansoncraft://method`, `vansoncraft://method/{topic}`) and prompts (`speed-drawing`, `composition-variants`, `revise-locally`, `memory-exercise`); `render_preview` regions, grey and value views, small artboards drawn larger; `doc_inspect` reports `backend`; the headless fallback is announced; a failed atomic `command_batch` rolls back (`rolledBack`, `keep_on_error`); stale resource and prompt counts corrected. |
 | 2026-11-11 | Document READ_ONLY_LOCATION for saves (#6146); no response-shape change. |
