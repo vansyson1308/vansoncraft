@@ -237,7 +237,7 @@ fn uninstalling_puts_back_an_entry_it_replaced_and_keeps_only_the_newest_backups
     let record = record_path(&p).unwrap();
     let f = p.settings_file(Client::ClaudeDesktop).unwrap();
     std::fs::create_dir_all(f.parent().unwrap()).unwrap();
-    let mine = json!({"command": "C:\\old\\vansoncraft-cli.exe", "args": ["mcp", "--headless"], "env": {"X": "1"}});
+    let mine = json!({"command": "C:\\tools\\drawing-server.exe", "args": ["--stdio"], "env": {"X": "1"}});
     let before = serde_json::to_string_pretty(&json!({"mcpServers": {NAME: mine}})).unwrap();
     std::fs::write(&f, &before).unwrap();
     let r = connect(Client::ClaudeDesktop, &entry(), &p).unwrap();
@@ -302,7 +302,7 @@ fn a_codex_entry_it_cannot_write_back_is_removed_with_a_note() {
     remember(&record, &connect(Client::Codex, &entry(), &p).unwrap()).unwrap();
     let reports: Vec<Report> = disconnect_owned(&record, &p).into_iter().map(Result::unwrap).collect();
     assert_eq!(reports[0].done, Done::Removed);
-    assert!(reports[0].notes[0].contains("in the backups"), "{:?}", reports[0].notes);
+    assert!(reports[0].notes[0].contains("startup_timeout_sec") && reports[0].notes[0].contains("by hand"), "{:?}", reports[0].notes);
     assert_eq!(read_entry(Client::Codex, &f).unwrap(), None);
     assert!(!record.exists(), "done: nothing left recorded");
 }
@@ -317,4 +317,32 @@ fn the_record_is_owner_only() {
     std::fs::create_dir_all(p.claude_desktop_folder().unwrap()).unwrap();
     remember(&record, &connect(Client::ClaudeDesktop, &entry(), &p).unwrap()).unwrap();
     assert_eq!(std::fs::metadata(&record).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn an_empty_record_is_an_empty_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    let record = record_path(&p).unwrap();
+    std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+    std::fs::write(&record, "").unwrap();
+    assert_eq!(read_record(&record).unwrap(), vec![]);
+    std::fs::create_dir_all(p.claude_desktop_folder().unwrap()).unwrap();
+    remember(&record, &connect(Client::ClaudeDesktop, &entry(), &p).unwrap()).unwrap();
+    assert_eq!(read_record(&record).unwrap().len(), 1);
+}
+
+#[test]
+fn an_earlier_entry_that_ran_vansoncraft_too_is_not_put_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    let record = record_path(&p).unwrap();
+    let f = p.settings_file(Client::ClaudeDesktop).unwrap();
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    let by_hand = json!({"command": "D:\\old\\vansoncraft-cli.exe", "args": ["mcp"]});
+    std::fs::write(&f, serde_json::to_string(&json!({"mcpServers": {NAME: by_hand}})).unwrap()).unwrap();
+    remember(&record, &connect(Client::ClaudeDesktop, &entry(), &p).unwrap()).unwrap();
+    let reports: Vec<Report> = disconnect_owned(&record, &p).into_iter().map(Result::unwrap).collect();
+    assert_eq!(reports[0].done, Done::Removed);
+    assert_eq!(read_entry(Client::ClaudeDesktop, &f).unwrap(), None);
 }

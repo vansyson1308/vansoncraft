@@ -88,6 +88,10 @@ pub fn read(path: &Path) -> Result<Vec<Owned>, String> {
         Ok(_) => {}
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    // Empty: made owner-only for a first write that then failed ([`write`]); nothing recorded.
+    if text.trim().is_empty() {
+        return Ok(vec![]);
+    }
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{} is not a record VansonCraft can read ({e})", path.display()))?;
     let list = v.get("entries").and_then(Value::as_array).ok_or_else(|| format!("{} has no entries", path.display()))?;
     let start = list.len().saturating_sub(MAX_ENTRIES);
@@ -212,7 +216,9 @@ fn disconnect_one(owned: &Owned, places: &Places) -> Result<Report, String> {
         // The user's now: left as it is.
         return Ok(Report { entry: Some(now), ..report(Done::LeftChanged) });
     }
-    if let Some(previous) = &owned.previous {
+    // An earlier entry that ran a VansonCraft too (set up by hand, never recorded) may name a
+    // program that is gone: it isn't put back.
+    if let Some(previous) = owned.previous.as_ref().filter(|p| !crate::runs_vansoncraft(p)) {
         if crate::can_restore(owned.client, previous) {
             let backup = crate::restore_entry(owned.client, &owned.settings, previous)?;
             return Ok(Report { backup, entry: Some(previous.clone()), ..report(Done::Restored) });
@@ -221,7 +227,11 @@ fn disconnect_one(owned: &Owned, places: &Places) -> Result<Report, String> {
         // and its arguments): VansonCraft's is removed, and the earlier one is in the backups.
         let backup = crate::write_settings(owned.client, &owned.settings, None)?;
         let mut r = Report { backup, ..report(Done::Removed) };
-        r.notes.push(format!("the `{}` entry it had replaced is in the backups beside {}", crate::NAME, owned.settings.display()));
+        r.notes.push(format!(
+            "the `{}` entry it had replaced was {previous}; it can't be written back here as text, so add it again by hand if you want it (an older backup beside {} may still hold it)",
+            crate::NAME,
+            owned.settings.display()
+        ));
         return Ok(r);
     }
     // Removed the way it was written. The record names the file written, which may not be
