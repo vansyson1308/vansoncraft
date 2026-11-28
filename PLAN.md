@@ -1,0 +1,237 @@
+# Kế hoạch 0.26.0: agent vẽ chắc tay qua MCP
+
+> **In English:** the plan and status table for 0.26.0. It is built from the maintainer's trial of
+> 0.25.0, in which an agent drew an A4 poster over MCP, and lists the defects it found (VC-01 to
+> VC-15) plus those found while reading the code (VC-16 to VC-19). For each defect it gives:
+> - the cause, located in the code;
+> - the fix;
+> - the test written first;
+> - its status.
+>
+> The work goes in four batches:
+> - A: blocking and serious defects;
+> - B: agent tooling;
+> - C: drawing commands;
+> - D: polish and the 0.26.0 release.
+>
+> The rest is in Vietnamese, the maintainer's language. Code, ADRs (`docs/adr/`) and the other
+> docs stay in English.
+
+> **Trạng thái:** bản 2 (2026-11-28), đã được người bảo trì (@vansyson1308) duyệt cùng chế độ tự
+> chạy đến 0.26.0. Bản 2 có sửa theo review độc lập của PR #5.
+> **Nguồn:** buổi dùng thử 0.25.0 do người bảo trì thực hiện. Hiện tượng trong bảng được chép
+> nguyên văn từ báo cáo đó. Mọi nguyên nhân đều đã được đối chiếu trong code ở `main` (d6fa94a8);
+> bốn lỗi (VC-08, VC-09, VC-10, VC-16) đã được tái hiện bằng MCP headless trên bản build `main`.
+
+Thước đo của mọi quyết định: **việc này giúp agent vẽ đẹp hơn, chắc hơn, nhanh hơn không?**
+
+## 0. Cách làm
+
+- Đi lần lượt đợt A → B → C → D. Mỗi PR được squash-merge khi đủ điều kiện ở mục 0.2, rồi 0.26.0 được phát hành.
+  Người bảo trì đã cho phép merge và phát hành theo cách này cho riêng loạt việc 0.26.0. Đây là ngoại lệ có chủ đích với quy tắc 8 của AGENTS.md.
+- Gặp chỗ phải tự quyết thì chọn phương án an toàn và tương thích ngược, ghi lý do vào mục 9.
+
+### 0.1 Nhánh và PR
+
+- Mỗi PR có nhánh riêng tách từ `main` mới nhất và chỉ chứa một nhóm ID.
+- Commit nhỏ, mỗi commit một ID (`VC-08: …`).
+- PR sau rebase lên `main` khi PR trước đã merge.
+- Commit và PR không ghi công agent (quy tắc 12).
+
+### 0.2 Điều kiện merge (đủ tất cả)
+
+1. CI GitHub xanh toàn bộ. PR đụng `packaging/windows/**` thì workflow Release chạy thử (build, cài, gỡ MSI) cũng phải xanh.
+2. Test tái hiện của từng ID: đỏ trên `main`, xanh trên nhánh. Mô tả PR ghi tên test và kết quả chạy ở cả hai phía.
+3. Một lượt review độc lập (người review chỉ đọc diff, không đọc lập luận của người viết) đã duyệt, không còn ý kiến chặn.
+4. Định dạng `.vansoncraft` không đổi theo kiểu phá tương thích (định dạng 1–4 vẫn mở được, file cũ vẽ y như trước).
+   API MCP đã công bố không bị xoá hay đổi nghĩa: chỉ thêm, tên cũ giữ làm alias.
+   **Ngoại lệ đã được duyệt:**
+   - VC-16 từ chối khoá viết sai, mà trước đây bị bỏ qua lặng lẽ.
+   - VC-10 thống nhất `open_file` ở headless.
+
+   Cả hai ghi trong CHANGELOG.
+5. Không force-push `main`. Không tắt, bỏ qua hay hạ chuẩn test hoặc CI.
+
+**CI đỏ:** sửa tiếp. Nếu cùng một nguyên nhân đỏ 3 lần không gỡ được thì tách phần đó ra, đánh ⏸ kèm lý do, merge phần còn lại.
+
+**Thiếu thứ chưa được cấp** (chứng chỉ ký số, secret…): đánh ⏸, không chặn cả dự án.
+
+### 0.3 Ngân sách hiệu năng
+
+Đo bằng `elapsedMs` trong bộ bài vẽ chuẩn, so 0.25.0 ↔ 0.26.0:
+- lệnh vẽ thường < 200 ms;
+- `render_preview` A4 1024 px < 1 s.
+
+Báo cáo ghi rõ số được đo trên máy nào (có GPU hay renderer CPU).
+
+## 1. Bảng trạng thái VC-01 … VC-19
+
+Cột "Test" là test viết **trước** khi sửa: nó đỏ trên `main` và xanh sau khi sửa.
+Trạng thái: ☐ chưa làm · ◐ đang làm · ☑ đã sửa · ✗ không tái hiện được · ⏸ để lại (có lý do).
+
+| ID | Mức | Tái hiện | Nguyên nhân đã xác minh | Hướng sửa | PR | Test | TT |
+|---|---|---|---|---|---|---|---|
+| VC-01 | Chặn | Đọc code (cần Windows) | MSI (`packaging/windows/vansoncraft.wxs`) không chạy `vansoncraft-cli` lần nào; `setup --apply` chỉ nhận `claude-desktop` (`apps/vansoncraft-cli/src/agents.rs:82`); app không có màn hình kết nối | Crate `vansoncraft-agents` dùng chung cho CLI và app. MSI có một checkbox cho mỗi client: Claude Desktop mặc định bật; Claude Code và Codex chỉ bật khi phát hiện có. Ưu tiên CLI chính thức của client (cú pháp kiểm bằng `--help` thật). Không có CLI thì sửa file theo văn bản (VC-04): ghi atomic, đọc lại để kiểm, thử lại có giới hạn, có bản sao lưu. Gỡ cài đặt chỉ xoá mục do chính mình ghi **và chưa bị sửa** (so hash). Custom action `WixQuietExec` deferred, impersonated, `Return="ignore"`; với cài cho mọi người dùng, nó chỉ ghi cấu hình của người đang cài (ghi rõ trên màn hình). Thêm Help ▸ Connect AI… | A4 | `agents` unit: phát hiện, ghi, xoá, so hash; `check-install-policy.ps1`; `msi.ps1` với cấu hình Claude giả; egui frame test | ☐ |
+| VC-17 *(mới)* | Nặng | Đọc code | `setup` ghi `mcp --connect 127.0.0.1:7979`, mà khi app chưa mở cổng thì server **không khởi động** (`apps/vansoncraft-cli/src/main.rs:340`). Shortcut menu Start mở app **không** kèm `--control` (`vansoncraft.wxs:91`) | `--launch` (ADR 0003): (1) không bao giờ mở cửa sổ thứ hai (bảng dưới); (2) automation root mặc định `Documents/VansonCraft` của người dùng: `--launch` truyền root cho app nó khởi động, `app.identity` báo root app đang dùng, và server **từ chối** một app không có root hoặc có root rộng hơn cấu hình; (3) có `--no-launch`, `doctor` hiện chế độ; (4) app đang khởi động thì chờ tối đa khoảng 20 s rồi trả lỗi kèm `hint`. `--connect` vẫn giữ hai luật cũ: không lùi về headless, kiểm danh tính mỗi lần kết nối lại | A4 | `cli.rs`: server khởi động khi cổng đóng; `--launch` mở app; root rộng hơn bị từ chối; hết 20 s trả `hint`; ui-egui: hộp thoại đồng ý | ☐ |
+| VC-08 | Nặng | **Có:** elip 140×330, stop cuối opacity 0, sát biên 3 pt: trên/dưới alpha 5/255, **trái/phải alpha 152/255** | `GradientGeom::fit` (`crates/color/src/gradient.rs:823`) dựng vòng tròn bán kính bằng nửa cạnh dài, `aspect: 1`; truyền riêng `aspect` vẫn sai vì bán kính giữ theo cạnh dài (`crates/engine/src/cmd/gradient.rs:484-494`) | Thêm `fit: "circle"\|"ellipse"` (ADR 0001). **Engine giữ mặc định `circle`**, nên UI, journal, action đã ghi và script chạy y như cũ. **Lớp MCP** điền `fit: "ellipse"` khi agent không truyền. `fit` chỉ quyết định cách đặt một radial **chưa có vị trí**: sửa stops không ghim hình học mới, swatch gradient giữ vị trí của nó. `ellipse` ghim hình học lúc chạy lệnh (vector theo trục, aspect = h/w), không đổi định dạng file. `doc_inspect` trả `fit` (VC-09). AGENT_GUIDE ghi khác biệt UI ↔ MCP | A1 | Elip 140×330 qua MCP: biên alpha ≤ 12; vẫn khớp sau scale ngang 50%, xoay 30°, scale theo artboard; `aspect` không kèm vector cũng khớp; engine không có `fit` cho ra đúng hình như trước; 7 file mẫu `examples/*.vansoncraft` xuất PNG trùng từng byte với `main` | ◐ |
+| VC-16 *(mới)* | Nặng | **Có:** `gradient: {type: "radial"}` (sai khoá, đúng là `kind`) bị bỏ qua lặng lẽ, ra gradient **tuyến tính** | Hai tầng: (1) `paint.setFill`, `paint.editGradient`, `paint.setGradientGeom`, `appearance.setItem` và 121 lệnh khác nằm trong `UNCHECKED` (`crates/engine/src/cmd/params.rs:398`), vì mô tả của chúng chưa được chứng minh là đủ khoá; với các lệnh này, đến tầng trên cùng cũng không được kiểm. (2) Với các lệnh được kiểm, chỉ tầng trên cùng được kiểm (docs/mcp.md › Parameter keys), trừ các lệnh export/save và params của effect. Cơ chế schema có kiểu (`CommandSpec::schema`, `crates/engine/src/schemas.rs`) kiểm được mọi tầng, nhưng mới có 7 lệnh dùng | (a) Kiểm khoá lồng `{…}` / `[{…}]` cho mọi lệnh đã được kiểm, theo chính chuỗi mô tả params (ADR 0005); object có khoá là dữ liệu thì đánh dấu mở (`…`) ngay trong mô tả. (b) Dò code rồi đưa ra khỏi `UNCHECKED` các lệnh agent dùng nhiều nhất (paint, gradient, style chữ, transparency); số còn lại dò tiếp ở đợt B, và lệnh nào chưa dò kịp thì ghi ⏸. (c) `Session::replay` (journal, action đã ghi) vẫn bỏ qua kiểm khoá như hiện nay. (d) Gợi ý đồng nghĩa: `type`→`kind`, `colour`→`color`, `alpha`→`opacity`, `position`→`offset` | A1 (+B) | `tests/params.rs`: khoá lồng sai bị báo theo đường dẫn; quét toàn catalogue: mỗi mô tả lồng đóng từ chối khoá lạ ở mọi tầng; replay vẫn chạy; toàn bộ test hiện có vẫn xanh | ◐ |
+| VC-10 | Nặng | **Có** (headless) | App: `try_activate_open_document` (`crates/ui-egui/src/io/open.rs:447`) chỉ chuyển tab, trả `activated: true`; headless mở **bản thứ hai** từ đĩa (`crates/mcp/src/headless.rs:357`) | Hai backend chung một hành vi. File đang mở → kích hoạt, trả `activated: true` (giữ khoá cũ) cùng `alreadyOpen: true, reloaded: false, uid, dirty, hint`. Với `reload: true`: tab sạch → đọc lại đĩa, uid mới; tab dirty → **từ chối** kèm `hint`, trừ khi có `discardChanges: true` (khi đó phản hồi ghi `discardedChanges: true`). Không bao giờ có hai tab cùng path | A2 | `mcp/tests/fileio.rs` (headless + app giả); `crates/ui-egui/src/tests/home.rs` | ☐ |
+| VC-11 | Nặng | Đọc code (Sitka chỉ có trên Windows) | (1) Xuất SVG chỉ ghi family điển hình + weight/slant (`crates/svg/src/css.rs:137-147`). Nhập chỉ lấy family đầu tiên (`crates/svg/src/import/text.rs:859`) rồi chọn mặt **đầu tiên** cùng weight, bỏ qua optical size (`crates/text/src/fontdb/lookup.rs:383`). (2) Nhập tách mọi `<path>` nhiều subpath thành Compound + N con (`crates/svg/src/import/importer.rs:736`); chữ có fill cấp object được xuất thành group + outline + text. (3) Không ghi đơn vị; SVG không đơn vị nhập thành Pixels (`crates/svg/src/import/layers.rs:89`) | **Xuất:** `font-family="'Sitka Banner', Sitka, serif"` + weight/style + `data-vc-family`, `data-vc-style`, `data-vc-psname`; named instance ghi `font-variation-settings`; thêm `data-vc-path`, `data-vc-role`, `data-vc-units`. Các thuộc tính `data-vc-*` vốn đã được ghi mặc định (`data-vc-layer`, `data-vc-midpoint`), cả từ UI lẫn MCP, nên thuộc tính mới cũng vậy. `clean: true` (mới) bỏ hết. **Nhập:** ưu tiên `data-vc-*`, sau đó tên PostScript, alias family cũ, rồi các family còn lại trong danh sách (ADR 0004) | A3 | `svg/tests/it/roundtrip_faces.rs` (font optical-size tổng hợp, không commit font): độ rộng chữ lệch < 0,5 pt; số object bằng nhau hoặc có giải thích; đơn vị giữ; round-trip SVG/PDF/AI; file `.vansoncraft` định dạng 1–4 | ☐ |
+| VC-15 | Nặng | Đọc code | Câu "Device … disconnected" **không có trong repo**: client báo khi đường stdio đứt. Không có khoá idempotency; `Remote` không phát lại request (`crates/mcp/src/backend.rs:302-352`) | Mọi tool nhận `request_id` tuỳ chọn (do agent chọn). Đi xuống app dưới tên `idempotencyKey`, để không lẫn với `requestId` (id JSON-RPC) đã dùng trong `notifications/cancelled`. **App** giữ vòng đệm (256 mục, 10 phút): gửi trùng khoá → trả kết quả cũ kèm `replayed: true`; đang chạy → chờ. Headless giữ bộ đệm như vậy trong tiến trình. `doc_inspect` trả `lastRequestId`, `recentRequests`. Mô tả mọi tool ghi nói rõ "nên truyền `request_id`". AGENT_GUIDE có quy trình khôi phục (ADR 0002) | A2 | control: `edit.undo` hai lần cùng khoá chỉ undo một lần; **hai tiến trình server khác nhau** gửi cùng khoá → chạy một lần; headless | ☐ |
+| VC-06 | Nhẹ → **Nặng** ở chế độ app | Đọc code | `document.inspect` dùng `has_doc` (`crates/engine/src/cmd/edit.rs:41`). Sau khi app khởi động lại, `stale` chỉ được xoá khi `document.inspect` thành công (`crates/mcp/src/backend.rs:343`), nên app chưa có tài liệu thì mọi lệnh ghi bị khoá, kể cả `open_file` | `document.inspect` luôn chạy được: `documentOpen: false, documents: [], backend, app`; có tài liệu thì thêm `documents: [{uid, title, path, dirty, active}]`; `stale` được xoá cả khi không có tài liệu | A2 | inspect khi chưa có tài liệu; app giả khởi động lại → inspect → `open_file` chạy được | ☐ |
+| VC-09 | Nhẹ | **Có:** `"fill": "Radial gradient"` | `node_summary_opts` ghi `Paint::label()` (`crates/engine/src/inspect.rs:78`) | Thêm `fillPaint` / `strokePaint` cùng dạng input của `paint.setFill` (có `fit`); giữ `fill` dạng nhãn | B | inspect → setFill với chính giá trị đó cho ra tài liệu giống hệt | ☐ |
+| VC-12 | Nhẹ | Đọc code | `expect_document` chỉ có ở 4 tool (`crates/mcp/src/tools/definitions.rs:113-339`) | Mọi tool ghi file hoặc đổi tài liệu; `app.save` vào `Pinned` | B | test bảng | ☐ |
+| VC-13 | Nhẹ | Đọc code | Không có đo thời gian | `elapsedMs` trong `_meta` và trong **một khối text riêng** của phản hồi, không trộn vào dữ liệu (`document.json`, inspect). `command_batch` ghi theo từng bước. Lệnh > 5 s ghi cảnh báo | B | mọi tool; lệnh chậm sinh cảnh báo; payload dữ liệu không đổi | ☐ |
+| VC-14 | Nhẹ | Đọc code | `command_list` chỉ tìm chuỗi con, catalogue 1451 mục | `find_command(intent)` (ADR 0006): bỏ dấu, nhãn tiếng Việt sinh từ `crates/ui-egui/src/i18n/vi.tsv` bằng `cargo xtask ui-commands`, từ đồng nghĩa EN/VI, ví dụ đã chạy thử | B | bộ câu ý định EN/VI: id đúng trong top 3 | ☐ |
+| VC-02 | Nhẹ | Đọc code | Không có `ARPINSTALLLOCATION` (`vansoncraft.wxs:12-15`) | `SetProperty` sau `CostFinalize` | A4 | policy check; `msi.ps1` | ☐ |
+| VC-03 | Nhẹ | Đọc code (hành vi Windows) | Windows thử lại SYN tới cổng loopback đóng (khoảng 2 s), nên timeout 800 ms ra `TimedOut`; `connect_verified` làm mất `ErrorKind` (`crates/mcp/src/backend.rs:94-102`) | Lỗi có kiểu; trên loopback, `TimedOut`/`Refused` → "app chưa chạy với `--control 7979`"; < 1 s | A4 | unit; doctor < 1 s | ☐ |
+| VC-04 | Nhẹ | Đọc code (`agents.rs:333` tự ghi nhận) | `serde_json` không giữ thứ tự khoá; ghi lại làm mất BOM, CRLF và thụt lề | Sửa JSON theo văn bản, chỉ chèn hoặc thay đúng mục của mình | A4 (trước VC-01) | so từng byte; proptest | ☐ |
+| VC-05 | Nhẹ | Đọc code | Doctor không đọc Extensions | Liệt kê, chỉ đọc | A4 | cây thư mục giả | ☐ |
+| VC-07 | Cần xác minh | **Không phải lỗi** | Bản cài kèm 9 font tĩnh (`crates/text/src/fontdb/face.rs:74-85`), Source Serif 4 chỉ có `SourceSerif4-Regular.ttf`, không có `fvar`. Font variable cài trên máy được liệt kê theo named instance | `text.fontList` thêm `variable`, `source: bundled\|system` | B | font variable tổng hợp | ✗ |
+| VC-18 *(mới)* | Nhẹ | Đọc code | `vansoncraft.exe` là chương trình GUI nên `--help` gõ trong console không hiện gì; chưa nói rõ exe nào là server MCP | `--help` gắn vào console cha; ghi rõ **server MCP là `vansoncraft-cli.exe`**, app có cửa sổ là `vansoncraft.exe`; menu Start có mục kết nối AI | D | `--help`; `msi.ps1` | ☐ |
+| VC-19 *(mới)* | Nhẹ | Đọc code | `doc_inspect {}` trả cả cây (báo cáo dùng thử: 86 KB) | `doc_inspect {mode: "summary"}` | B | < 4 KB với 500 object | ☐ |
+
+**Một-cửa-sổ cho VC-17** (rào chắn của `apps/vansoncraft/src/single_instance.rs`, #4892, và cách thiết kế trả lời từng rào chắn, theo quy tắc 10):
+
+| Rào chắn hiện có | Vì sao có | Thiết kế mới giữ nó thế nào |
+|---|---|---|
+| "Nothing received is ever run" | Tiến trình khác không được dùng app đang chạy để chạy lệnh | Tin chuyển tiếp mới chỉ là **lời xin** `{port, roots}`. App đang chạy luôn hiện hộp thoại "Cho phép AI điều khiển?" kèm thư mục; không đồng ý thì không làm gì |
+| Lần chạy có `--control` không chuyển tiếp, không lắng nghe | Harness test và nhiều agent chạy nhiều app cạnh nhau | Giữ nguyên. Chỉ cờ mới `--launch-for-agent`, do `--launch` truyền vào, mới bật hành vi chuyển tiếp hoặc làm primary |
+| Tắt trên macOS | Finder tự giao file cho app đang chạy | Trên macOS không chuyển tiếp: Help ▸ Connect AI… (có trên mọi nền tảng) mở cổng có giới hạn root, cũng sau khi người dùng đồng ý; server chờ cổng mở |
+
+## 2. Thứ tự làm
+
+Mỗi đợt kết thúc bằng một lượt chạy bộ bài vẽ chuẩn (mục 5). Lỗi mới từ lượt đó được đưa vào bảng trên.
+
+### Đợt A: lỗi chặn và nặng
+
+| PR | Việc | Crate | Phụ thuộc | Ước tính |
+|---|---|---|---|---|
+| A1 | VC-08, VC-16 | color, engine, mcp | — | 8–12 h |
+| A2 | VC-06 (+ khoá `stale`), VC-10, VC-15 | engine (inspect), mcp, ui-egui (control, io) | VC-06 trước VC-15 | 6–9 h |
+| A3 | VC-11 + round-trip SVG/PDF/AI (+ định dạng 1–4) | svg, text, engine, mcp | — | 7–11 h |
+| A4 | VC-04 → VC-01 + VC-17 → VC-02, VC-03, VC-05 | `vansoncraft-agents` (mới), cli, app, ui-egui, packaging/windows | VC-04 trước VC-01 | 10–15 h |
+
+### Đợt B: công cụ cho agent
+
+VC-09, VC-12, VC-13, VC-14, VC-19, VC-07 (thông tin font), phần còn lại của VC-16 (dò các lệnh còn trong `UNCHECKED`), cộng:
+- `howto(topic)`: mỗi công thức là một test chạy thật.
+- `hint` và `related` trong lỗi.
+- `command_batch {dry_run: true}`.
+- `doc_diff(revA, revB)` và `checkpoint.create` / `checkpoint.restore`: chỉ sống trong phiên làm việc, không lưu vào tài liệu, nên không đổi định dạng file.
+- `doc_lint`.
+
+### Đợt C: năng lực vẽ
+
+Đã có sẵn, chỉ cần công thức và ví dụ: `object.repeat.radial|mirror|grid`, `object.objectsOnPath.*`, `object.path.smooth|simplify`, `path.curvature`, `type.createOutlines`, `recolor.*`, `stylize.outerGlow|innerGlow|dropShadow|feather`, `document.compare`, `study.*`.
+
+Làm mới:
+- `path.create {through}` (Catmull-Rom → Bézier);
+- `effect.preset {glow|softShadow|rimLight}`;
+- `guide.layout {golden|thirds|circles|ratio}`;
+- `font.coverage(family, "vi")`;
+- preset artboard (logo, icon, favicon, social, A4/A3, danh thiếp 90×54 mm có bleed);
+- `study.legibility`, `study.contrast`;
+- `export.pack`;
+- `render_preview {overlay}`;
+- radial `fit: ellipse` cho hình vẽ mới khi paint mặc định là radial (A1 chưa làm, ADR 0001).
+
+### Đợt D: đánh bóng và phát hành
+
+- VC-18.
+- `AGENT_GUIDE.md`, cũng phục vụ qua MCP dưới dạng `vansoncraft://guide`.
+- `CHANGELOG.md`, `docs/mcp.md`, `docs/gaps.md`, `docs/roadmap.md` và các tài liệu tiến độ.
+- Một PR CI riêng: smoke MSI trên `windows-2022` (gần Windows 10 nhất), có ghi thời gian runner phải trả.
+- `cargo xtask version set 0.26.0`, workflow Release, bộ bài vẽ chuẩn, báo cáo cuối.
+
+## 3. Kiểm tra trước mỗi commit
+
+- fmt;
+- clippy `-D warnings` và test của các crate bị đụng;
+- `cargo xtask layers|assets|brands`;
+- `cargo check -p vansoncraft-engine --target wasm32-unknown-unknown`.
+
+Toàn bộ `cargo xtask ci` chạy trên CI GitHub, và là điều kiện merge (mục 0.2).
+
+## 4. Quyết định Q1–Q6 (người bảo trì chốt 2026-11-28)
+
+| # | Chốt |
+|---|---|
+| Q1 | Mỗi PR một nhánh riêng tách từ `main`; squash-merge khi đủ mục 0.2 |
+| Q2 | `--launch`, với 4 điều kiện ở dòng VC-17 |
+| Q3 | MCP mặc định khớp elip, UI giữ vòng tròn. `doc_inspect` trả `fit`; có test biến đổi và test trên file mẫu thật |
+| Q4 | `alreadyOpen` + `reload`. Tab dirty thì từ chối, trừ khi có `discardChanges: true` |
+| Q5 | Phát hành `v0.26.0` trên GitHub: MSI + CLI, SHA256; release notes ghi rõ chưa ký số nên SmartScreen sẽ cảnh báo. Dạng **pre-release** (mục 9, Q5a) |
+| Q6 | Mỗi client một checkbox; ưu tiên CLI chính thức; ghi atomic, đọc lại để kiểm, có sao lưu; gỡ cài đặt so hash |
+
+## 5. Bộ bài vẽ chuẩn
+
+Chạy 5 bài chỉ qua MCP, trên 0.25.0 (gói tải từ trang release) và trên bản mới:
+1. Poster "Phố cổ Hội An lúc hoàng hôn".
+2. Logo monogram quán cà phê (lưới tròn, đối xứng, `export.pack`, đọc được ở 16 px).
+3. Bộ 4 icon line trên lưới 24 px.
+4. Danh thiếp 2 mặt 90×54 mm có bleed, xuất PDF in.
+5. Huy hiệu tròn có chữ trên path.
+
+Ghi cho từng bài:
+- số lệnh lỗi;
+- số chỗ phải đoán (tìm id, gọi sai khoá);
+- tổng `elapsedMs`, số lệnh vượt 200 ms, thời gian `render_preview`;
+- kết quả lint;
+- round-trip.
+
+Bài đạt khi:
+- không còn lỗi chặn hoặc nặng;
+- round-trip `.vansoncraft` lệch 0 pixel;
+- round-trip SVG lệch kích thước chữ < 0,5 pt;
+- lint sạch;
+- không phải đoán id lệnh nào.
+
+Ảnh lưu ở `examples/benchmark/`, mỗi ảnh có dòng trong `ASSETS.md`. Bài poster dùng font kèm theo có đủ dấu tiếng Việt (Source Serif 4, Source Sans 3). Font optical-size (như Sitka) được kiểm bằng font tổng hợp trong test và ở bước nghiệm thu trên Windows.
+
+## 6. Rủi ro lớn nhất
+
+1. **Phần Windows chỉ được kiểm bằng script** trên runner Windows Server, chưa trên máy Windows 10/11 có Claude Desktop thật. Đỡ bằng: smoke MSI có cấu hình Claude giả; checklist nghiệm thu trên máy thật.
+2. **Sửa cấu hình người dùng lúc cài đặt.** Đỡ bằng:
+   - VC-04 làm trước;
+   - ưu tiên CLI chính thức của client;
+   - ghi atomic, đọc lại để kiểm, có sao lưu;
+   - file không đọc được thì không ghi;
+   - action `Return="ignore"`;
+   - fuzz.
+3. **Kiểm khoá chặt hơn có thể từ chối lời gọi trước đây vẫn chạy** (VC-16). Đỡ bằng:
+   - chỉ kiểm theo mô tả đã dò đối chiếu với code;
+   - object có khoá là dữ liệu được đánh dấu mở;
+   - replay vẫn bỏ qua kiểm khoá;
+   - toàn bộ test hiện có phải xanh;
+   - CHANGELOG ghi rõ.
+
+Các rủi ro khác:
+- Bộ đệm idempotency mất khi app khởi động lại (agent được báo nhờ cơ chế `instance`).
+- Phạm vi đợt C rộng.
+
+## 7. Giả định (sẽ kiểm lại khi có dữ liệu)
+
+- **G1.** Máy dùng thử chạy Windows, chưa rõ 10 hay 11. Test trên `windows-2025`, và thêm `windows-2022` ở đợt D. Buổi dùng thử chạy ở chế độ app (`--connect`): VC-06 chỉ xảy ra ở chế độ này.
+- **G2.** "Device … disconnected before responding" là câu của client khi đường stdio đứt.
+- **G3.** Extension của Claude Desktop nằm trong thư mục cấu hình của nó (`Claude Extensions\<id>\manifest.json`, `extensions-installations.json`). Doctor đọc theo kiểu phòng thủ.
+- **G4.** Chưa biết Sitka trên Windows là TTC tĩnh hay font variable; test cả hai đường.
+- **G5.** Số object "160 → 702" là `Node::count`, tính cả layer và con của compound.
+- **G6.** Mọi hành vi tham chiếu chỉ lấy từ tài liệu công khai, có trích URL. Không mở, chạy hay đo ứng dụng của Adobe. Trang trợ giúp công khai về gradient từ chối truy cập tự động (HTTP 403), nên VC-08 không dựa vào tuyên bố nào về hành vi của ứng dụng tham chiếu: UI chỉ giữ hành vi hiện có.
+
+## 8. Lịch sử
+
+| Ngày | Thay đổi |
+|---|---|
+| 2026-11-28 | Bản 1: trinh sát, bảng trạng thái (thêm VC-16…VC-19), đợt A–D, câu hỏi Q1–Q6 |
+| 2026-11-28 | Bản 2: được duyệt; điều kiện merge; Q1–Q6 chốt. Theo review: nguyên nhân VC-16 có cả `UNCHECKED` và schema có kiểu, replay vẫn dễ dãi; VC-08 để engine mặc định `circle`, MCP mặc định `ellipse`; VC-17 trả lời các rào chắn một-phiên-bản và kiểm root của app; VC-15 dùng `idempotencyKey` xuống app; VC-13 để `elapsedMs` ngoài dữ liệu; VC-10 giữ `activated`; sửa các tham chiếu bị lệch; bỏ tên cá nhân và ghi chú về một máy cụ thể; thêm tóm tắt tiếng Anh |
+
+## 9. Nhật ký quyết định tự chọn
+
+| # | Ngày | Quyết định | Lý do |
+|---|---|---|---|
+| Q5a | 2026-11-28 | 0.26.0 phát hành dạng **pre-release** | Phần duyệt về bước cuối nói "pre-release `v0.26.0`". Pre-release không thành "latest", và updater trong app không đẩy nó cho mọi người; với bản chưa ký số, cách này an toàn hơn. Workflow Release mặc định `prerelease: true` |
+| D-1 | 2026-11-28 | Khoá lồng (VC-16) được kiểm theo chuỗi mô tả params sẵn có, không viết `ParamSchema` cho mọi lệnh | Cơ chế schema có kiểu kiểm được mọi tầng nhưng mới có 7 lệnh dùng; viết schema cho khoảng 850 lệnh không vừa đợt này. Chuỗi mô tả là thứ engine đã kiểm ở tầng trên và là thứ agent đọc, nên một nguồn duy nhất giữ tài liệu và hành vi khớp nhau. Lệnh nào có schema thì schema vẫn chạy như cũ |
+| D-2 | 2026-11-28 | VC-08: engine mặc định `fit: "circle"`, lớp MCP điền `"ellipse"` | Đổi mặc định trong engine sẽ làm action và journal ghi từ 0.25.0 phát lại khác đi, và buộc mọi chỗ trong UI (Swatches, Appearance, Graphic Styles, Color Guide, Symbols…) phải truyền `circle`. Điền ở lớp MCP vẫn đúng Q3 mà engine chỉ có thêm, không đổi |
+| D-3 | 2026-11-28 | VC-15: tham số tool là `request_id` (theo yêu cầu); xuống app là `idempotencyKey` | `requestId` đã mang nghĩa id JSON-RPC trong `notifications/cancelled` và lỗi "busy" |
+| D-4 | 2026-11-28 | VC-13: `elapsedMs` nằm trong `_meta` và một khối text riêng | Không làm bẩn dữ liệu (`document.json`, vòng inspect → setFill) |
