@@ -55,6 +55,12 @@ pub const OPTIONS: &[FormatOption] = &[
         description: "embed the native document in <metadata> so VansonCraft reopens the SVG with nothing lost",
     },
     FormatOption {
+        name: "clean",
+        ty: "boolean",
+        default: "false",
+        description: "leave out VansonCraft's own data-vc-* attributes (each type run's face and style, compound paths, the document's units, sublayers, gradient midpoints, effect blend modes) and the editing data: a file only for other readers, which reopens as an SVG from elsewhere does",
+    },
+    FormatOption {
         name: "metadata",
         ty: "boolean",
         default: "false",

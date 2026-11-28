@@ -1957,3 +1957,23 @@ pub fn svg_font(family: &str, documents: &[(u16, u16, &str)]) -> Option<Vec<u8>>
     }
     Some(builder.build())
 }
+
+/// The bundled font file `file` (in `assets/fonts`) under other names: its `name` table replaced by
+/// `records` (name id, string; see [`name_table`]), every other table kept. For tests of faces told
+/// apart by their names, such as an optical-size family (VC-11): typographic family `Testka` with
+/// styles `Text Bold` and `Banner Bold`, whose legacy families are `Testka Text` and `Testka Banner`.
+/// `None` when the file can't be read or rebuilt.
+pub fn renamed_font(file: &str, records: &[(u16, &str)]) -> Option<Vec<u8>> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts").join(file);
+    let data = std::fs::read(path).ok()?;
+    let font = skrifa::FontRef::new(&data).ok()?;
+    let mut builder = FontBuilder::new();
+    builder.add_raw(Tag::new(b"name"), name_table(records)?);
+    for r in font.table_directory.table_records() {
+        let tag = Tag::new(&r.tag().to_be_bytes());
+        if !builder.contains(tag) {
+            builder.add_raw(tag, font.table_data(r.tag())?.as_bytes());
+        }
+    }
+    Some(builder.build())
+}

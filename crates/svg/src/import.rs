@@ -157,6 +157,10 @@ pub(crate) fn import(svg: &str, opts: &ImportOptions, max_nodes: usize) -> Resul
     let k = units.k;
     let mut doc = Document::new(size.width() as f64 * k, size.height() as f64 * k);
     doc.units = units.unit;
+    // A VansonCraft SVG names its document's units: they come back as they went out.
+    if let Some(u) = xml.root_element().attribute(VC_UNITS).and_then(vansoncraft_doc::Unit::named) {
+        doc.units = u;
+    }
     // The file's own title, when it gives one, is the document's File Info title; the document's
     // name stays what `Document::new` gave it, for the caller to name after the file.
     doc.metadata.title = root_title(xml.root_element());
@@ -186,6 +190,7 @@ pub(crate) fn import(svg: &str, opts: &ImportOptions, max_nodes: usize) -> Resul
         sublayers: found.sublayers,
         sublayer_groups: HashSet::new(),
         ellipses: found.ellipses,
+        single_paths: found.single_paths,
         screen: k,
         converted_nodes: 1,
         max_nodes,
@@ -354,6 +359,8 @@ struct Importer {
     sublayer_groups: HashSet<NodeId>,
     /// Ids of the `<circle>` and `<ellipse>` elements ([`prepass`]).
     ellipses: HashSet<String>,
+    /// [`prepass::Found::single_paths`].
+    single_paths: HashSet<String>,
     /// Points per screen pixel (the root's user unit before its `viewBox`): what a non-scaling
     /// stroke's width is measured in.
     screen: f64,
@@ -366,3 +373,15 @@ struct Importer {
     /// How many nested SVG images were converted so far.
     nested_svg_images: usize,
 }
+
+/// The root attribute naming a VansonCraft SVG's document units (`millimeters`, VC-11): the
+/// document opens in them, and the file is known to be VansonCraft's own.
+pub(crate) const VC_UNITS: &str = "data-vc-units";
+/// The attribute VansonCraft writes on a compound path's `<path>` or group (`compound`), and on the
+/// group of type's glyph outlines (`type`), VC-11: the paths there reopen as compound paths.
+pub(crate) const VC_KIND: &str = "data-vc-kind";
+/// The attributes VansonCraft writes on `<text>` and `<tspan>` naming the face of their type, as
+/// the document stores it (VC-11): family, style and PostScript name.
+pub(crate) const VC_FAMILY: &str = "data-vc-family";
+pub(crate) const VC_STYLE: &str = "data-vc-style";
+pub(crate) const VC_PSNAME: &str = "data-vc-psname";

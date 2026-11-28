@@ -104,7 +104,8 @@ impl Writer<'_> {
         }
         let id = self.id_attr(n);
         let a = self.attrs(&css::transparency(n));
-        self.line(&format!("<g{id}{a}>"));
+        // Its glyph outlines reopen as compound paths, as before VC-11 (`data-vc-kind="type"`).
+        self.line(&format!("<g{id}{a} {}=\"type\">", crate::import::VC_KIND));
         self.depth += 1;
         let db = vansoncraft_text::FontDb::global();
         let lay = vansoncraft_text::layout(db, t);
@@ -182,7 +183,8 @@ impl Writer<'_> {
         } else {
             String::new()
         };
-        self.line(&format!("<g{id}{a}{label}>"));
+        // Outlined type reopens as one compound path per run, as before VC-11.
+        self.line(&format!("<g{id}{a}{label} {}=\"type\">", crate::import::VC_KIND));
         self.depth += 1;
         // The glyphs stay in text space; the text's transform joins the document's meanwhile.
         let saved = self.xf;
@@ -310,7 +312,7 @@ impl Writer<'_> {
         if !lay.markers.is_empty() {
             base_props.retain(|(k, _)| *k != "text-decoration");
         }
-        let base = TextBase { props: base_props, space, anchored: uniform.is_some() };
+        let base = TextBase { props: base_props, space, anchored: uniform.is_some(), face: drawn.first_style() };
         let mut props = base.props.clone();
         if let Some((a, _)) = uniform {
             props.push(("text-anchor", a.into()));
@@ -327,7 +329,8 @@ impl Writer<'_> {
             Some((x, y)) => format!(" x=\"{}\" y=\"{}\"", self.num(*x), self.num(*y)),
             None => String::new(),
         };
-        let mut s = format!("<text{id}{tr}{at} xml:space=\"preserve\"{a}>");
+        let face = face_attrs(&base.face);
+        let mut s = format!("<text{id}{tr}{at} xml:space=\"preserve\"{a}{face}>");
         for ((line, start), anchor) in lines.iter().zip(starts).zip(&anchors) {
             let Some(start) = start else { continue };
             match anchor.filter(|_| uniform.is_none()) {
@@ -425,6 +428,9 @@ impl Writer<'_> {
             let mut diff = run_diff(&base.props, self.char_props(st, base.space));
             diff.extend(direction_props(st));
             attrs.push_str(&self.attrs(&diff));
+            if other_face(st, &base.face) {
+                attrs.push_str(&face_attrs(st));
+            }
             let text = xml_text(&seg.text);
             if attrs.is_empty() && fewer {
                 s.push_str(&text);
@@ -571,13 +577,18 @@ impl Writer<'_> {
         props.extend(css::transparency(n));
         let a = self.attrs(&props);
         let offset = fmt_num(at * 100.0, 3);
-        let mut s = format!("<text{id} xml:space=\"preserve\"{a}><textPath xlink:href=\"#{pid}\" startOffset=\"{offset}%\">");
+        let first_style = drawn.first_style();
+        let face = face_attrs(&first_style);
+        let mut s = format!("<text{id} xml:space=\"preserve\"{a}{face}><textPath xlink:href=\"#{pid}\" startOffset=\"{offset}%\">");
         let plain = drawn.plain_text();
         let first = drawn.runs.iter().position(|r| !r.text.is_empty());
         for (i, run) in drawn.runs.iter().enumerate() {
             let mut diff = run_diff(&base, self.char_props(&run.style, space));
             diff.extend(direction_props(&run.style));
             let mut a = self.attrs(&diff);
+            if other_face(&run.style, &first_style) {
+                a.push_str(&face_attrs(&run.style));
+            }
             // The space before the first character (`kerningBefore`) moves it along the path.
             let before = if first == Some(i) { vansoncraft_text::line_start_space(&plain, 0, &run.style, false) } else { 0.0 };
             if before != 0.0 && before.is_finite() {
@@ -660,6 +671,8 @@ struct TextBase {
     space: (Rect, Affine),
     /// Lines anchored at their centre or right end (`text-anchor`), positioned once each.
     anchored: bool,
+    /// The `<text>` element's style, whose face each `<tspan>` in another one names ([`face_attrs`]).
+    face: CharStyle,
 }
 
 /// One laid-out line: its paragraph (index) and its segments.
@@ -904,3 +917,24 @@ fn line_start(line: &[Segment], anchor: Option<f64>) -> Option<(f64, f64)> {
 
 #[cfg(test)]
 mod tests;
+
+/// The attributes naming the face of type in style `st` as the document stores it (VC-11):
+/// ` data-vc-family="…" data-vc-style="…"`, and ` data-vc-psname="…"` when the face is installed.
+/// A reader that knows them opens the type in the same face; a style name such as an optical size's
+/// (`Banner Bold`) is lost in `font-family` and `font-weight` alone.
+fn face_attrs(st: &CharStyle) -> String {
+    use crate::import::{VC_FAMILY, VC_PSNAME, VC_STYLE};
+    // Characters XML doesn't allow (a control character in a family name) are left out: the file
+    // must open again.
+    let mut s = format!(" {VC_FAMILY}=\"{}\" {VC_STYLE}=\"{}\"", xml_attr_valid(&st.font_family), xml_attr_valid(&st.font_style));
+    // Only the very face the type is set in: not a stand-in for a missing family or style.
+    if let Some(ps) = crate::css::face_names(st).postscript {
+        s.push_str(&format!(" {VC_PSNAME}=\"{}\"", xml_attr_valid(&ps)));
+    }
+    s
+}
+
+/// Do styles `a` and `b` name another face ([`face_attrs`])?
+fn other_face(a: &CharStyle, b: &CharStyle) -> bool {
+    a.font_family != b.font_family || a.font_style != b.font_style
+}

@@ -733,8 +733,9 @@ impl Importer {
         let (appearance, r) = self.appearance(p, acc);
         // Shared, so a compound path's subpaths don't each copy a gradient's stops.
         let appearance: vansoncraft_doc::Shared<Appearance> = appearance.into();
-        let mut n = if path.subpaths.len() > 1 {
-            // Multi-subpath SVG paths are compound paths (as in Illustrator).
+        // Multi-subpath SVG paths are compound paths (as in Illustrator), but one a VansonCraft SVG
+        // wrote as one path stays one (VC-11).
+        let mut n = if path.subpaths.len() > 1 && !self.single_paths.contains(p.id()) {
             let mut children = Vec::with_capacity(path.subpaths.len());
             for sp in path.subpaths {
                 let id = self.alloc_id()?;
@@ -814,8 +815,10 @@ impl Importer {
             std::mem::take(&mut self.ellipses),
             std::mem::take(&mut self.filter_sources),
         );
+        let single_paths = std::mem::take(&mut self.single_paths);
         let art = self.group_node(tree.root(), acc);
         (self.links, self.hidden, self.uses, self.labels, self.non_scaling, self.data, self.events, self.ellipses, self.filter_sources) = outer;
+        self.single_paths = single_paths;
         art
     }
 }
@@ -856,6 +859,7 @@ mod tests {
             sublayers: HashSet::new(),
             sublayer_groups: HashSet::new(),
             ellipses: HashSet::new(),
+            single_paths: HashSet::new(),
             screen: 1.0,
             converted_nodes: 0,
             max_nodes: 1000,

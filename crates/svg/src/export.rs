@@ -36,6 +36,13 @@ use text::FontUse;
 const UNIQUE_PLACEHOLDER: &str = "u_vc_unique_-";
 
 pub(crate) fn export(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>) -> Output {
+    // `clean`: none of VansonCraft's own attributes, and no editing data (VC-11).
+    if opts.clean {
+        let opts = ExportOptions { preserve_editing: false, clean: false, ..opts.clone() };
+        let mut out = export(doc, &opts, None);
+        out.svg = without_own_attributes(&out.svg);
+        return out;
+    }
     // Live geometry effects (Roughen, Warp, Offset Path, Effect → Pathfinder…) export as their result.
     let baked = vansoncraft_effects::bake_document(doc);
     let doc = baked.as_ref().unwrap_or(doc);
@@ -51,6 +58,97 @@ pub(crate) fn export(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>
         update_editing_hash(&mut out.svg);
     }
     out
+}
+
+/// `svg` without VansonCraft's own attributes (`data-vc-…` and `data-vansoncraft-mask`), and with
+/// every other byte as it was. Attributes are taken out of start tags only, read as XML reads
+/// them: text, comments, CDATA sections and the values of other attributes are copied whatever
+/// they hold (a text that says ` data-vc-units="…"` stays).
+fn without_own_attributes(svg: &str) -> String {
+    // `data-vansoncraft-mask` is VansonCraft's; another `data-vansoncraft-…` is the user's own data.
+    let own = |name: &str| name.starts_with("data-vc-") || name == "data-vansoncraft-mask";
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(rest.get(..lt).unwrap_or_default());
+        let at = rest.get(lt..).unwrap_or_default();
+        // Markup that isn't a start tag is copied up to its end.
+        let skip = [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>"), ("<!", ">"), ("</", ">")]
+            .iter()
+            .find(|(open, _)| at.starts_with(open))
+            .map(|(open, close)| at.get(open.len()..).and_then(|a| a.find(close)).map_or(at.len(), |e| open.len() + e + close.len()));
+        if let Some(n) = skip {
+            out.push_str(at.get(..n).unwrap_or(at));
+            rest = at.get(n..).unwrap_or_default();
+            continue;
+        }
+        let (tag, n) = start_tag_without(at, &own);
+        out.push_str(&tag);
+        rest = at.get(n..).unwrap_or_default();
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The start tag at the beginning of `at` (`<name attr="v" …>`) without the attributes whose
+/// names `drop` picks, and its length in `at`. Quoted values may hold `>` and either quote.
+fn start_tag_without(at: &str, drop: &dyn Fn(&str) -> bool) -> (String, usize) {
+    let b = at.as_bytes();
+    let is_space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r');
+    // `<` and the element's name.
+    let mut i = 1;
+    while b.get(i).is_some_and(|c| !is_space(*c) && *c != b'>' && *c != b'/') {
+        i += 1;
+    }
+    let mut out = String::from(at.get(..i).unwrap_or_default());
+    loop {
+        let space_start = i;
+        while b.get(i).copied().is_some_and(is_space) {
+            i += 1;
+        }
+        match b.get(i) {
+            None => {
+                out.push_str(at.get(space_start..).unwrap_or_default());
+                return (out, at.len());
+            }
+            Some(b'>') | Some(b'/') => {
+                // `>` or `/>`: the rest of the tag as it is.
+                let end = at.get(i..).and_then(|t| t.find('>')).map_or(at.len(), |e| i + e + 1);
+                out.push_str(at.get(space_start..end).unwrap_or_default());
+                return (out, end);
+            }
+            Some(_) => {}
+        }
+        let name_start = i;
+        while b.get(i).is_some_and(|c| !is_space(*c) && *c != b'=' && *c != b'>' && *c != b'/') {
+            i += 1;
+        }
+        let name = at.get(name_start..i).unwrap_or_default();
+        while b.get(i).copied().is_some_and(is_space) {
+            i += 1;
+        }
+        if b.get(i) == Some(&b'=') {
+            i += 1;
+            while b.get(i).copied().is_some_and(is_space) {
+                i += 1;
+            }
+            if let Some(q) = b.get(i).copied().filter(|c| *c == b'"' || *c == b'\'') {
+                i += 1;
+                while b.get(i).is_some_and(|c| *c != q) {
+                    i += 1;
+                }
+                i = (i + 1).min(b.len());
+            }
+        }
+        if !drop(name) {
+            out.push_str(at.get(space_start..i).unwrap_or_default());
+        }
+        if i == name_start {
+            // Not an attribute (a stray character): copied, so the scan always moves on.
+            out.push_str(at.get(i..i + 1).unwrap_or_default());
+            i += 1;
+        }
+    }
 }
 
 /// After replacing the unique placeholder prefix, recompute the editing body hash so that
@@ -166,6 +264,8 @@ fn write(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>, id_prefix:
     if !opts.responsive {
         out.push_str(&format!(" width=\"{ww}\" height=\"{hh}\""));
     }
+    // The document's units, so VansonCraft opens the file in them (VC-11).
+    out.push_str(&format!(" {}=\"{}\"", crate::import::VC_UNITS, doc.units.key()));
     out.push_str(&format!(" viewBox=\"0 0 {ww} {hh}\">{nl}"));
     let css = opts.styling == Styling::InternalCss && !w.classes.is_empty();
     let fonts = w.font_faces();

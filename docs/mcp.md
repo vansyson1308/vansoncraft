@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-28 · **Change:** `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-28 · **Change:** an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -792,7 +792,7 @@ SVG Options: `export` to SVG takes them in `options`, flat or as `{"svg": {…}}
 `style`, `entities`, `css`), `outlineText`, `images` (`embed`, or `link`: embedded images are written next to the
 SVG, or returned as `linked`), `objectIds` (`layerNames`, `minimal`, `unique`), `decimals` (1–7), `minify`,
 `responsive`, `useArtboards`, `range: "all"` (one SVG per artboard, listed in `files`, each holding only the art over its artboard), `preserveEditing` (the SVG
-reopens as the full document), `metadata` and `fewerTspans` (one `<tspan>` per line of type). Unknown keys inside `svg` are rejected; `run_command document.formats`
+reopens as the full document), `metadata`, `fewerTspans` (one `<tspan>` per line of type) and `clean` (below). Unknown keys inside `svg` are rejected; `run_command document.formats`
 lists every option with its default. `encoding` is `utf8`, `utf16` (big-endian after a byte order mark) or `latin1`
 (ISO 8859-1, other characters as `&#x…;` references); `document.serialize` still answers `text`, plus `dataBase64`
 (the file) when it isn't UTF-8, and such files open again. `profile: "tiny12"` writes a simplified SVG Tiny 1.2
@@ -803,6 +803,22 @@ with a warning. Type names its faces by numeric `font-weight` (600 for Semibold 
 embedded or not. `svgz` takes the same options and writes the SVG gzipped (`.svgz` files also open,
 place and paste). `run_command document.save {path: "x.svg", svg: {…}}` saves as SVG (or `.svgz`).
 Colorized grayscale and 1-bit images export in their fill color; linked mode writes a coverage PNG, and Tiny 1.2 writes a colorized PNG.
+
+An SVG that VansonCraft writes reopens as it went out (VC-11, [ADR 0004](adr/0004-svg-round-trip.md)):
+- type keeps its face: `<text>`, and a `<tspan>` in another face, carry `data-vc-family`, `data-vc-style` and
+  `data-vc-psname`. `font-family` lists the face's legacy family first when it has one, so the `Banner Bold` of an
+  optical-size family stays `Banner Bold`, with the same width. A face standing in for a missing font or style is
+  never named. A font, weight or slant changed in another application wins;
+- a path of several subpaths stays one path, and a compound path (`data-vc-kind="compound"`) stays a compound path.
+  The glyph outlines of type (`data-vc-kind="type"`) come back as compound paths, as before;
+- the document keeps its units (`data-vc-units` on the root).
+
+An SVG from elsewhere whose `font-family` starts with a legacy family (`'Sitka Banner'`) opens in that face too. Other
+applications ignore these attributes. `clean: true` (`{"svg": {"clean": true}}`) leaves out every `data-vc-*`
+attribute (and `data-vansoncraft-mask`) for a file meant only for other readers: only from start tags, so text and
+other attributes stay as they are. Reopened, it comes back as an SVG from elsewhere does. `clean` and
+`preserveEditing` together are refused. `export` and `document.save` keep the attributes by default. Type with an object-level fill or stroke, and an appearance with several
+fills or strokes, still reopen as a group of their parts.
 
 Symbols export as one `<symbol>` with a `<use>` per instance. An instance the def can't stand for is written as its
 own art: one stained by its fill; one scaled while the symbol has strokes (their weight doesn't scale), or rotated or

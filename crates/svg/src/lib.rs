@@ -57,8 +57,8 @@
 //!   `pt`, `pc`) keep their physical size (72 pt per inch): `font-size="12pt"` is 12 pt. A root
 //!   `width`/`height` in absolute units keeps its physical size, so a 210 mm SVG opens on a 210 mm
 //!   artboard, its user units being CSS pixels of it (96 per inch), the other side's too when only
-//!   one is absolute. The document's units follow the unit of the root `width` (pixels when it has
-//!   none).
+//!   one is absolute. The document's units are the ones a VansonCraft SVG names on its root
+//!   (`data-vc-units`, VC-11), else the unit of the root `width` (pixels when it has none).
 //! * `<mask>` imports as a luminance opacity mask; a mask we exported keeps its options and art
 //!   (its `data-vansoncraft-mask="noclip invert"` lists the options that differ from clipping and
 //!   not inverted). Nested clip paths (`<clipPath clip-path>`) are clip groups in clip groups.
@@ -246,6 +246,11 @@ pub struct ExportOptions {
     /// its licence allows (whole where it forbids subsetting, left out where it forbids
     /// embedding). Not with outlined text or the Tiny profile.
     pub embed_fonts: bool,
+    /// Leave out VansonCraft's own attributes (`data-vc-*`: each type run's face, compound paths,
+    /// the document's units, sublayers, gradient midpoints, effect blend modes) and the editing
+    /// data, for a file meant only for other readers (VC-11). Reopened, it comes back as an SVG
+    /// from elsewhere does.
+    pub clean: bool,
 }
 
 impl Default for ExportOptions {
@@ -267,6 +272,7 @@ impl Default for ExportOptions {
             encoding: Encoding::Utf8,
             profile: Profile::Svg11,
             embed_fonts: false,
+            clean: false,
         }
     }
 }
@@ -277,11 +283,14 @@ pub const DECIMALS: std::ops::RangeInclusive<u8> = 1..=7;
 impl ExportOptions {
     /// Values outside what the options allow (the decimals range).
     pub fn check(&self) -> Result<(), String> {
-        if DECIMALS.contains(&self.decimals) {
-            Ok(())
-        } else {
-            Err(format!("decimals must be {}–{} (got {})", DECIMALS.start(), DECIMALS.end(), self.decimals))
+        if !DECIMALS.contains(&self.decimals) {
+            return Err(format!("decimals must be {}–{} (got {})", DECIMALS.start(), DECIMALS.end(), self.decimals));
         }
+        if self.clean && self.preserve_editing {
+            // `clean` leaves out the editing data `preserveEditing` adds: one or the other.
+            return Err("clean leaves out the editing data that preserveEditing adds: use one or the other".into());
+        }
+        Ok(())
     }
 }
 

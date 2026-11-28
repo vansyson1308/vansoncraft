@@ -33,6 +33,10 @@ pub(super) struct Found {
     /// Ids of the `<circle>` and `<ellipse>` elements, which come back as the ellipse VansonCraft
     /// draws ([`drawn_ellipse`](super::convert::drawn_ellipse)).
     pub(super) ellipses: HashSet<String>,
+    /// Ids of the `<path>` elements a VansonCraft SVG wrote as one path of several subpaths, not
+    /// a compound path (VC-11): its root says so (`data-vc-units`) and a compound path's
+    /// `<path>` carries `data-vc-kind="compound"`. They come back as one path.
+    pub(super) single_paths: HashSet<String>,
     /// The text importer reads styles from this SVG before tracking IDs are added.
     pub(super) text_source: Option<String>,
     pub(super) warnings: Vec<String>,
@@ -231,6 +235,19 @@ pub(super) fn prepass<'s>(
     if ellipses {
         for e in elements().filter(|e| matches!(e.tag_name().name(), "circle" | "ellipse")) {
             found.ellipses.insert(edits.id(svg, e));
+        }
+    }
+    // A VansonCraft SVG (VC-11): a path of several subpaths is one path, unless it is (or is inside)
+    // what a compound path or the outlines of type were written as. Ids are added only where a style sheet can't select by
+    // attribute, as for ellipses.
+    if xml.root_element().attribute(crate::import::VC_UNITS).is_some() && !attribute_selectors {
+        // Only paths of several subpaths (more than one moveto) could be read as compound paths.
+        let several = |e: &XNode| e.attribute("d").is_some_and(|d| d.bytes().filter(|b| matches!(b, b'M' | b'm')).nth(1).is_some());
+        // `compound` (a compound path, also one written as a group for its appearance) or `type`
+        // (glyph outlines).
+        let compound = |e: &XNode| e.ancestors().any(|a| a.attribute(crate::import::VC_KIND).is_some());
+        for e in elements().filter(|e| e.tag_name().name() == "path" && several(e) && !compound(e)) {
+            found.single_paths.insert(edits.id(svg, e));
         }
     }
     if markers.contains("script") {
