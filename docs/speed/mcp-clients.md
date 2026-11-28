@@ -213,8 +213,9 @@ clock ticks about every 16 ms, so its sub-second MCP timings (0.016, 0.031, 0.06
 
 **Manual steps** for Windows, Claude Desktop and desktop mode:
 1. download the MSI;
-2. run it: its "Connect AI apps" page ticks Claude Desktop, and Claude Code and Codex when they are
-   installed for you (the portable ZIP: run `setup claude-desktop --apply` instead);
+2. run it: its "Connect AI apps" page ticks Claude Desktop, and Claude Code and Codex when their
+   settings are found for you (`~/.claude.json`, `~/.codex`; the portable ZIP: run `setup
+   claude-desktop --apply` instead);
 3. restart Claude Desktop.
 
 Claude Code and Codex take the same three steps. The server starts VansonCraft when the agent needs it

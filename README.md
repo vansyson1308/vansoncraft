@@ -195,7 +195,7 @@ Nobody has tried them on a Windows 10 or 11 desktop, or on another Linux distrib
 2. **Install:**
    - **MSI:** run it. It installs into `%LOCALAPPDATA%\Programs\VansonCraft` by default ("Only for me"). The commands below assume that folder; use yours if you chose another.
    - **ZIP or tar.gz:** unpack it. The programs are in the unpacked folder, `bin/` for the tar.gz.
-3. **Connect your agent.** The MSI's "Connect AI apps" page does it for Claude Desktop, and for Claude Code and Codex when they are installed. Otherwise, or later, from the installed copy. On Windows:
+3. **Connect your agent.** The MSI's "Connect AI apps" page does it for Claude Desktop, and for Claude Code and Codex when their settings are found. Otherwise, or later, from the installed copy. On Windows:
 
    ```powershell
    $cli = "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft-cli.exe"

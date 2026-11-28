@@ -210,13 +210,20 @@ to the target triple, so host build scripts aren't affected.
   the app icon, so no WiX stock art ships. `msiexec /qn` still installs silently, with the desktop
   shortcut unless `INSTALLDESKTOPSHORTCUT=""` is passed.
   - Each AI app ticked is connected after the files are in place by `vansoncraft-cli setup <client>
-    --apply --record --if-installed`. That is a deferred custom action, impersonated (it runs as the
-    person installing, also for Everyone), which never fails the install (`Return="ignore"`; its
-    output is in the MSI log).
+    --apply --record --if-installed`, when the product is installed, not on a repair or another run
+    of the same package (which show no page, and would put back an entry the person took out).
+    That is a deferred custom action, impersonated: it runs as the account installing, also for
+    Everyone, and so as SYSTEM when a deployment tool installs it; on a Terminal Server host
+    Windows Installer may run it without impersonation. It never fails the install
+    (`Return="ignore"`) and writes nothing to the MSI log (`WixSilentExec`: the output can name the
+    settings of an entry it replaced); `vansoncraft-cli doctor` shows what was connected.
   - Uninstalling runs `setup --remove-recorded`, which takes out only the entries it wrote and
     nobody changed since; an upgrade's removal of the version before doesn't.
-  - `NOAGENTS=1` connects none.
-  - Settings › Apps shows the install folder (`ARPINSTALLLOCATION`, VC-02).
+  - `NOAGENTS=1` connects none. On a silent install, a client found on the computer is ticked even
+    when its property is passed empty; `NOAGENTS=1` is the way to connect none.
+  - A silent major upgrade takes the defaults again (the choices aren't remembered yet).
+  - The uninstall entry records the install folder (`InstallLocation`, from `ARPINSTALLLOCATION`,
+    VC-02).
 
   Building needs the WiX UI and Util
   extensions: `wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2`.

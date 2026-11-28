@@ -58,20 +58,24 @@
     </Property>
     <SetProperty Id="CONNECTCLAUDECODE" Action="CraftConnectClaudeCodeFound" Value="1" After="AppSearch" Sequence="first" Condition="CLAUDECODE_FOUND AND NOT CONNECTCLAUDECODE AND NOT Installed" />
     <SetProperty Id="CONNECTCODEX" Action="CraftConnectCodexFound" Value="1" After="AppSearch" Sequence="first" Condition="CODEX_FOUND AND NOT CONNECTCODEX AND NOT Installed" />
-    <!-- Deferred and impersonated: they run as the person installing (for everyone, too: only that
-         account's apps are connected), after the files are in place, and never fail the install. -->
+    <!-- Deferred and impersonated: they run as the account installing (for everyone, too: only that
+         account's apps are connected), after the files are in place, and never fail the install.
+         Silent: their output can name a replaced entry's settings, which the MSI log must not
+         keep. -->
     <SetProperty Id="ConnectClaudeDesktop" Value="&quot;[#VansoncraftCliExe]&quot; setup claude-desktop --apply --record --if-installed" Before="ConnectClaudeDesktop" Sequence="execute" />
     <SetProperty Id="ConnectClaudeCode" Value="&quot;[#VansoncraftCliExe]&quot; setup claude-code --apply --record --if-installed" Before="ConnectClaudeCode" Sequence="execute" />
     <SetProperty Id="ConnectCodex" Value="&quot;[#VansoncraftCliExe]&quot; setup codex --apply --record --if-installed" Before="ConnectCodex" Sequence="execute" />
     <SetProperty Id="DisconnectAgents" Value="&quot;[#VansoncraftCliExe]&quot; setup --remove-recorded" Before="DisconnectAgents" Sequence="execute" />
-    <CustomAction Id="ConnectClaudeDesktop" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
-    <CustomAction Id="ConnectClaudeCode" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
-    <CustomAction Id="ConnectCodex" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
-    <CustomAction Id="DisconnectAgents" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="ConnectClaudeDesktop" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixSilentExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="ConnectClaudeCode" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixSilentExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="ConnectCodex" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixSilentExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="DisconnectAgents" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixSilentExec" Execute="deferred" Impersonate="yes" Return="ignore" />
     <InstallExecuteSequence>
-      <Custom Action="ConnectClaudeDesktop" After="InstallFiles" Condition="CONNECTCLAUDEDESKTOP AND NOT NOAGENTS AND NOT REMOVE" />
-      <Custom Action="ConnectClaudeCode" After="ConnectClaudeDesktop" Condition="CONNECTCLAUDECODE AND NOT NOAGENTS AND NOT REMOVE" />
-      <Custom Action="ConnectCodex" After="ConnectClaudeCode" Condition="CONNECTCODEX AND NOT NOAGENTS AND NOT REMOVE" />
+      <!-- Only when the product is installed, as the Connect AI apps page was shown then: a repair
+           or a run of the same package again doesn't put back an entry the person took out. -->
+      <Custom Action="ConnectClaudeDesktop" After="InstallFiles" Condition="CONNECTCLAUDEDESKTOP AND NOT NOAGENTS AND NOT REMOVE AND NOT Installed" />
+      <Custom Action="ConnectClaudeCode" After="ConnectClaudeDesktop" Condition="CONNECTCLAUDECODE AND NOT NOAGENTS AND NOT REMOVE AND NOT Installed" />
+      <Custom Action="ConnectCodex" After="ConnectClaudeCode" Condition="CONNECTCODEX AND NOT NOAGENTS AND NOT REMOVE AND NOT Installed" />
       <!-- Not on an upgrade's removal of the version before: the new one keeps the entries. -->
       <Custom Action="DisconnectAgents" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>

@@ -63,12 +63,23 @@ function Invoke-Msiexec([string[]] $Arguments, [string] $What) {
 if (Test-Path $folder) { throw "$folder exists before the install" }
 
 # VC-01: the AI apps' settings the MSI connects, planted for this account; the runner's own, if any,
-# are put back at the end. Claude Code's file being there ticks its box.
+# are put back at the end, whatever happens in between (the `finally` below), and the backups setup
+# keeps beside them are removed. Claude Code's file being there ticks its box.
 $desktopFile = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
 $codeFile = Join-Path $env:USERPROFILE '.claude.json'
 $saved = @{}
 foreach ($f in $desktopFile, $codeFile) { if (Test-Path -LiteralPath $f) { $saved[$f] = [IO.File]::ReadAllBytes($f) } }
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $desktopFile) | Out-Null
+$desktopDir = Split-Path -Parent $desktopFile
+$madeDesktopDir = -not (Test-Path -LiteralPath $desktopDir)
+function Restore-Settings {
+  foreach ($f in $desktopFile, $codeFile) {
+    if ($saved.ContainsKey($f)) { [IO.File]::WriteAllBytes($f, $saved[$f]) } elseif (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
+    Get-ChildItem -LiteralPath (Split-Path -Parent $f) -Filter "$(Split-Path -Leaf $f).vansoncraft-backup-*" -File -ErrorAction SilentlyContinue | Remove-Item -Force
+  }
+  if ($madeDesktopDir -and (Test-Path -LiteralPath $desktopDir) -and -not (Get-ChildItem -LiteralPath $desktopDir -Force)) { Remove-Item -LiteralPath $desktopDir -Force }
+}
+try {
+New-Item -ItemType Directory -Force -Path $desktopDir | Out-Null
 $utf8 = New-Object Text.UTF8Encoding($false)
 $planted = @{
   $desktopFile = $utf8.GetBytes("{`r`n  `"mcpServers`": {`r`n    `"files`": {`"command`": `"npx`"}`r`n  },`r`n  `"theme`": `"dark`"`r`n}`r`n")
@@ -76,8 +87,8 @@ $planted = @{
 }
 foreach ($f in $planted.Keys) { [IO.File]::WriteAllBytes($f, $planted[$f]) }
 
-function Assert-Connected([string] $When) {
-  foreach ($f in $desktopFile, $codeFile) {
+function Assert-Connected([string] $When, [string[]] $Files = @($desktopFile, $codeFile)) {
+  foreach ($f in $Files) {
     $v = [IO.File]::ReadAllText($f) | ConvertFrom-Json
     $e = $v.mcpServers.vansoncraft
     if (-not $e) { throw "$When, $f has no vansoncraft entry" }
@@ -85,7 +96,10 @@ function Assert-Connected([string] $When) {
     if ($e.args -notcontains '--launch') { throw "$When, $f's entry doesn't start the app when needed: $($e.args -join ' ')" }
     if (-not $v.mcpServers.files) { throw "$When, $f lost its own server" }
   }
-  Write-Output "ok   $When, Claude Desktop and Claude Code run the installed CLI (mcp --connect 127.0.0.1:7979 --launch)"
+  Write-Output "ok   $When, $(($Files | ForEach-Object { Split-Path -Leaf $_ }) -join ' and ') run the installed CLI (mcp --connect 127.0.0.1:7979 --launch)"
+}
+function Assert-Bytes([string] $File, [byte[]] $Expected, [string] $Why) {
+  if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($File)) -ne [Convert]::ToBase64String($Expected)) { throw "$Why, $File changed: $([IO.File]::ReadAllText($File))" }
 }
 $installS = Invoke-Msiexec @('/i', "`"$Msi`"", '/qn', '/norestart', '/l*v', "`"$(Join-Path $Out 'install.log')`"") 'the install'
 foreach ($f in 'vansoncraft.exe', 'vansoncraft-cli.exe') {
@@ -119,13 +133,22 @@ if ($LASTEXITCODE -ne 0) { throw 'the MCP check of the installed CLI failed' }
 python -I (Join-Path $here 'mcp_smoke.py') --cli $cli --work (Join-Path $Out 'setup') --setup --report (Join-Path $Out 'report-setup.json')
 if ($LASTEXITCODE -ne 0) { throw 'setup and doctor of the installed CLI failed' }
 
+# The person takes Claude Desktop's entry out again; a repair must not put it back, nor touch the
+# entry left (only an install connects, as its page was shown then).
+& $cli setup claude-desktop --remove
+if ($LASTEXITCODE -ne 0) { throw 'setup claude-desktop --remove failed' }
+Assert-Bytes $desktopFile $planted[$desktopFile] 'after setup --remove'
+$codeConnected = [IO.File]::ReadAllBytes($codeFile)
+
 # The same file again: Windows Installer runs it as maintenance of the installed product (same
 # ProductCode), not as an upgrade. The CLI a client was set up with is still there, at the same
 # path, and there is still one entry.
 $reinstallS = Invoke-Msiexec @('/i', "`"$Msi`"", '/qn', '/norestart', '/l*v', "`"$(Join-Path $Out 'reinstall.log')`"") 'installing again'
 $said = & $cli --version
 if ($LASTEXITCODE -ne 0 -or $said -ne "vansoncraft-cli $Version") { throw "after installing again, the CLI said '$said'" }
-Assert-Connected 'after installing again' 
+Assert-Bytes $desktopFile $planted[$desktopFile] 'after installing again (a repair connected Claude Desktop, which the person had disconnected)'
+Assert-Bytes $codeFile $codeConnected 'after installing again'
+Write-Output "ok   after installing again, Claude Desktop stays disconnected and Claude Code's settings are byte for byte as before"
 if (@(Get-Entry 'VansonCraft').Count -ne 1) { throw 'installing again left more than one uninstall entry' }
 $entry = @(Get-Entry 'VansonCraft')
 Write-Output "ok   installed again in $reinstallS s: $cli still answers, one uninstall entry"
@@ -139,13 +162,12 @@ if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\vansonc
 $shortcuts = Get-Shortcuts
 if ($shortcuts.Count -ne 0) { throw "shortcuts left after uninstalling: $($shortcuts.FullName -join ', ')" }
 Write-Output "ok   uninstalled in $uninstallS s: no files, entries or shortcuts left"
-foreach ($f in $planted.Keys) {
-  $now = [IO.File]::ReadAllBytes($f)
-  if ([Convert]::ToBase64String($now) -ne [Convert]::ToBase64String($planted[$f])) { throw "after uninstalling, $f isn't as it was: $([IO.File]::ReadAllText($f))" }
-}
+foreach ($f in $planted.Keys) { Assert-Bytes $f $planted[$f] 'after uninstalling' }
 if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'VansonCraft\connected-clients.json')) { throw 'the record of connected clients is left after uninstalling' }
 Write-Output "ok   uninstalling took VansonCraft's entries out: Claude Desktop's and Claude Code's settings are byte for byte as they were"
-foreach ($f in $planted.Keys) { if ($saved.ContainsKey($f)) { [IO.File]::WriteAllBytes($f, $saved[$f]) } else { Remove-Item -LiteralPath $f -Force } }
+} finally {
+  Restore-Settings
+}
 Assert-VectorCraftIntact 'after uninstalling VansonCraft'
 
 @{ install_s = $installS; reinstall_s = $reinstallS; uninstall_s = $uninstallS } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Out 'report.json')
