@@ -14,6 +14,11 @@
 //!   still exactly what was written: it removes it, or puts back the one it replaced. One the user
 //!   changed since is left, and the report says so.
 //! - [`extensions`] lists Claude Desktop's extensions (VC-05), without changing them.
+//!
+//! Desktop only: in the web app there is no settings file to edit and no AI app to connect, so on
+//! wasm the crate is empty (and [`vansoncraft_format::write_atomic`], which it writes with, doesn't
+//! exist there). Code that uses it from a crate built for the web gates that use the same way.
+#![cfg(not(target_arch = "wasm32"))]
 #![forbid(unsafe_code)]
 
 pub mod extensions;
