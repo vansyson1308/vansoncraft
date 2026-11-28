@@ -924,7 +924,7 @@ fn a_request_sent_again_with_its_key_runs_once() {
     assert!(r["error"].as_str().unwrap().contains("`idempotencyKey` must be a string"), "{r}");
     // A request that failed left no key: its retry runs (here it fails again, nothing to undo).
     let empty = json!({"command": "edit.undo", "params": {}, "idempotencyKey": "undo-3#0"});
-    while app.session.active().unwrap().history.undo.len() > 0 {
+    while !app.session.active().unwrap().history.undo.is_empty() {
         app.run("edit.undo", json!({})).unwrap();
     }
     assert_eq!(input_request(&mut app, "engine.execute", empty.clone())["ok"], false);
