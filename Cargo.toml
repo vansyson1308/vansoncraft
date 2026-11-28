@@ -58,6 +58,7 @@ vansoncraft-affinity = { path = "crates/affinity" }
 vansoncraft-scriptcheck = { path = "crates/scriptcheck" }
 vansoncraft-js = { path = "crates/js" }
 vansoncraft-apischema = { path = "crates/apischema" }
+vansoncraft-agents = { path = "crates/agents" }
 
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }
