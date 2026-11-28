@@ -24,11 +24,13 @@ use vansoncraft_mcp::{Backend, DEFAULT_ADDR, Headless, Remote};
 const NAME: &str = vansoncraft_agents::NAME;
 
 const SETUP_USAGE: &str = "\
-vansoncraft-cli setup CLIENT [--desktop [--port N] | --headless --folder DIR...] [--apply | --remove] [--config FILE] [--file] [--record] [--if-installed]
+vansoncraft-cli setup CLIENT [--desktop [--port N] [--no-launch] | --headless --folder DIR...] [--apply | --remove] [--config FILE] [--file] [--record] [--if-installed]
 vansoncraft-cli setup --remove-recorded
   CLIENT: claude-desktop, claude-code or codex.
-  --desktop (default): the agent draws in the VansonCraft window, started with `vansoncraft --control N`
-    (N: --port, default 7979). Nothing runs when that window is not open.
+  --desktop (default): the agent draws in the VansonCraft window, on port N (--port, default 7979).
+    The entry has --launch: the MCP server starts VansonCraft when the agent needs it, confined to
+    Documents/VansonCraft, and an open VansonCraft asks you first. --no-launch: the window must
+    already run with `vansoncraft --control N`, as before 0.26.0.
   --headless --folder DIR: the agent draws in a session of its own, with no window, and may read and
     write files only inside DIR (give --folder more than once for more folders; missing ones are made).
   Without --apply, prints the entry and how to add it.
@@ -56,7 +58,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
     let mut it = args.iter();
     let name = it.next().cloned().unwrap_or_default();
     let (mut headless, mut desktop, mut apply, mut remove) = (false, false, false, false);
-    let (mut file_only, mut record, mut if_installed) = (false, false, false);
+    let (mut file_only, mut record, mut if_installed, mut no_launch) = (false, false, false, false);
     let mut port: u16 = 7979;
     let mut folders: Vec<String> = vec![];
     let mut config: Option<PathBuf> = None;
@@ -69,6 +71,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
             "--file" => file_only = true,
             "--record" => record = true,
             "--if-installed" => if_installed = true,
+            "--no-launch" => no_launch = true,
             "--port" => port = it.next().and_then(|v| v.parse().ok()).filter(|p| *p > 0).ok_or("--port needs a port from 1 to 65535")?,
             "--folder" => folders.push(it.next().cloned().ok_or("--folder needs a folder")?),
             "--config" => config = Some(PathBuf::from(it.next().ok_or("--config needs a file")?)),
@@ -91,6 +94,9 @@ pub fn setup(args: &[String]) -> Result<(), String> {
     if headless && port != 7979 {
         return Err("--port is for --desktop".into());
     }
+    if headless && no_launch {
+        return Err("--no-launch is for --desktop".into());
+    }
     if record && !apply {
         return Err("--record is for --apply".into());
     }
@@ -103,7 +109,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
         outln!("{} is not installed for this user: nothing changed.", client.label());
         return Ok(());
     }
-    let entry = if remove { None } else { Some(entry(headless, port, &folders)?) };
+    let entry = if remove { None } else { Some(entry(headless, port, !no_launch, &folders)?) };
     let report = match (&entry, apply) {
         (Some(e), false) => {
             print_instructions(client, e, &places);
@@ -208,7 +214,7 @@ fn print_instructions(client: Client, e: &Entry, places: &Places) {
 
 /// The server entry for this program: `mcp --connect 127.0.0.1:PORT`, or headless confined to
 /// `folders` (made when missing, named by absolute path).
-fn entry(headless: bool, port: u16, folders: &[String]) -> Result<Entry, String> {
+fn entry(headless: bool, port: u16, launch: bool, folders: &[String]) -> Result<Entry, String> {
     let command = installed_cli()?;
     let mut args = vec!["mcp".to_string()];
     if headless {
@@ -221,6 +227,10 @@ fn entry(headless: bool, port: u16, folders: &[String]) -> Result<Entry, String>
         }
     } else {
         args.extend(["--connect".into(), format!("127.0.0.1:{port}")]);
+        // VC-17: the server starts the app when needed (ADR 0003).
+        if launch {
+            args.push("--launch".into());
+        }
     }
     Ok(Entry { command: command.display().to_string(), args })
 }
@@ -359,6 +369,22 @@ fn client_entries(places: &Places) -> Vec<(String, PathBuf, String, Result<Entry
     found
 }
 
+/// What an entry with MCP arguments `args` does, for `doctor` (VC-17): headless, or the desktop app
+/// started when needed (`--launch`) or needed open (`--no-launch`, the 0.25.0 entries).
+fn entry_mode(args: &[String]) -> String {
+    let has = |a: &str| args.iter().any(|x| x == a);
+    if has("--headless") || args.iter().any(|a| a.starts_with("--automation-")) {
+        return "headless".into();
+    }
+    if has("--launch") {
+        let folder = args.iter().position(|a| a == "--folder").and_then(|i| args.get(i + 1)).cloned();
+        let folder =
+            folder.or_else(|| crate::default_launch_folder().map(|f| f.display().to_string())).unwrap_or_else(|| "Documents/VansonCraft".into());
+        return format!("desktop, starts VansonCraft when needed, files in {folder}");
+    }
+    "desktop, needs VansonCraft open with --control (no --launch; run setup again to add it)".into()
+}
+
 /// The program a client entry's `command` starts: the path itself, or for a bare name the first
 /// match on `PATH` (with `.exe` on Windows), as the client looks it up.
 fn resolve(command: &str) -> Option<PathBuf> {
@@ -459,7 +485,7 @@ pub fn doctor(args: &[String]) -> Result<(), String> {
                 let program = resolve(&e.command).unwrap_or_else(|| PathBuf::from(&e.command));
                 let real = |p: &Path| std::fs::canonicalize(p).ok();
                 let same = exe.as_ref().is_some_and(|me| program == *me || real(&program).is_some_and(|p| Some(p) == real(me)));
-                let mode = if e.args.iter().any(|a| a == "--connect") { "desktop" } else { "headless" };
+                let mode = entry_mode(&e.args);
                 add(
                     if same { "ok" } else { "info" },
                     format!(
@@ -558,6 +584,18 @@ mod tests {
         std::fs::create_dir_all(tagged.join("x86_64-pc-windows-msvc").join("release")).unwrap();
         std::fs::write(tagged.join("CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55").unwrap();
         assert_eq!(unstable_place(&tagged.join("x86_64-pc-windows-msvc").join("release").join("vansoncraft-cli.exe")), Some("a cargo build folder"));
+    }
+
+    #[test]
+    fn doctor_names_each_entry_s_mode() {
+        let v = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let launching = entry_mode(&v(&["mcp", "--connect", "127.0.0.1:7979", "--launch", "--folder", "D:/Art"]));
+        assert_eq!(launching, "desktop, starts VansonCraft when needed, files in D:/Art");
+        assert!(
+            entry_mode(&v(&["mcp", "--connect", "127.0.0.1:7979", "--launch"])).starts_with("desktop, starts VansonCraft when needed, files in ")
+        );
+        assert!(entry_mode(&v(&["mcp", "--connect", "127.0.0.1:7979"])).contains("needs VansonCraft open with --control"));
+        assert_eq!(entry_mode(&v(&["mcp", "--headless", "--automation-read-root", "/x", "--automation-write-root", "/x"])), "headless");
     }
 
     #[test]

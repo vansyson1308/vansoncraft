@@ -343,6 +343,7 @@ def setup(args, report):
     servers = written.get("mcpServers", {})
     check(set(servers) == {"other", "vansoncraft"} and written.get("theme") == "dark", f"one vansoncraft entry, the other server and settings kept: {sorted(servers)}")
     check(os.path.samefile(servers["vansoncraft"]["command"], args.cli), f"the entry runs the installed CLI: {servers['vansoncraft']['command']}")
+    check("--launch" in servers["vansoncraft"].get("args", []), f"the entry starts the app when needed (VC-17): {servers['vansoncraft'].get('args')}")
     backups = [n for n in os.listdir(home) if "vansoncraft-backup" in n]
     check(len(backups) == 1, f"one backup of the file as it was: {backups}")
     for client in ("claude-code", "codex"):

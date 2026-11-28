@@ -38,7 +38,9 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
     VansonCraft?" instead of a second window opening. Only the person can allow it.
   - An app on the port that may reach files outside the folder is refused.
   - `app.identity` reports `automationRoots`.
-  - `--no-launch` keeps the old behaviour. ([ADR 0003](docs/adr/0003-launch-the-app.md))
+  - `setup` writes `--launch` into every desktop entry, replacing a 0.25.0 entry on `--apply`; `setup --no-launch`
+    and `mcp --no-launch` keep the old behaviour. `doctor` says which an entry uses.
+    ([ADR 0003](docs/adr/0003-launch-the-app.md))
 - **A failed connect says why (VC-03).** On this computer, a refused or timed-out connect now reads "VansonCraft
   isn't running with `--control PORT`", within half a second (Windows retries a closed port for about two
   seconds, which made it a timeout before).
