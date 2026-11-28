@@ -57,6 +57,91 @@ impl Backend for Pinned<'_> {
     }
 }
 
+/// `inner` with the defaults the MCP tools give agents (VC-08): a radial gradient painted without a
+/// vector (`start`/`end`), a `fit` or a swatch fits the ellipse of each object's bounds
+/// (`fit: "ellipse"`), so a soft glow on an ellipse fades out at every edge, where the engine's
+/// default, which the app's own calls, recorded actions and journals keep, is a circle with half
+/// the larger side as its radius. An app older than this server, which doesn't know `fit`, gets
+/// the params as given.
+pub struct AgentDefaults<'a> {
+    pub inner: &'a mut dyn Backend,
+}
+
+impl AgentDefaults<'_> {
+    /// Does the app take the defaults: headless (this build), or an app at least as new as this server.
+    fn applies(&self) -> bool {
+        match self.inner.app() {
+            None => true,
+            Some(me) => me.get("version").and_then(Value::as_str).is_some_and(|v| at_least(v, env!("CARGO_PKG_VERSION"))),
+        }
+    }
+}
+
+/// Is version `v` (`major.minor.patch`, a suffix after `-` or `+` ignored) at least `min`? A
+/// version that doesn't read as one isn't.
+pub(crate) fn at_least(v: &str, min: &str) -> bool {
+    fn parts(v: &str) -> Option<[u64; 3]> {
+        let core = v.split(['-', '+']).next()?;
+        let mut it = core.split('.').map(|p| p.parse::<u64>().ok());
+        Some([it.next()??, it.next()??, it.next()??])
+    }
+    matches!((parts(v), parts(min)), (Some(a), Some(b)) if a >= b)
+}
+
+impl Backend for AgentDefaults<'_> {
+    fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        if matches!(method, "engine.execute" | "ui.menu.invoke" | "command") && self.applies() {
+            let command = params.get("command").and_then(Value::as_str).map(str::to_string);
+            if let (Some(command), Some(p)) = (command, params.get_mut("params")) {
+                agent_defaults(&command, p);
+            }
+        }
+        self.inner.call(method, params)
+    }
+    fn has_ui(&self) -> bool {
+        self.inner.has_ui()
+    }
+    fn describe(&self) -> String {
+        self.inner.describe()
+    }
+    fn app(&self) -> Option<Value> {
+        self.inner.app()
+    }
+}
+
+/// Fill in the agents' defaults ([`AgentDefaults`]) in the params `p` of `command`, and of each
+/// step of a `command.batch` or `action.batch`. What the call gives is never replaced.
+pub(crate) fn agent_defaults(command: &str, p: &mut Value) {
+    match command {
+        "paint.setFill" | "paint.setStroke" | "appearance.setItem" => {
+            if p.get("swatch").is_some() {
+                return;
+            }
+            let Some(g) = p.get_mut("gradient").and_then(Value::as_object_mut) else { return };
+            let placed = g.contains_key("start") || g.contains_key("end") || g.contains_key("fit") || g.contains_key("swatch");
+            if g.get("kind").and_then(Value::as_str) == Some("radial") && !placed {
+                g.insert("fit".into(), json!("ellipse"));
+            }
+        }
+        "paint.editGradient" => {
+            let Some(o) = p.as_object_mut() else { return };
+            let radial = o.get("kind").and_then(Value::as_str) == Some("radial");
+            if (radial || o.contains_key("aspect")) && !o.contains_key("fit") {
+                o.insert("fit".into(), json!("ellipse"));
+            }
+        }
+        "command.batch" | "action.batch" => {
+            for step in p.get_mut("commands").and_then(Value::as_array_mut).into_iter().flatten() {
+                let id = step.get("command").and_then(Value::as_str).map(str::to_string);
+                if let (Some(id), Some(params)) = (id, step.get_mut("params")) {
+                    agent_defaults(&id, params);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// A running VansonCraft app, reached through its loopback control port.
 pub struct Remote {
     addr: String,

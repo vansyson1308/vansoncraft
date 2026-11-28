@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Gradient",
             ["Window", "Gradient"],
             None,
-            "{stroke?: bool (default: the targeted item's kind, else the active proxy), kind?: linear|radial|conic|diamond|freeform (conic, also accepted as angle or conical, sweeps the stops once around the center, clockwise from the vector, with a seam where the last stop meets the first; diamond runs the stops from the center out to a square with a corner at the end of the vector; freeform places points on each object, coloured along the stops), mode?: points|lines (freeform: how the Gradient tool adds points), method?: classic|perceptual (how the colours between the stops mix: in display RGB, or perceptually (OKLab) so the steps look even; SVG exports draw a Perceptual gradient as an image, and PDF exports do too unless it is linear, radial, conic or diamond, has spot color stops, every other stop is paper white or written in CMYK or gray (an export that converts colors to a CMYK destination profile writes RGB and Lab stops in CMYK, and so does a CMYK document unless the export converts colors to an RGB destination profile), it is not a dithered fill and its curve does not have too many stops: then PDF writes tints of one spot ink as a Separation shading in that ink, and spot inks mixed with other spot, CMYK or gray inks as a DeviceN shading; freeform gradients mix their own way), spread?: pad|repeat|reflect (linear, radial, conic and diamond: what the gradient paints past the ends of its stops: pad carries the end colors on; repeat and reflect run the stops `repeats` times along the vector (around the circle, for a conic) and on past both ends, reflect mirroring every other run; an error on a freeform gradient), repeats?: 1..100 (a whole number: how many times repeat and reflect run the stops along the vector; VansonCraft's own limit; pad keeps it unused), stops?: [{offset 0..1, color? (needed without swatch; #rrggbbaa and #rgba are refused), opacity? 0..1 (or 0..100), midpoint? 0.13..0.87, swatch?: colour swatch name (a global or spot colour or tint swatch links the stop, so swatch edits recolour it and a spot stop prints on its plate; a process colour just gives its colour), tint?: 0..100 (% of the linked swatch; default 100, or a tint swatch's own)}] (at least 2; a freeform gradient's points are recoloured along them), keepModel?: bool (as paint.setFill; a stop color the gradient already has keeps its model), angle?: deg counter-clockwise (0: the gradient runs left to right; radial, conic and diamond: the vector turns about the center), aspect?: % (radial, conic and diamond; a negative one mirrors a conic's sweep and is an error for the other kinds), reverse?: bool, dither?: bool (fills only: a linear, radial, conic or diamond gradient fill is drawn with fine noise that hides banding, and as pixels in SVG and PDF exports), item?: fill/stroke item index|null (omitted: the Appearance panel's active item when it is of the edited kind), ids?|id?, strokeMode?: within|along|across (strokes only: the gradient lies on the page and shows through the stroke, runs from the start of each subpath to its end, or runs from the stroke's left edge to its right all along it; with nothing selected, for the next object drawn; type characters' own strokes always paint within), target?: \"object\"|\"contents\"} edit the gradient in place (keeps its placement); solid/none paints become the default gradient",
+            "{stroke?: bool (default: the targeted item's kind, else the active proxy), kind?: linear|radial|conic|diamond|freeform (conic, also accepted as angle or conical, sweeps the stops once around the center, clockwise from the vector, with a seam where the last stop meets the first; diamond runs the stops from the center out to a square with a corner at the end of the vector; freeform places points on each object, coloured along the stops), mode?: points|lines (freeform: how the Gradient tool adds points), fit?: \"circle\"|\"ellipse\" (radial: how this edit places a radial gradient that has no placement yet when it makes it radial or sets its `aspect`, as paint.setFill's `gradient.fit`; default circle; other kinds, and edits of the stops or colours alone, ignore it; MCP tools default to ellipse), method?: classic|perceptual (how the colours between the stops mix: in display RGB, or perceptually (OKLab) so the steps look even; SVG exports draw a Perceptual gradient as an image, and PDF exports do too unless it is linear, radial, conic or diamond, has spot color stops, every other stop is paper white or written in CMYK or gray (an export that converts colors to a CMYK destination profile writes RGB and Lab stops in CMYK, and so does a CMYK document unless the export converts colors to an RGB destination profile), it is not a dithered fill and its curve does not have too many stops: then PDF writes tints of one spot ink as a Separation shading in that ink, and spot inks mixed with other spot, CMYK or gray inks as a DeviceN shading; freeform gradients mix their own way), spread?: pad|repeat|reflect (linear, radial, conic and diamond: what the gradient paints past the ends of its stops: pad carries the end colors on; repeat and reflect run the stops `repeats` times along the vector (around the circle, for a conic) and on past both ends, reflect mirroring every other run; an error on a freeform gradient), repeats?: 1..100 (a whole number: how many times repeat and reflect run the stops along the vector; VansonCraft's own limit; pad keeps it unused), stops?: [{offset 0..1, color? (needed without swatch; #rrggbbaa and #rgba are refused), opacity? 0..1 (or 0..100), midpoint? 0.13..0.87, swatch?: colour swatch name (a global or spot colour or tint swatch links the stop, so swatch edits recolour it and a spot stop prints on its plate; a process colour just gives its colour), tint?: 0..100 (% of the linked swatch; default 100, or a tint swatch's own)}] (at least 2; a freeform gradient's points are recoloured along them), keepModel?: bool (as paint.setFill; a stop color the gradient already has keeps its model), angle?: deg counter-clockwise (0: the gradient runs left to right; radial, conic and diamond: the vector turns about the center), aspect?: % (radial, conic and diamond; a negative one mirrors a conic's sweep and is an error for the other kinds), reverse?: bool, dither?: bool (fills only: a linear, radial, conic or diamond gradient fill is drawn with fine noise that hides banding, and as pixels in SVG and PDF exports), item?: fill/stroke item index|null (omitted: the Appearance panel's active item when it is of the edited kind), ids?|id?, strokeMode?: within|along|across (strokes only: the gradient lies on the page and shows through the stroke, runs from the start of each subpath to its end, or runs from the stroke's left edge to its right all along it; with nothing selected, for the next object drawn; type characters' own strokes always paint within), target?: \"object\"|\"contents\"} edit the gradient in place (keeps its placement); solid/none paints become the default gradient",
             has_doc,
             edit_gradient
         ),
@@ -307,6 +307,7 @@ pub(crate) fn parse_gradient(g: &Value) -> Parsed<GradientPaint> {
     gp.gradient.repeats = repeats_param(g)?.unwrap_or(1);
     gp.angle = f64_or(g, "angle", 0.0);
     gp.swatch = str_param(g, "swatch").map(str::to_string);
+    fit_for(kind, g)?;
     let geom = GeomEdit::parse(g)?;
     let aspect = geom.aspect.map(|a| aspect_for(kind, a)).transpose()?;
     if matches!(kind, GradientKind::Conic | GradientKind::Diamond) {
@@ -325,6 +326,37 @@ pub(crate) fn parse_gradient(g: &Value) -> Parsed<GradientPaint> {
         gp.freeform = Some(super::freeform::parse_freeform(f)?);
     }
     Ok(gp)
+}
+
+/// How a radial gradient without a vector is placed on an object (VC-08).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fit {
+    /// Centred, its radius half the larger side of the bounds, aspect 1 (and fitted afresh each
+    /// time the object is drawn): the default, and what every gradient without `fit` gets.
+    Circle,
+    /// On the ellipse inscribed in the bounds, placed when the command runs
+    /// ([`GradientGeom::fit_ellipse`]): the last stop reaches the edge of an ellipse all round.
+    Ellipse,
+}
+
+/// The `fit` param: `"circle"` or `"ellipse"` (None: not given).
+pub(crate) fn fit_param(p: &Value) -> Parsed<Option<Fit>> {
+    match p.get("fit") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s == "circle" => Ok(Some(Fit::Circle)),
+        Some(Value::String(s)) if s == "ellipse" => Ok(Some(Fit::Ellipse)),
+        Some(v) => Err(format!("`fit` must be \"ellipse\" or \"circle\", got {v}")),
+    }
+}
+
+/// A `fit` given for a gradient of `kind` other than radial is an error: only a radial gradient
+/// has an ellipse to fit.
+fn fit_for(kind: GradientKind, p: &Value) -> Parsed<Option<Fit>> {
+    let fit = fit_param(p)?;
+    if fit.is_some() && kind != GradientKind::Radial {
+        return Err("`fit` applies to radial gradients".into());
+    }
+    Ok(fit)
 }
 
 /// The `aspect` param (a percentage) as a ratio of 0.005 to 327.67, its sign kept: a negative one
@@ -379,6 +411,18 @@ fn applies_swatch(p: &Value) -> bool {
 /// aspect) instead of the art it was saved from.
 pub(crate) fn place_paint(paint: &Paint, p: &Value, bounds: Option<Rect>) -> Paint {
     let Paint::Gradient(g) = paint else { return paint.clone() };
+    // `fit: "ellipse"` places a radial gradient without a vector on the ellipse of the bounds
+    // (VC-08); a gradient swatch keeps the placement it fits each object with.
+    if g.geom.is_none()
+        && g.freeform.is_none()
+        && g.gradient.kind == GradientKind::Radial
+        && !applies_swatch(p)
+        && let Some(given) = p.get("gradient")
+        && fit_param(given).ok().flatten() == Some(Fit::Ellipse)
+        && let Some(geom) = bounds.and_then(|b| GradientGeom::fit_ellipse(b, g.angle, aspect_param(given).ok().flatten()))
+    {
+        return Paint::Gradient(Box::new(GradientPaint { geom: Some(geom), angle: geom.angle_deg(), ..(**g).clone() }));
+    }
     let aspect = match g.geom {
         Some(geom) if applies_swatch(p) => (geom.aspect != 1.0).then(|| json!(geom.aspect * 100.0)),
         // Freeform points given with the paint stay where they were put.
@@ -481,16 +525,34 @@ fn apply_gradient_edit_in_model(
             }
         }
     }
+    // `fit: "ellipse"` places a radial gradient that has no placement yet on the ellipse of the
+    // bounds when this edit makes it radial or sets its aspect (VC-08); an edit of its stops or
+    // colours alone never places it.
+    // (Other kinds ignore it: an edit doesn't say which kind the gradient it edits has.)
+    let ellipse = fit_param(p)? == Some(Fit::Ellipse) && gp.gradient.kind == GradientKind::Radial;
+    let fit_ellipse = |gp: &GradientPaint, aspect: Option<f64>| bounds.and_then(|b| GradientGeom::fit_ellipse(b, gp.angle, aspect));
     if let Some(asp) = aspect_param(p)? {
         let asp = aspect_for(gp.gradient.kind, asp)?;
         if gp.geom.is_none()
             && let Some(b) = bounds
         {
-            gp.geom = Some(gp.resolve(b));
+            gp.geom = Some(match fit_ellipse(&gp, Some(asp)).filter(|_| ellipse) {
+                Some(g) => g,
+                None => gp.resolve(b),
+            });
         }
         if let Some(g) = &mut gp.geom {
             g.aspect = asp;
         }
+    } else if switched
+        && ellipse
+        && gp.geom.is_none()
+        && let Some(g) = fit_ellipse(&gp, None)
+    {
+        gp.geom = Some(g);
+    }
+    if ellipse && let Some(g) = gp.geom.filter(|_| before.is_none()) {
+        gp.angle = g.angle_deg();
     }
     if let (Some(b), Some(g)) = (before, &mut gp.geom) {
         g.keep_focal_from(&b);

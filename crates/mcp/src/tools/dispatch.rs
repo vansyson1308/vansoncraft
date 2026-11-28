@@ -331,7 +331,8 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
         Value::Null => &empty,
         _ => return ToolResult::error("tool arguments must be a JSON object"),
     };
-    match vansoncraft_engine::guard::catch_panic(|| dispatch(b, name, a)) {
+    let mut b = crate::backend::AgentDefaults { inner: b };
+    match vansoncraft_engine::guard::catch_panic(|| dispatch(&mut b, name, a)) {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => ToolResult::error(format!("{name}: {e}")),
         Err(e) => ToolResult::error(format!("internal error in `{name}`: {e} (please report this bug)")),

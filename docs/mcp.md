@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-13 · **Change:** `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-28 · **Change:** radial gradients from the MCP tools fit the ellipse of their object (`fit`); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -517,6 +517,13 @@ the entry's index (from 0) and its value: "`ids` entry 1 is true, not a non-nega
 
 Paint values (`fill`, `stroke`) accept `"#rrggbb"`, `"none"`, `[r,g,b]` (0..1), `{"c","m","y","k"}`, `{"gray"}`,
 or a full `paint.setFill` params object (`{"gradient": …}`, `{"swatch": "name"}`).
+A radial gradient given through the MCP tools without `start`/`end`, `fit` or a swatch fits the ellipse of each
+object's bounds (`fit: "ellipse"`, added by the server): its last stop reaches the edge of an ellipse all round, so a
+glow whose last stop has opacity 0 fades out at every side. The engine's own default, which the app's panels, recorded
+actions and journals keep, is `fit: "circle"`: centred, with half the larger side as its radius. Pass `fit: "circle"`
+for that, or `start`/`end` for a placement of your own. `paint.editGradient` places a gradient that way only when the
+edit makes it radial or sets its `aspect`; an edit of its stops alone keeps its placement. An app older than the
+server gets the params as given.
 A color read this way (a fill or stroke color, a swatch's, an artboard's or new type's color, and the other colors
 commands read in these forms) that is given as a hex color with an alpha part (`#rrggbbaa` or `#rgba`, with or without
 the `#`) is an error and changes nothing, as VansonCraft's own rule. The `color` of Drop Shadow, Inner Glow, Outer Glow
@@ -10216,5 +10223,6 @@ the error text. The interactive fallback applies only to ordinary File > Save, n
 
 | Date | Change |
 |---|---|
+| 2026-11-28 | VC-08: a radial gradient from the MCP tools without a vector fits the ellipse of its object (`fit: "ellipse"`); the engine's default stays `circle`. |
 | 2026-11-12 | Drawing-method resources (`vansoncraft://method`, `vansoncraft://method/{topic}`) and prompts (`speed-drawing`, `composition-variants`, `revise-locally`, `memory-exercise`); `render_preview` regions, grey and value views, small artboards drawn larger; `doc_inspect` reports `backend`; the headless fallback is announced; a failed atomic `command_batch` rolls back (`rolledBack`, `keep_on_error`); stale resource and prompt counts corrected. |
 | 2026-11-11 | Document READ_ONLY_LOCATION for saves (#6146); no response-shape change. |

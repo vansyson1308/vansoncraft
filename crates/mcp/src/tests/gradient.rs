@@ -53,3 +53,66 @@ fn gradient_annotator_end_to_end() {
     let dbl = ok(&mut h, "pointer_gesture", json!({"events": [{"kind": "doubleclick", "x": 100, "y": 160}]}));
     assert_eq!(dbl["requests"][0]["dialog"], "gradientStop", "{dbl}");
 }
+
+/// VC-08: an agent's radial gradient without a vector fits the ellipse of the object's bounds
+/// (the MCP tools give it `fit: "ellipse"`), whichever tool paints it; the engine's own default,
+/// which an explicit `fit: "circle"` asks for, stays the circle.
+#[test]
+fn an_agents_radial_gradient_fits_the_ellipse_of_its_object() {
+    let fading = json!({"kind": "radial", "stops": [{"offset": 0, "color": "#ff0000"}, {"offset": 1, "color": "#ff0000", "opacity": 0}]});
+    let tall = |g: &GradientPaint| {
+        let geom = g.geom.expect("placed on the ellipse when painted");
+        (geom.start, geom.end, (geom.aspect * 1e6).round() / 1e6)
+    };
+    let expected = (Point::new(170.0, 265.0), Point::new(240.0, 265.0), (330.0f64 / 140.0 * 1e6).round() / 1e6);
+    let mut h = Headless::new();
+    h.call("engine.execute", json!({"command": "file.new", "params": {"width": 400, "height": 600}})).unwrap();
+    // draw_shape with the fill, as the trial drew its glow.
+    ok(&mut h, "draw_shape", json!({"shape": "ellipse", "x": 100, "y": 100, "width": 140, "height": 330, "fill": {"gradient": fading}}));
+    assert_eq!(tall(&gradient(&h)), expected);
+    // command_run and run_command.
+    ok(&mut h, "command_run", json!({"id": "paint.setFill", "params": {"gradient": fading}}));
+    assert_eq!(tall(&gradient(&h)), expected);
+    // A step of command_batch.
+    ok(&mut h, "command_batch", json!({"steps": [{"id": "paint.setFill", "params": {"gradient": fading}}]}));
+    assert_eq!(tall(&gradient(&h)), expected);
+    // `fit: "circle"` keeps the engine's circle, fitted afresh each time it draws.
+    let mut circle = fading.clone();
+    circle["fit"] = json!("circle");
+    ok(&mut h, "command_run", json!({"id": "paint.setFill", "params": {"gradient": circle}}));
+    assert!(gradient(&h).geom.is_none());
+    // Switching a linear gradient to radial with paint.editGradient fits the ellipse too.
+    let mut linear = fading.clone();
+    linear["kind"] = json!("linear");
+    ok(&mut h, "command_run", json!({"id": "paint.setFill", "params": {"gradient": linear}}));
+    ok(&mut h, "command_run", json!({"id": "paint.editGradient", "params": {"kind": "radial"}}));
+    assert_eq!(tall(&gradient(&h)), expected);
+}
+
+#[test]
+fn the_agents_defaults_leave_what_a_call_gives_alone() {
+    use crate::backend::agent_defaults;
+    let mut p = json!({"gradient": {"kind": "radial", "start": [0, 0], "end": [1, 0]}});
+    agent_defaults("paint.setFill", &mut p);
+    assert!(p["gradient"].get("fit").is_none(), "a vector places it");
+    let mut p = json!({"swatch": "Glow", "gradient": {"kind": "radial"}});
+    agent_defaults("paint.setFill", &mut p);
+    assert!(p["gradient"].get("fit").is_none(), "a swatch keeps its own placement");
+    let mut p = json!({"gradient": {"kind": "linear"}});
+    agent_defaults("paint.setStroke", &mut p);
+    assert!(p["gradient"].get("fit").is_none());
+    let mut p = json!({"stops": [{"offset": 0, "color": "#000000"}, {"offset": 1, "color": "#ffffff"}]});
+    agent_defaults("paint.editGradient", &mut p);
+    assert!(p.get("fit").is_none(), "an edit of the stops alone places nothing");
+    let mut p = json!({"commands": [{"command": "appearance.setItem", "params": {"index": 0, "gradient": {"kind": "radial"}}}]});
+    agent_defaults("command.batch", &mut p);
+    assert_eq!(p["commands"][0]["params"]["gradient"]["fit"], "ellipse");
+}
+
+/// An app older than this server doesn't know `fit` and gets the params as given.
+#[test]
+fn only_an_app_as_new_as_the_server_takes_the_agents_defaults() {
+    use crate::backend::at_least;
+    assert!(at_least("0.26.0", "0.26.0") && at_least("0.26.1-beta.1", "0.26.0") && at_least("1.0.0", "0.26.0"));
+    assert!(!at_least("0.25.0", "0.26.0") && !at_least("0.26", "0.26.0") && !at_least("next", "0.26.0"));
+}
