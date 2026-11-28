@@ -60,6 +60,8 @@ fn an_unknown_key_is_named_with_the_nearest_accepted_one() {
     );
     for (id, ok) in [
         ("file.new", json!({"width": 300, "title": "a", "artboardLayout": {"layout": "row"}})),
+        // An object the command refuses an unknown key in itself: its own message (VC-16).
+        ("file.new", json!({"artboardLayout": {"anything": 1}})),
         // An object inside a value whose keys are data: any key (VC-16).
         ("dataset.new", json!({"name": "a", "values": {"anything": 1}})),
         ("file.new", json!({})),
@@ -612,10 +614,6 @@ fn journal_entries_pass_the_check() {
 #[test]
 fn keys_inside_objects_are_checked_and_named_by_their_path() {
     assert_eq!(
-        refusal("file.new", json!({"artboardLayout": {"layuot": "row"}})),
-        "unknown parameter `artboardLayout.layuot`; did you mean `artboardLayout.layout`?"
-    );
-    assert_eq!(
         refusal("path.create", json!({"anchors": [{"x": 0, "y": 0}, {"x": 5, "y": 5, "inn": [1, 1]}]})),
         "unknown parameter `anchors[1].inn`; did you mean `anchors[1].in`?"
     );
@@ -624,11 +622,11 @@ fn keys_inside_objects_are_checked_and_named_by_their_path() {
         "unknown parameter `subpaths[0].anchors[0].zoom`; `subpaths[0].anchors[0]` takes: x, y, in, out, smooth"
     );
     assert_eq!(
-        refusal("document.setup", json!({"superscript": {"size": 58, "positon": 33}})),
-        "unknown parameter `superscript.positon`; did you mean `superscript.position`?"
+        refusal("text.replaceFont", json!({"from": {"family": "A", "styel": "Bold"}, "to": {"family": "B"}})),
+        "unknown parameter `from.styel`; did you mean `from.style`?"
     );
     // What the descriptions name passes, at every level.
-    assert!(check_params("file.new", &json!({"artboardLayout": {"layout": "row", "spacing": 10}})).is_ok());
+    assert!(check_params("text.replaceFont", &json!({"from": {"family": "A", "style": "Bold"}, "to": {"family": "B"}})).is_ok());
     assert!(check_params("path.create", &json!({"anchors": [{"x": 0, "y": 0, "in": [1, 1], "out": [2, 2]}]})).is_ok());
     // A value the description gives as something else than an object passes to the command.
     assert!(check_params("path.create", &json!({"anchors": "M0 0"})).is_ok());
@@ -656,10 +654,13 @@ fn a_misspelt_gradient_key_is_refused_with_the_key_it_meant() {
     assert_eq!(s.doc().unwrap().doc, before);
     // Saved steps still play: a key no description names passes there.
     assert!(s.replay("paint.setFill", &json!({"gradient": {"kind": "radial", "legacyKey": 1}})).is_ok());
+    // `aligned`, which paint.setFill reads with `item`, is taken.
+    assert!(check_params("paint.setFill", &json!({"ids": [2], "item": 0, "aligned": true, "color": "#ff0000"})).is_ok());
+    assert!(check_params("paint.setStroke", &json!({"ids": [2], "item": 0, "aligned": false, "none": true})).is_ok());
     // What the app writes for a gradient (every key, the freeform points and ink plates too) passes.
     for g in [
         json!({"kind": "radial", "fit": "ellipse", "angle": 0, "method": "perceptual", "spread": "reflect", "repeats": 2, "dither": true}),
-        json!({"kind": "linear", "stops": [{"offset": 0, "color": "#000000", "midpoint": 0.5, "plates": {"Cyan": 0.5}}, {"offset": 1, "color": "#ffffff"}]}),
+        json!({"kind": "linear", "stops": [{"offset": 0, "color": "#000000", "midpoint": 0.5, "plates": [0.5, 0, 0, 0]}, {"offset": 1, "color": "#ffffff"}]}),
         json!({"kind": "freeform", "freeform": {"points": [{"at": [1, 1], "color": "#ff0000"}], "mode": "points"}}),
     ] {
         assert!(check_params("paint.setFill", &json!({"gradient": g})).is_ok(), "{g}");
@@ -678,7 +679,8 @@ fn objects_whose_keys_are_data_take_any_key() {
 
 /// VC-16: every object inside a value that a description names key by key is accounted for:
 /// checked ([`NESTED_CHECKED`]), read by another check, of a command not checked yet, or open
-/// with the reason; and each checked one refuses a key it doesn't name, wherever it nests.
+/// with the reason; and each checked one refuses a key it doesn't name at its top (deeper levels
+/// are covered by the tests above).
 #[test]
 fn every_object_inside_a_value_is_accounted_for() {
     use crate::cmd::params::{NESTED_CHECKED, entry_rest};
@@ -696,7 +698,8 @@ fn every_object_inside_a_value_is_accounted_for() {
         "effect.apply",
         "effect.setParams",
     ];
-    // Their keys are data, or their description doesn't name each key yet (with the reason).
+    // The command refuses an unknown key in them itself, with its own message; their keys are
+    // data; or their description doesn't name each key yet (with the reason).
     const OPEN: &[(&str, &str, &str)] = &[
         ("addon.color.filter", "params", "an effect's params"),
         ("artboard.setProps", "artboards", "not yet checked against the code that reads each artboard's fields"),
@@ -707,9 +710,14 @@ fn every_object_inside_a_value_is_accounted_for() {
         ("charStyle.setAttrs", "attrs", "character attributes, refused one by one by the command"),
         ("dataset.new", "values", "variable names"),
         ("dataset.set", "values", "variable names"),
+        ("dimension.create", "options", "the command refuses an unknown option itself, with its own message"),
         ("dimension.create", "source", "one of several objects, by its kind"),
+        ("document.setup", "quotes", "the command refuses an unknown key itself, with its own message"),
+        ("document.setup", "subscript", "the command refuses an unknown key itself, with its own message"),
+        ("document.setup", "superscript", "the command refuses an unknown key itself, with its own message"),
         ("object.mesh.movePoints", "items", "not yet checked against the code that reads each item"),
         ("object.mesh.setPointColor", "items", "not yet checked against the code that reads each item"),
+        ("file.new", "artboardLayout", "the command refuses an unknown key itself, with its own message"),
         ("file.print", "settings", "print.setup's settings, which a reference can't name"),
         ("imageTrace.make", "savedPreset", "the saved Image Trace settings"),
         ("imageTrace.make", "params", "the command refuses an unknown setting itself, with its own message"),
@@ -722,9 +730,11 @@ fn every_object_inside_a_value_is_accounted_for() {
         ("prefs.set", "values", "preference names, checked by the command"),
         ("print.presets.save", "settings", "print.setup's settings, which a reference can't name"),
         ("print.preview", "settings", "print.setup's settings, which a reference can't name"),
+        ("script.run", "answers", "the command refuses an unknown key itself, with its own message"),
         ("script.run", "args", "the script's own"),
         ("text.create", "area", "it takes text.areaOptions' keys, and that description names any key"),
         ("text.reshapeArea", "items", "not yet checked against the code that reads each item"),
+        ("type.compositeFonts.export", "fonts", "the command refuses an unknown key itself, with its own message"),
         ("type.compositeFonts.set", "fonts", "parts take the composite font keys the command reads"),
         ("view.saved.edit", "edits", "the command refuses an unknown key itself, with its own message"),
     ];

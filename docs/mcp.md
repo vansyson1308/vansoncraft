@@ -1413,8 +1413,8 @@ refused before the command runs:
 
 The keys of an object inside a value are checked too, at every level the description names, for the objects whose
 description has been checked against the code that reads them (`NESTED_CHECKED` in `crates/engine/src/cmd/params.rs`:
-`gradient` of `paint.setFill` and `paint.setStroke`, `anchors` of `path.create`, `artboardLayout` of `file.new`,
-`superscript` of `document.setup` and the others listed there). The error names the key's path and the key it may have meant, common
+`gradient` of `paint.setFill` and `paint.setStroke`, `anchors` of `path.create`, `runs` of `text.editRange`, `from`
+and `to` of `text.replaceFont` and the others listed there). The error names the key's path and the key it may have meant, common
 synonyms included (`type` for a gradient's `kind`, `colour`, `alpha`, `position` for a stop's `offset`):
 
 ```json
@@ -1422,7 +1422,8 @@ synonyms included (`type` for a gradient's `kind`, `colour`, `alpha`, `position`
 → invalid parameters for `paint.setFill`: unknown parameter `gradient.type`; did you mean `gradient.kind`?
 ```
 
-Other objects inside values are the command's to read: those whose keys are data (a variable's or an axis's name, a
+Other objects inside values are the command's to read: those it refuses an unknown key in itself, with its own
+message (`artboardLayout` of `file.new`, `options` of `dimension.create`), those whose keys are data (a variable's or an axis's name, a
 plug-in's or a script's own params), and those whose description doesn't yet name each key. Saved steps played with
 `replay` (journals, recorded actions) are not checked. The export and save commands below are checked their own way. Another exception is an effect's `params`: `effect.apply` (and `appearance.addEffect`) and `effect.setParams`
 check them against the effect's own entry in `effect.list`, its `defaults` and the keys its `params` text names. A key

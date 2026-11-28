@@ -264,7 +264,11 @@ pub fn check_keys(id: &str, doc: &'static str, params: &Value) -> Result<()> {
         return Err(unknown(id, key, &keys));
     }
     for (key, value) in given {
-        if let Some((owner, rest)) = nested_entry(doc, key, 0)
+        // Most keys hold no object that is checked: no description is read for them.
+        if !NESTED_CHECKED.iter().any(|(_, k)| k == key) {
+            continue;
+        }
+        if let Some((owner, rest)) = nested_entry(id, doc, key, 0)
             && NESTED_CHECKED.iter().any(|(c, k)| *c == owner && k == key)
         {
             check_nested(id, key, rest, value, 0)?;
@@ -275,20 +279,17 @@ pub fn check_keys(id: &str, doc: &'static str, params: &Value) -> Result<()> {
 
 /// The objects inside values whose keys are checked (VC-16), as `(command, key)`: each one's
 /// description was checked against the code that reads it and the app's calls that write it, at
-/// every level inside it, and names every key they take. An object inside a value that isn't
-/// listed is the command's to read: its keys are data (a variable's or an axis's name, a
-/// plug-in's or a script's own), another check reads it ([`check_export_options`],
-/// [`check_effect_params`], the steps of a batch), or its description doesn't yet name each key
+/// every level inside it, and names every key they take, and the command would otherwise ignore
+/// a key it doesn't read. An object inside a value that isn't listed is the command's to read:
+/// the command refuses an unknown key itself, with its own message; its keys are data (a
+/// variable's or an axis's name, a plug-in's or a script's own); another check reads it
+/// ([`check_export_options`], [`check_effect_params`], the steps of a batch); or its description
+/// doesn't yet name each key
 /// (`tests::params::every_object_inside_a_value_is_accounted_for` lists which and why). A command
 /// that takes the keys of another (`…as paint.setFill`) checks them as that one does.
 pub(crate) const NESTED_CHECKED: &[(&str, &str)] = &[
     ("addon.pathtools.cornerRemove", "items"),
     ("addon.pathtools.cornerSet", "items"),
-    ("dimension.create", "options"),
-    ("document.setup", "quotes"),
-    ("document.setup", "subscript"),
-    ("document.setup", "superscript"),
-    ("file.new", "artboardLayout"),
     ("library.createGroup", "items"),
     ("links.relink", "paths"),
     ("paint.setFill", "gradient"),
@@ -300,27 +301,24 @@ pub(crate) const NESTED_CHECKED: &[(&str, &str)] = &[
     ("path.setAnchors", "subpaths"),
     ("print.setup", "settings"),
     ("recolor.reduce", "preserve"),
-    ("script.run", "answers"),
     ("select.anchorsMany", "items"),
     ("text.editRange", "runs"),
     ("text.findFontFiles", "fonts"),
     ("text.replaceFont", "from"),
     ("text.replaceFont", "to"),
-    ("type.compositeFonts.export", "fonts"),
 ];
 
-/// The command whose description names `key` (the one `doc` describes, or one its `…as` entries
-/// name) and the text after the key in its entry ([`entry_rest`]).
-pub(crate) fn nested_entry(doc: &'static str, key: &str, depth: usize) -> Option<(&'static str, &'static str)> {
-    let owner = command_specs().iter().find(|c| std::ptr::eq(c.params, doc)).map(|c| c.id);
+/// The command whose description names `key` (`id`, whose description is `doc`, or a command its
+/// `…as` entries name) and the text after the key in its entry ([`entry_rest`]).
+pub(crate) fn nested_entry<'a>(id: &'a str, doc: &'static str, key: &str, depth: usize) -> Option<(&'a str, &'static str)> {
     if let Some(rest) = entry_rest(doc, key) {
-        return owner.map(|id| (id, rest));
+        return Some((id, rest));
     }
     if depth > 4 {
         return None;
     }
     let parsed = doc_keys(doc).ok()?;
-    parsed.more.iter().flat_map(|more| named_commands(more)).find_map(|spec| nested_entry(spec.params, key, depth + 1))
+    parsed.more.iter().flat_map(|more| named_commands(more)).find_map(|spec| nested_entry(spec.id, spec.params, key, depth + 1))
 }
 
 /// The text after the key of the entry of `doc`'s params object (the objects it takes instead

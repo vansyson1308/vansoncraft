@@ -21,7 +21,7 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
   silently drew a linear gradient. The keys of the objects inside parameters are now checked, among them:
   - the gradient of `paint.setFill` and `paint.setStroke`;
   - the anchors of `path.create`;
-  - the artboard layout of `file.new`;
+  - the runs of `text.editRange`;
   - the others listed in `NESTED_CHECKED`.
 
   The error names the key's path and the key it may have meant (`gradient.type`: did you mean `gradient.kind`?).

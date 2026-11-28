@@ -27,12 +27,16 @@ only 7 commands have one.
      ``unknown parameter `gradient.stops[1].opactiy`; did you mean `gradient.stops[1].opacity`?``.
    - Common synonyms agents write (`type`→`kind`, `colour`→`color`, `alpha`→`opacity`,
      `position`→`offset`) are suggested too.
-2. **Only objects whose description has been checked.** A nested object is checked only when its
-   description has been checked against the code that reads it and against the app's calls that
-   write it, at every level: `NESTED_CHECKED`. Until then it stays the command's to read. This
+2. **Only objects whose description has been checked, and that the command would let pass.** A
+   nested object is checked only when its description has been checked against the code that
+   reads it and against the app's calls that write it, at every level: `NESTED_CHECKED`. Until
+   then it stays the command's to read. An object the command already refuses an unknown key in
+   (`file.new` `artboardLayout`, `dimension.create` `options`) keeps the command's own message,
+   which tests and callers rely on. This
    audit found descriptions missing keys the code reads, and fixed them:
    - `gradient.freeform` and the stops' `plates` (paint.setFill);
    - `smooth` (path.create, path.setAnchors anchors);
+   - `aligned` (paint.setFill, read with `item`);
    - `inline` (text.editRange runs).
 3. **Every nested object is accounted for.** `tests::params::every_object_inside_a_value_is_accounted_for`
    walks the whole catalogue. Each object inside a value must be one of:
