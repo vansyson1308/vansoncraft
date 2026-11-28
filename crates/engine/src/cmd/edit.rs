@@ -293,6 +293,8 @@ fn doc_inspect(s: &mut Session, p: &Value) -> Result<Value> {
             return Err(crate::EngineError::NoDocument);
         }
         slice_opts(p, C)?;
+        opt_u64(p, C, "limit")?;
+        opt_u64(p, C, "offset")?;
         return Ok(json!({"documentOpen": false, "documents": inspect::documents(s)}));
     }
     let opts = slice_opts(p, C)?;
