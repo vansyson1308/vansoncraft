@@ -141,3 +141,53 @@ fn a_restarted_app_is_reported_before_anything_reaches_it() {
     assert_eq!(r.call("engine.execute", json!({"command": "shape.rectangle", "params": {}})).unwrap()["launch"], "second");
     assert_eq!(r.identity().unwrap()["instance"], "second");
 }
+
+/// A tool pinned to a document (`expect_document`, VC-12) looks at which document is in front
+/// before a key, a gesture or typed text: that look must not count as the agent's. After a
+/// restart, the new launch's documents count uids from 1 again, so uid 1 may be another file:
+/// the key is refused as any call is until the agent inspects (review of VC-12).
+#[test]
+fn a_pinned_tool_s_own_look_leaves_a_restarted_app_refused() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let (tx, seen) = mpsc::channel();
+    std::thread::spawn(move || {
+        for (launch, calls) in [("first", 1), ("second", usize::MAX)] {
+            let Ok((stream, _)) = listener.accept() else { return };
+            let mut out = stream.try_clone().unwrap();
+            let mut answered = 0;
+            for line in BufReader::new(stream).lines() {
+                let Ok(line) = line else { break };
+                let msg: Value = serde_json::from_str(&line).unwrap();
+                let reply = match msg["method"].as_str() {
+                    Some("app.identity") => {
+                        json!({"id": msg["id"], "ok": true, "result": {"name": "VansonCraft", "version": "9.9.9", "pid": 1, "instance": launch}})
+                    }
+                    // Each launch's first document is uid 1.
+                    Some("document.inspect") => json!({"id": msg["id"], "ok": true, "result": {"uid": 1, "title": launch, "documentOpen": true}}),
+                    _ => json!({"id": msg["id"], "ok": true, "result": {"launch": launch}}),
+                };
+                if msg["method"] != "app.identity" {
+                    answered += 1;
+                }
+                let _ = tx.send((launch, msg["method"].as_str().unwrap_or_default().to_string()));
+                if writeln!(out, "{reply}").is_err() || answered >= calls {
+                    break;
+                }
+            }
+        }
+    });
+    let mut r = Remote::connect_verified(&addr).unwrap();
+    assert_eq!(r.call("document.inspect", json!({})).unwrap()["title"], "first");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let res = crate::tools::call_tool(&mut r, "press_key", &json!({"key": "Delete", "expect_document": 1})).to_value();
+    assert_eq!(res["isError"], true, "{res}");
+    let text = res["content"][0]["text"].as_str().unwrap_or_default().to_string();
+    assert!(text.contains("was restarted"), "{text}");
+    let sent: Vec<(&str, String)> = seen.try_iter().collect();
+    assert!(!sent.iter().any(|(launch, m)| *launch == "second" && m == "ui.key"), "the key never reached the new launch: {sent:?}");
+    // The agent's own look lifts it, as before.
+    assert_eq!(r.call("document.inspect", json!({})).unwrap()["title"], "second");
+    let res = crate::tools::call_tool(&mut r, "press_key", &json!({"key": "Delete", "expect_document": 1})).to_value();
+    assert_ne!(res["isError"], true, "{res}");
+}

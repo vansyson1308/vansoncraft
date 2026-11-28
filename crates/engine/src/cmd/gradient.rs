@@ -306,6 +306,7 @@ pub(crate) fn parse_gradient(g: &Value) -> Parsed<GradientPaint> {
     gp.gradient.spread = spread_param(g)?.unwrap_or_default();
     gp.gradient.repeats = repeats_param(g)?.unwrap_or(1);
     gp.angle = f64_or(g, "angle", 0.0);
+    let given_angle = g.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite());
     gp.swatch = str_param(g, "swatch").map(str::to_string);
     fit_for(kind, g)?;
     let geom = GeomEdit::parse(g)?;
@@ -319,7 +320,14 @@ pub(crate) fn parse_gradient(g: &Value) -> Parsed<GradientPaint> {
         if kind == GradientKind::Radial {
             g.set_focal(geom.focal.flatten());
         }
-        gp.angle = g.angle_deg();
+        // The vector's angle; an `angle` given with it that agrees, to rounding, is kept as given,
+        // so a gradient read back as params (`gradient_params`, an inspected `fillPaint`) arrives
+        // as it was (VC-09).
+        let derived = g.angle_deg();
+        gp.angle = match given_angle {
+            Some(a) if (a - derived).abs() < 1e-9 => a,
+            _ => derived,
+        };
         gp.geom = Some(g);
     }
     if let Some(f) = g.get("freeform") {

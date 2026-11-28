@@ -526,8 +526,15 @@ impl Headless {
             "ui.render" | "ui.screenshot" => self.render(p),
             "app.open" => self.open(p),
             "app.requests" => Ok(json!({"recent": self.replies.recent(self.started.elapsed().as_secs_f64() * 1000.0)})),
-            "app.save" => self.save(p),
-            "app.export" => self.export(p),
+            // Checked as the desktop app checks it (VC-12), then not a param of the save.
+            "app.save" | "app.export" => {
+                self.expected_document(p)?;
+                let mut p = p.clone();
+                if let Some(o) = p.as_object_mut() {
+                    o.remove("expectDocument");
+                }
+                if method == "app.save" { self.save(&p) } else { self.export(&p) }
+            }
             "app.quit" => Ok(Value::Null),
             m if m.starts_with("ui.") => {
                 Err(format!("`{m}` needs the desktop app (start `vansoncraft --control 7979` and use `vansoncraft-cli mcp --connect`)"))

@@ -32,7 +32,8 @@ fn inspect_props() -> Value {
         "ids": {"type": "array", "maxItems": 10000, "items": {"type": "integer", "minimum": 0}, "description": "List just these nodes (any level) as `nodes` instead of the whole layer tree; an unknown id is an error"},
         "kind": {"type": "string", "description": "List every node of this panel label (Layer, Group, Path, Type, Image, ...; ignores case) as `nodes`, each with its ancestor `path`; searches the subtrees of `ids` when given"},
         "limit": {"type": "integer", "minimum": 0, "description": "At most this many layers or nodes (the reply adds `total`)"},
-        "offset": {"type": "integer", "minimum": 0, "description": "Layers or nodes skipped first (default 0)"}
+        "offset": {"type": "integer", "minimum": 0, "description": "Layers or nodes skipped first (default 0)"},
+        "mode": {"type": "string", "enum": ["full", "summary"], "description": "summary: a few KB whatever the document's size (VC-19): the document, its artboards and top layers with their object counts, how many objects, the selection's count and first ids, the history's count and last steps; no objects. Takes none of the other options. full (default): everything the other options select"}
     })
 }
 
@@ -102,8 +103,48 @@ fn tool(name: &str, title: &str, desc: &str, mut schema: Value, read_only: bool)
     })
 }
 
-/// All tools, in `tools/list` order.
+/// The tools that change a document or write it to a file and take `expect_document` (VC-12),
+/// besides `command_batch`, `command_run`, `run_command` and `invoke_menu`, which read it
+/// themselves: `call_tool` takes it out of their arguments and pins every request they make to
+/// that document ([`crate::backend::Pinned`]).
+pub(crate) const PINNED_TOOLS: [&str; 17] = [
+    "add_text",
+    "answer_dialog",
+    "apply_effect",
+    "create_graph",
+    "draw_path",
+    "draw_shape",
+    "export",
+    "pathfinder",
+    "pointer_gesture",
+    "press_key",
+    "redo",
+    "save_file",
+    "set_paint",
+    "text_wrap",
+    "transform",
+    "type_text",
+    "undo",
+];
+
+/// The `expect_document` argument (VC-12).
+fn expect_document_schema() -> Value {
+    json!({"type":"integer","minimum":0,"description":"The uid (doc_inspect) of the document this call is meant for: each command it runs, and the file it saves or exports, checks it as it runs and is refused, with nothing run, while another document is active (a tab switched in the desktop app, or a document an earlier call opened)"})
+}
+
 pub fn tool_definitions() -> Vec<Value> {
+    let mut tools = all_tools();
+    for t in &mut tools {
+        let pinned = t.get("name").and_then(Value::as_str).is_some_and(|n| PINNED_TOOLS.contains(&n));
+        if let (true, Some(props)) = (pinned, t.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut)) {
+            props.insert("expect_document".into(), expect_document_schema());
+        }
+    }
+    tools
+}
+
+/// All tools, in `tools/list` order.
+fn all_tools() -> Vec<Value> {
     let empty = || obj(json!({}), &[]);
     vec![
         tool(

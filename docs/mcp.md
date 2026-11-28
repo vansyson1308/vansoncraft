@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-28 · **Change:** `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-28 · **Change:** `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -921,6 +921,55 @@ a temporary file and renames it over the old one, so a failed save never damages
 document uses are written, and document keys written by a newer version are kept.
 An uncompressed file is indented JSON when the document has at most 2,000 layers and objects and the indented
 document, as the chosen version writes it, is at most 1 MiB; otherwise the file is compact JSON.
+
+### Reading a document small, paints to pass back, timings, the document a call is for
+
+- **`doc_inspect {mode: "summary"}` (VC-19).** A few KB whatever the document holds (under 4 KB with
+  500 objects, where the full inspect is hundreds of KB):
+  - what the document is: `uid`, `title`, `path`, `dirty`, `colorMode`, `units`, `tool`, `revision`,
+    `objects` (how many), `currentLayer`, `paint`, `selectionBounds`, `backend`;
+  - lists shortened: the first 20 `artboards`, `documents` and `layers` (each with `childCount`), with
+    `artboardCount`, `documentCount` and `layerCount`;
+  - `selection: {count, ids}` with the first 20 ids;
+  - `history: {count, last}` with the last 5 steps, and `redoCount`;
+  - no objects: `mode` says to list them with `depth`, `ids`, `kind` or `limit`/`offset`;
+  - with request ids in use, `lastRequestId`, the newest 5 `recentRequests` and
+    `recentRequestCount`.
+  - It takes none of those options. `mode: "full"` (the default) is the inspect as before.
+- **`fillPaint` and `strokePaint` (VC-09).** Each node `doc_inspect` lists carries its paints as
+  `paint.setFill` / `paint.setStroke` params, beside the `fill` and `stroke` labels to read. Passed back
+  as they are (with `ids`), they give an object the same paint:
+  - `{"none": true}`;
+  - a colour linked to a global or spot swatch: `{"swatch", "tint"}`;
+  - any other colour: `{"color"}` in its own model, with `keepModel` (an RGB colour in a CMYK
+    document stays RGB);
+  - a gradient: `{"gradient"}` with its stops (and their links), placement and freeform points, and
+    `keepModel`; a radial gradient not placed yet says `fit: "circle"`, which the tools would
+    otherwise make `ellipse`;
+  - a pattern: `{"swatch"}`, its tiles anchored at the document origin again.
+  - Type reports its first run's paints (as `fill` does), and `objectFillPaint` /
+    `objectStrokePaint` for fills and strokes of the type object itself.
+  - A colour still linked to a swatch that is gone (deleted without unlinking, or pasted from
+    another document) comes back as `{"swatch"}`, which `paint.setFill` refuses: give its colour
+    instead.
+- **How long a call took (VC-13).** Every reply has `_meta: {elapsedMs}`, and a `command_batch` reply
+  `_meta.steps` with each step's milliseconds. The data in the content is unchanged. A call that takes
+  more than 5 s is logged, and its reply gets a text block of its own after the data: `elapsedMs: N
+  (`tool` took over 5 s)`.
+- **`expect_document` on every tool that changes a document or writes it (VC-12).** `add_text`,
+  `answer_dialog`, `apply_effect`, `create_graph`, `draw_path`, `draw_shape`, `export`, `pathfinder`,
+  `pointer_gesture`, `press_key`, `redo`, `save_file`, `set_paint`, `text_wrap`, `transform`,
+  `type_text` and `undo` take it, as `run_command`, `command_run`, `invoke_menu` and `command_batch`
+  already did. With the uid of a document that isn't active, the call is refused with nothing run or
+  written.
+  - Each command the tool runs checks it as it runs, as before.
+  - `save_file` and `export` are checked by the app as it writes (`app.save` / `app.export` take
+    `expectDocument`; `features` names `expectDocumentFiles`). With an older app the server checks
+    just before.
+  - A pointer gesture, a key, typed text and a dialog's answer are checked just before they are sent:
+    a tab switched in that moment can still slip through. That look isn't the agent's own: after a
+    restart of the app, the call is refused until the agent calls `doc_inspect`, as any call is.
+  - `expect_document` goes on `command_batch` itself, not on its `draw_path` / `draw_shape` steps.
 
 ### A lost reply, a file already open, no document
 

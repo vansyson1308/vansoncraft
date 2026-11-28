@@ -221,4 +221,8 @@ impl Backend for Launching {
     fn prepare(&mut self) -> Result<(), String> {
         self.ensure().map(drop)
     }
+
+    fn peek_active(&mut self) -> Result<Value, String> {
+        self.ensure()?.peek_active()
+    }
 }

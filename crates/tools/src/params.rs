@@ -2,7 +2,7 @@
 //! paint read from the document and sent back through a command arrives unchanged.
 
 use serde_json::{Value, json};
-use vansoncraft_color::{Color, Freeform, FreeformPoint, GradientPaint, GradientStop};
+use vansoncraft_color::{Color, Freeform, FreeformPoint, GradientKind, GradientPaint, GradientStop, Paint};
 
 /// A colour as a `color` param in its own model: `[r,g,b]`, `{c,m,y,k}`, `{gray}` or `{l,a,b}`.
 pub fn color_json(c: &Color) -> Value {
@@ -87,6 +87,41 @@ pub fn gradient_params(g: &GradientPaint) -> Value {
         v["repeats"] = json!(g.gradient.repeat_count());
     }
     v
+}
+
+/// A paint as the params of `paint.setFill` / `paint.setStroke` that give it back as it is: what
+/// `document.inspect` reports as `fillPaint` and `strokePaint` (VC-09), so a reader can pass a
+/// paint it read straight back.
+/// - `{"none": true}`;
+/// - a colour linked to a global or spot swatch: `{"swatch", "tint"}` (the link is kept);
+/// - any other colour: `{"color"}` in its own model, with `keepModel`, so an RGB colour in a CMYK
+///   document stays RGB;
+/// - a gradient: `{"gradient"}` ([`gradient_params`]: its stops, links, placement and freeform
+///   points), with `keepModel`. A radial gradient not placed yet says `fit: "circle"`, the engine's
+///   own default, which the MCP tools would otherwise replace with the ellipse (VC-08);
+/// - a pattern: `{"swatch"}`, its tiles anchored at the document origin again (a pattern's
+///   Transform Patterns offset isn't a `paint.setFill` param).
+pub fn paint_params(p: &Paint) -> Value {
+    match p {
+        Paint::None => json!({"none": true}),
+        Paint::Solid { swatch: Some(name), tint, .. } => {
+            let mut v = json!({"swatch": name});
+            if *tint < 1.0 {
+                // In f64, so the percentage comes back as the same f32 tint.
+                v["tint"] = json!(f64::from(*tint) * 100.0);
+            }
+            v
+        }
+        Paint::Solid { color, .. } => json!({"color": color_json(color), "keepModel": true}),
+        Paint::Gradient(g) => {
+            let mut gradient = gradient_params(g);
+            if g.gradient.kind == GradientKind::Radial && g.geom.is_none() {
+                gradient["fit"] = json!("circle");
+            }
+            json!({"gradient": gradient, "keepModel": true})
+        }
+        Paint::Pattern { pattern, .. } => json!({"swatch": pattern}),
+    }
 }
 
 #[cfg(test)]

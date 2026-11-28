@@ -328,7 +328,28 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
             return ToolResult::error(format!("{name}: `request_id` must be a string of 1 to {MAX_REQUEST_ID_CHARS} characters without `#`"));
         }
     };
+    // `expect_document` of a tool that changes a document or writes it (VC-12): taken out here,
+    // and every request the tool makes is pinned to that document ([`Pinned`]).
+    let pin = if super::definitions::PINNED_TOOLS.contains(&name) {
+        match a.remove("expect_document") {
+            None | Some(Value::Null) => None,
+            Some(v) => match v.as_u64() {
+                Some(uid) => Some(uid),
+                None => return ToolResult::error(format!("{name}: `expect_document` must be a document uid (a whole number from doc_inspect)")),
+            },
+        }
+    } else {
+        None
+    };
     let a = &a;
+    let mut pinned;
+    let b: &mut dyn Backend = match pin {
+        Some(uid) => {
+            pinned = Pinned { inner: b, uid };
+            &mut pinned
+        }
+        None => b,
+    };
     let mut keyed: Option<crate::backend::Keyed> = None;
     let b: &mut dyn Backend = match request_id {
         Some(id) if !is_read_only(name) && crate::backend::supports(b, "idempotencyKey") => {
@@ -340,11 +361,13 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
         }
         _ => b,
     };
+    let started = std::time::Instant::now();
     let mut result = match vansoncraft_engine::guard::catch_panic(|| dispatch(b, name, a)) {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => ToolResult::error(format!("{name}: {e}")),
         Err(e) => ToolResult::error(format!("internal error in `{name}`: {e} (please report this bug)")),
     };
+    note_elapsed(&mut result, name, started.elapsed());
     // A call that ran before: the agent learns it got the first reply.
     if keyed.as_ref().is_some_and(|k| k.replayed) {
         result.mark_replayed();
@@ -352,12 +375,39 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
     result
 }
 
+/// A call that takes longer than this is slow: it is logged, and its reply says how long it took.
+const SLOW_CALL: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long the call took (VC-13): `elapsedMs` in the result's `_meta`, never in the data an agent
+/// reads (`document.json`, an inspect it sends back). A slow call ([`SLOW_CALL`]) is logged, and
+/// its reply gets a text block of its own saying so, after the data, so the agent sees it.
+fn note_elapsed(result: &mut ToolResult, name: &str, took: std::time::Duration) {
+    let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+    result.meta.insert("elapsedMs".into(), json!(ms));
+    if took >= SLOW_CALL {
+        log::warn!("`{name}` took {ms} ms");
+        result.content.push(json!({"type": "text", "text": format!("elapsedMs: {ms} (`{name}` took over {} s)", SLOW_CALL.as_secs())}));
+    }
+}
+
 /// `doc_inspect`: the document summary, where the tools act (`backend`) and, when the app keeps
 /// them, the request ids that ran (VC-15).
 fn doc_inspect(b: &mut dyn Backend, a: &Args) -> Result<Value, String> {
     // Only the slicing and scope options reach the command, which validates them.
     let slice: Map<String, Value> = a.iter().filter(|(k, _)| INSPECT_KEYS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
-    let mut v = b.call("document.inspect", Value::Object(slice))?;
+    let summary = match a.get("mode").map(|m| m.as_str()) {
+        None | Some(Some("full")) => false,
+        Some(Some("summary")) if slice.is_empty() => true,
+        Some(Some("summary")) => {
+            return Err(format!(
+                "doc_inspect: mode \"summary\" takes none of {}: they choose what a full inspect lists",
+                slice.keys().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        Some(_) => return Err("doc_inspect: `mode` must be \"full\" or \"summary\"".into()),
+    };
+    let mut v =
+        if summary { inspect_summary(&b.call("document.inspect", json!({"depth": 0}))?) } else { b.call("document.inspect", Value::Object(slice))? };
     // Which backend the document lives in, so an agent can tell a desktop window from an
     // in-process session (F1 in docs/speed/audit.md).
     if let Some(o) = v.as_object_mut() {
@@ -371,9 +421,89 @@ fn doc_inspect(b: &mut dyn Backend, a: &Args) -> Result<Value, String> {
     {
         let recent = r.get("recent").cloned().unwrap_or(json!([]));
         o.insert("lastRequestId".into(), recent.get(0).and_then(|e| e.get("requestId")).cloned().unwrap_or(Value::Null));
-        o.insert("recentRequests".into(), recent);
+        if summary {
+            // A summary stays small (VC-19): the newest few, and how many there are.
+            let all = recent.as_array().cloned().unwrap_or_default();
+            o.insert("recentRequestCount".into(), json!(all.len()));
+            o.insert("recentRequests".into(), Value::Array(all.into_iter().take(SUMMARY_STEPS).collect()));
+        } else {
+            o.insert("recentRequests".into(), recent);
+        }
     }
     Ok(v)
+}
+
+/// Entries a summary lists of each list it shortens ([`inspect_summary`]).
+const SUMMARY_ENTRIES: usize = 20;
+/// The last history steps a summary names.
+const SUMMARY_STEPS: usize = 5;
+
+/// `doc_inspect {mode: "summary"}` (VC-19): `document.inspect` at depth 0 made small whatever the
+/// document holds, so an agent can look before it decides what to list in full (a full inspect of
+/// a few hundred objects is hundreds of KB). It keeps what says what the document is (its uid,
+/// title, file, size, mode, units, tool, revision, paint) and shortens every list:
+/// - `artboards`, `documents` and `layers` (each layer with its `childCount`): the first
+///   [`SUMMARY_ENTRIES`], with `artboardCount`, `documentCount` and `layerCount`;
+/// - `selection`: `{count, ids}` with the first ids, and `selectionBounds`;
+/// - `history`: `{count, last}` with the last [`SUMMARY_STEPS`] steps, and `redoCount`.
+fn inspect_summary(full: &Value) -> Value {
+    let mut out = Map::new();
+    for k in [
+        "documentOpen",
+        "uid",
+        "title",
+        "path",
+        "dirty",
+        "colorMode",
+        "units",
+        "tool",
+        "revision",
+        "objects",
+        "currentLayer",
+        "isolation",
+        "selectionBounds",
+        "paint",
+    ] {
+        if let Some(v) = full.get(k) {
+            out.insert(k.into(), v.clone());
+        }
+    }
+    let first = |k: &str, keep: &[&str]| -> Option<(Value, usize)> {
+        let list = full.get(k)?.as_array()?;
+        let shown = list
+            .iter()
+            .take(SUMMARY_ENTRIES)
+            .map(|e| match e.as_object() {
+                Some(o) if !keep.is_empty() => {
+                    Value::Object(o.iter().filter(|(k, _)| keep.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect())
+                }
+                _ => e.clone(),
+            })
+            .collect();
+        Some((Value::Array(shown), list.len()))
+    };
+    for (k, count, keep) in [
+        ("artboards", "artboardCount", &[][..]),
+        ("documents", "documentCount", &[][..]),
+        ("layers", "layerCount", &["id", "name", "kind", "childCount", "visible", "locked"][..]),
+    ] {
+        if let Some((shown, n)) = first(k, keep) {
+            out.insert(k.into(), shown);
+            out.insert(count.into(), json!(n));
+        }
+    }
+    if let Some(sel) = full.get("selection").and_then(Value::as_array) {
+        out.insert("selection".into(), json!({"count": sel.len(), "ids": sel.iter().take(SUMMARY_ENTRIES).collect::<Vec<_>>()}));
+    }
+    if let Some(steps) = full.get("history").and_then(Value::as_array) {
+        let last: Vec<&Value> = steps.iter().skip(steps.len().saturating_sub(SUMMARY_STEPS)).collect();
+        out.insert("history".into(), json!({"count": steps.len(), "last": last}));
+    }
+    if let Some(redo) = full.get("redo").and_then(Value::as_array) {
+        out.insert("redoCount".into(), json!(redo.len()));
+    }
+    out.insert("mode".into(), json!("summary: lists shortened, no objects; doc_inspect with depth, ids, kind or limit/offset lists them"));
+    Value::Object(out)
 }
 
 /// `open_file`: `app.open`, a file already open said to be (`alreadyOpen`) or read again with
@@ -493,7 +623,10 @@ fn batch_steps(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
     let mut kept_bytes = 0usize;
     // The objects the drawing steps made (#2113).
     let mut created: Vec<Value> = vec![];
+    // Each step's time (VC-13), in the reply's `_meta`.
+    let mut step_ms: Vec<u64> = Vec::new();
     for step in steps {
+        let step_started = std::time::Instant::now();
         let result = vansoncraft_engine::guard::catch_panic(|| {
             let args = step.as_object().ok_or("each step must be an object")?;
             if args.keys().any(|k| k != "id" && k != "params") {
@@ -513,6 +646,9 @@ fn batch_steps(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
                     if args.contains_key("request_id") {
                         return Err("`request_id` goes on command_batch itself, not on its steps".into());
                     }
+                    if args.contains_key("expect_document") {
+                        return Err("`expect_document` goes on command_batch itself, not on its steps".into());
+                    }
                     let made = if id == "draw_path" { draw_path(b, &args)? } else { draw_shape(b, &args)? };
                     if let Some(new) = made.get("id").filter(|v| v.is_u64()) {
                         created.push(new.clone());
@@ -523,6 +659,7 @@ fn batch_steps(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
             }
         })
         .unwrap_or_else(|e| Err(format!("internal error: {e}")));
+        step_ms.push(u64::try_from(step_started.elapsed().as_millis()).unwrap_or(u64::MAX));
         match result {
             Ok(v) => {
                 let entry = json!({"ok": true, "result": v});
@@ -573,6 +710,7 @@ fn batch_steps(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
     }
     let mut r = ToolResult::json(&reply);
     r.is_error = failed > 0;
+    r.meta.insert("steps".into(), json!(step_ms));
     Ok(r)
 }
 
@@ -657,4 +795,26 @@ fn render_preview(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).map_err(|e| format!("encode preview: {e}"))?;
     Ok(image_result(out.get_ref(), json!({"width":img.width(),"height":img.height()})))
+}
+
+#[cfg(test)]
+mod timing_tests {
+    use super::*;
+
+    /// VC-13: the time is in `_meta`, apart from the data; a slow call also says so in a text block
+    /// of its own, after the data.
+    #[test]
+    fn a_call_s_time_goes_in_its_meta_and_a_slow_one_says_so() {
+        let data = json!({"objects": 3});
+        let mut fast = ToolResult::json(&data);
+        note_elapsed(&mut fast, "doc_inspect", std::time::Duration::from_millis(12));
+        assert_eq!(fast.meta["elapsedMs"], 12);
+        assert_eq!(fast.content.len(), 1, "the data alone");
+        assert_eq!(fast.to_value()["_meta"]["elapsedMs"], 12);
+        let mut slow = ToolResult::json(&data);
+        note_elapsed(&mut slow, "export_file", SLOW_CALL + std::time::Duration::from_millis(250));
+        assert_eq!(slow.content.len(), 2);
+        assert_eq!(slow.content[0], fast.content[0], "the data is unchanged");
+        assert!(slow.content[1]["text"].as_str().unwrap().starts_with("elapsedMs: 5250 (`export_file` took over 5 s)"), "{:?}", slow.content);
+    }
 }

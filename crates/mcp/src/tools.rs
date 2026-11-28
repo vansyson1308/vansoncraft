@@ -10,6 +10,8 @@ mod definitions;
 mod dispatch;
 mod handlers;
 
+#[cfg(test)]
+pub(crate) use definitions::PINNED_TOOLS;
 pub use definitions::tool_definitions;
 #[cfg(test)]
 pub(crate) use dispatch::MAX_COMMAND_BATCH_STEPS;
@@ -21,20 +23,27 @@ pub(crate) use dispatch::check_tool_arguments;
 pub struct ToolResult {
     pub content: Vec<Value>,
     pub is_error: bool,
+    /// The result's `_meta` (MCP), apart from the content an agent reads as data: how long the call
+    /// took (`elapsedMs`) and, for `command_batch`, each step's (`steps`) (VC-13).
+    pub meta: Map<String, Value>,
 }
 
 impl ToolResult {
     pub fn text(t: impl Into<String>) -> Self {
-        Self { content: vec![json!({"type": "text", "text": t.into()})], is_error: false }
+        Self { content: vec![json!({"type": "text", "text": t.into()})], is_error: false, meta: Map::new() }
     }
     pub fn json(v: &Value) -> Self {
         Self::text(serde_json::to_string_pretty(v).unwrap_or_default())
     }
     pub fn error(t: impl Into<String>) -> Self {
-        Self { content: vec![json!({"type": "text", "text": t.into()})], is_error: true }
+        Self { content: vec![json!({"type": "text", "text": t.into()})], is_error: true, meta: Map::new() }
     }
     pub fn to_value(&self) -> Value {
-        json!({"content": self.content, "isError": self.is_error})
+        let mut v = json!({"content": self.content, "isError": self.is_error});
+        if !self.meta.is_empty() {
+            v["_meta"] = Value::Object(self.meta.clone());
+        }
+        v
     }
     /// Mark the result as the reply of a call that ran before (VC-15): `replayed: true` in its JSON
     /// text, or a text block saying so when the reply isn't a JSON object.

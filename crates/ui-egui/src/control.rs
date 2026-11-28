@@ -46,6 +46,8 @@
 //!   the host; the document keeps its path. No path → `{dataBase64, format, bytes}` (as headless)
 //! - `wait: true` on `app.save` and `app.export`: the file is written before the reply, even with
 //!   Background Save or Background Export on. A `wait` other than true, false or null is refused
+//! - `expectDocument` on `app.save` and `app.export` (VC-12): checked in the frame that saves, so
+//!   with another document active nothing is written (`features` names `expectDocumentFiles`)
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
@@ -524,8 +526,9 @@ pub fn identity() -> Value {
 
 /// The features [`identity`] names: `idempotencyKey` on any request (VC-15) and `app.requests`;
 /// `reload` and `discardChanges` on `app.open` (VC-10); `fit` on radial gradients (VC-08);
-/// `automationRoots` in `app.identity` (VC-17).
-pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit", "automationRoots"];
+/// `automationRoots` in `app.identity` (VC-17); `expectDocument` on `app.save` and `app.export`
+/// (VC-12).
+pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit", "automationRoots", "expectDocumentFiles"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object
@@ -892,8 +895,13 @@ fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Valu
                 Ok(w) => w == Some(true),
                 Err(e) => return err(e),
             };
+            // The document the client means to save (VC-12), checked in the frame that saves it.
+            if let Err(e) = expected_document(app, &p) {
+                return err(e);
+            }
             if let Some(o) = p.as_object_mut() {
                 o.remove("wait");
+                o.remove("expectDocument");
             }
             // The key check of `document.export` or `document.save` runs before the file is written.
             let checked = if method == "app.export" { "document.export" } else { "document.save" };

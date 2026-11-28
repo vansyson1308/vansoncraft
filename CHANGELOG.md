@@ -49,6 +49,18 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 - **A failed connect says why (VC-03).** On this computer, a refused or timed-out connect now reads "VansonCraft
   isn't running with `--control PORT`", within half a second (Windows retries a closed port for about two
   seconds, which made it a timeout before).
+- **`doc_inspect {mode: "summary"}` (VC-19)**: a few KB whatever the document holds (under 4 KB with 500 objects,
+  where the full inspect is about 450 KB): the document, its artboards and top layers with their counts, the
+  selection's count and first ids, the history's count and last steps, and how to list more.
+- **Paints to pass back (VC-09).** Each node `doc_inspect` lists has `fillPaint` and `strokePaint`: the
+  `paint.setFill` / `paint.setStroke` params that give an object the same paint again (a colour in its own model, a
+  swatch link and its tint, a gradient's stops, placement and freeform points, a pattern's swatch). `fill` and
+  `stroke` stay the labels they were.
+- **How long a call took (VC-13)**: `_meta.elapsedMs` on every reply, and each step's time for `command_batch`. A call
+  over 5 s is logged, and its reply says so in a text block of its own after the data.
+- **`expect_document` on every tool that changes a document or writes it (VC-12)**, not only on the four command
+  tools: the drawing, paint, transform, effect, undo, save and export tools, and the UI gestures. `app.save` and
+  `app.export` check it in the app as they write (`features: expectDocumentFiles`).
 
 - **A tool call retried with its `request_id` runs once (VC-15).** Every MCP tool takes `request_id`.
   - After a lost reply, `doc_inspect` lists the ids that ran (`recentRequests`).
