@@ -898,6 +898,39 @@ fn dialog_set_refuses_a_field_the_dialog_does_not_have() {
     assert_eq!(input_request(&mut app, "ui.dialog.set", json!({"field": "name", "value": "A"}))["error"], "no dialog open");
 }
 
+/// VC-15: a request whose idempotency key came before gets the first reply and runs nothing
+/// again, whichever connection or server process sent it; `app.requests` lists the ids.
+#[test]
+fn a_request_sent_again_with_its_key_runs_once() {
+    let mut app = VansoncraftApp::new(Session::new(), Services::default());
+    app.run("file.new", json!({"width": 200, "height": 200})).unwrap();
+    for x in [0, 20] {
+        app.run("shape.rectangle", json!({"x": x, "y": 0, "width": 5, "height": 5})).unwrap();
+    }
+    let steps = |app: &VansoncraftApp| app.session.active().unwrap().history.undo.len();
+    let before = steps(&app);
+    let undo = json!({"command": "edit.undo", "params": {}, "idempotencyKey": "undo-1#0"});
+    let first = input_request(&mut app, "engine.execute", undo.clone());
+    assert_eq!(first["ok"], true, "{first}");
+    let again = input_request(&mut app, "engine.execute", undo);
+    assert_eq!(again["result"]["replayed"], true, "{again}");
+    assert_eq!(again["result"]["undone"], first["result"]["undone"]);
+    assert_eq!(steps(&app), before - 1, "undone once");
+    // Another key runs.
+    input_request(&mut app, "engine.execute", json!({"command": "edit.undo", "params": {}, "idempotencyKey": "undo-2#0"}));
+    assert_eq!(steps(&app), before - 2);
+    // The key never reaches the command (whose params are checked), and a bad one is refused.
+    let r = input_request(&mut app, "app.save", json!({"path": "", "idempotencyKey": 3}));
+    assert!(r["error"].as_str().unwrap().contains("`idempotencyKey` must be a string"), "{r}");
+    let recent = input_request(&mut app, "app.requests", json!({}));
+    let ids: Vec<&str> = recent["result"]["recent"].as_array().unwrap().iter().filter_map(|e| e["requestId"].as_str()).collect();
+    assert_eq!(ids, ["undo-2", "undo-1"]);
+    // A client asks for the feature before it sends keys.
+    let me = input_request(&mut app, "app.identity", json!({}));
+    let features: Vec<&str> = me["result"]["features"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(features.contains(&"idempotencyKey") && features.contains(&"openReload"), "{me}");
+}
+
 /// VC-10: `app.open` of a file already open says it is (its tab as it is), and with `reload`
 /// reads the file again into that tab as a new document, never dropping unsaved changes unless
 /// told to.

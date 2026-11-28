@@ -513,8 +513,9 @@ pub fn identity() -> Value {
     })
 }
 
-/// The features [`identity`] names: `reload` and `discardChanges` on `app.open` (VC-10).
-pub const FEATURES: &[&str] = &["openReload"];
+/// The features [`identity`] names: `idempotencyKey` on any request (VC-15) and `app.requests`;
+/// `reload` and `discardChanges` on `app.open` (VC-10).
+pub const FEATURES: &[&str] = &["idempotencyKey", "openReload"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object
@@ -569,10 +570,35 @@ fn expected_document(app: &VansoncraftApp, p: &Value) -> Result<(), String> {
     }
 }
 
+/// Answer `req`. A request with an idempotency key (`idempotencyKey`, VC-15) whose key came
+/// before is not run: it gets the first one's reply, marked `replayed`, or, when that reply came
+/// later or was too large to keep, an error saying it ran. Requests are answered one at a time,
+/// so the first one has finished by then; one its caller gave up before it started never ran and
+/// left no key.
 pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlRequest) -> Outcome {
-    let p = &req.params;
+    let mut params = req.params.clone();
+    let key = match vansoncraft_engine::replies::take_key(&mut params) {
+        Ok(key) => key,
+        Err(e) => return err(e),
+    };
+    let Some(key) = key else { return respond(app, ctx, &req.method, &req.params) };
+    let now = crate::clock::now_ms();
+    if let Some(kept) = app.replies.get(&key, now) {
+        return Outcome::Done(kept.replayed());
+    }
+    let outcome = respond(app, ctx, &req.method, &params);
+    match &outcome {
+        Outcome::Done(reply) => app.replies.keep_reply(&key, now, reply),
+        _ => app.replies.keep_ran(&key, now),
+    }
+    outcome
+}
+
+fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Value) -> Outcome {
     let s = |k: &str| p.get(k).and_then(Value::as_str);
-    match req.method.as_str() {
+    match method {
+        // The request ids of the keyed requests kept, newest first (VC-15).
+        "app.requests" => ok(json!({"recent": app.replies.recent(crate::clock::now_ms())})),
         "app.identity" => ok(identity()),
         "engine.execute" | "ui.menu.invoke" | "command" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
@@ -603,7 +629,7 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             let groups: Vec<_> = vansoncraft_tools::TOOL_GROUPS.iter().chain(vansoncraft_tools::addons::GROUPS).copied().collect();
             ok(serde_json::to_value(groups).unwrap_or_default())
         }
-        "ui.pointer" => pointer_events(app, ctx, req),
+        "ui.pointer" => pointer_events(app, ctx, &ControlRequest::new(method, p.clone()).0),
         "ui.key" => {
             let Some(k) = s("key").and_then(key_from) else { return err("unknown or missing `key`") };
             let m = match modifiers(p) {
@@ -634,7 +660,7 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             ctx.request_repaint();
             ok(Value::Null)
         }
-        "ui.click" | "ui.drag" => synthetic_click(app, ctx, req),
+        "ui.click" | "ui.drag" => synthetic_click(app, ctx, &ControlRequest::new(method, p.clone()).0),
         "ui.wheel" => {
             // Mouse wheel notches over screen point (x, y): `dy` up (+) or down, `dx` sideways
             // (`unit: "point"` for trackpad-like points), with modifiers as `ui.click` takes them.
@@ -669,7 +695,7 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             ctx.request_repaint();
             ok(Value::Null)
         }
-        "ui.set" => set_ui(app, req),
+        "ui.set" => set_ui(app, &ControlRequest::new(method, p.clone()).0),
         "ui.dialog.set" => match app.ui.dialog.as_mut() {
             Some(d) => {
                 let fields = match dialog_fields(p) {
@@ -827,7 +853,6 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
             if let Some(o) = p.as_object_mut() {
                 o.remove("wait");
             }
-            let method = req.method.as_str();
             // The key check of `document.export` or `document.save` runs before the file is written.
             let checked = if method == "app.export" { "document.export" } else { "document.save" };
             if let Err(e) = crate::menus::check_params(&app.session, checked, &p) {

@@ -149,6 +149,46 @@ pub(crate) fn supports(b: &dyn Backend, feature: &str) -> bool {
     }
 }
 
+/// `inner` with each request of one tool call keyed by the call's `request_id` (VC-15, ADR
+/// 0002): the n-th request (from 0) carries `idempotencyKey: "<request_id>#<n>"`. A tool call sent
+/// again with the same `request_id` and arguments makes the same requests with the same keys, and
+/// the app (or the headless session) answers each from the first time instead of running it again.
+pub struct Keyed<'a> {
+    pub inner: &'a mut dyn Backend,
+    pub id: String,
+    pub next: usize,
+    /// Whether a request was answered from the first time (`replayed`).
+    pub replayed: bool,
+}
+
+impl Backend for Keyed<'_> {
+    fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        // Who the app is, and which keys it kept, are asked as they are now.
+        if !matches!(method, "app.identity" | "app.requests")
+            && let Some(o) = params.as_object_mut()
+        {
+            o.insert(vansoncraft_engine::replies::KEY.into(), json!(format!("{}#{}", self.id, self.next)));
+            self.next += 1;
+        }
+        let r = self.inner.call(method, params);
+        if let Ok(v) = &r
+            && v.get("replayed").and_then(Value::as_bool) == Some(true)
+        {
+            self.replayed = true;
+        }
+        r
+    }
+    fn has_ui(&self) -> bool {
+        self.inner.has_ui()
+    }
+    fn describe(&self) -> String {
+        self.inner.describe()
+    }
+    fn app(&self) -> Option<Value> {
+        self.inner.app()
+    }
+}
+
 /// A running VansonCraft app, reached through its loopback control port.
 pub struct Remote {
     addr: String,

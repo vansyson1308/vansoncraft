@@ -141,6 +141,16 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             if let Some(o) = v.as_object_mut() {
                 o.insert("backend".into(), backend_info(b));
             }
+            // The request ids the app kept (VC-15): after a lost reply, the agent sees whether its
+            // call ran, and sends the same `request_id` again to get its reply.
+            if crate::backend::supports(b, "idempotencyKey")
+                && let Ok(r) = b.call("app.requests", json!({}))
+                && let Some(o) = v.as_object_mut()
+            {
+                let recent = r.get("recent").cloned().unwrap_or(json!([]));
+                o.insert("lastRequestId".into(), recent.get(0).and_then(|e| e.get("requestId")).cloned().unwrap_or(Value::Null));
+                o.insert("recentRequests".into(), recent);
+            }
             j(v)
         }
         "ui_inspect" | "inspect_ui" => {
@@ -339,12 +349,49 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
         Value::Null => &empty,
         _ => return ToolResult::error("tool arguments must be a JSON object"),
     };
-    let mut b = crate::backend::AgentDefaults { inner: b };
-    match vansoncraft_engine::guard::catch_panic(|| dispatch(&mut b, name, a)) {
+    // The defaults the tools give agents (VC-08), then the keys of `request_id` (VC-15) around them.
+    let mut defaults = crate::backend::AgentDefaults { inner: b };
+    let b: &mut dyn Backend = &mut defaults;
+    // `request_id` (VC-15) is the server's, never the command's: taken out before the tool reads
+    // its arguments, and used to key the requests a tool that changes something makes.
+    let mut a = a.clone();
+    let request_id = match a.remove("request_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(id)) if !id.is_empty() && id.chars().count() <= MAX_REQUEST_ID_CHARS && !id.contains('#') => Some(id),
+        Some(_) => {
+            return ToolResult::error(format!("{name}: `request_id` must be a string of 1 to {MAX_REQUEST_ID_CHARS} characters without `#`"));
+        }
+    };
+    let a = &a;
+    let mut keyed: Option<crate::backend::Keyed> = None;
+    let b: &mut dyn Backend = match request_id {
+        Some(id) if !is_read_only(name) && crate::backend::supports(b, "idempotencyKey") => {
+            keyed = Some(crate::backend::Keyed { inner: b, id, next: 0, replayed: false });
+            match keyed.as_mut() {
+                Some(k) => k,
+                None => return ToolResult::error("internal error: no keyed backend"),
+            }
+        }
+        _ => b,
+    };
+    let mut result = match vansoncraft_engine::guard::catch_panic(|| dispatch(b, name, a)) {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => ToolResult::error(format!("{name}: {e}")),
         Err(e) => ToolResult::error(format!("internal error in `{name}`: {e} (please report this bug)")),
+    };
+    // A call that ran before: the agent learns it got the first reply.
+    if keyed.as_ref().is_some_and(|k| k.replayed) {
+        result.mark_replayed();
     }
+    result
+}
+
+/// The longest `request_id` taken.
+pub(crate) const MAX_REQUEST_ID_CHARS: usize = 128;
+
+/// Is tool `name` one that changes nothing (its `readOnlyHint`)?
+fn is_read_only(name: &str) -> bool {
+    tool_definitions().iter().find(|t| t.get("name").and_then(Value::as_str) == Some(name)).is_some_and(|t| t["annotations"]["readOnlyHint"] == true)
 }
 
 /// Most steps one `command_batch` may hold, and most bytes its kept step results may total.

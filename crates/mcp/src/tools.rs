@@ -36,6 +36,24 @@ impl ToolResult {
     pub fn to_value(&self) -> Value {
         json!({"content": self.content, "isError": self.is_error})
     }
+    /// Mark the result as the reply of a call that ran before (VC-15): `replayed: true` in its JSON
+    /// text, or a text block saying so when the reply isn't a JSON object.
+    pub(crate) fn mark_replayed(&mut self) {
+        let mut marked = false;
+        for block in &mut self.content {
+            let Some(text) = block.get("text").and_then(Value::as_str) else { continue };
+            if let Ok(Value::Object(mut o)) = serde_json::from_str::<Value>(text) {
+                o.insert("replayed".into(), json!(true));
+                block["text"] = json!(serde_json::to_string_pretty(&Value::Object(o)).unwrap_or_default());
+                marked = true;
+                break;
+            }
+        }
+        if !marked {
+            self.content.push(json!({"type": "text", "text": "replayed: this call ran before (same request_id); its first reply is above"}));
+        }
+    }
+
     /// The error's text, when the engine refused the call because a script is running.
     pub(crate) fn script_busy(&self) -> Option<String> {
         let text = self.content.first()?.get("text")?.as_str()?;

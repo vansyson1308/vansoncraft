@@ -1,8 +1,9 @@
-//! Agents that restart or reopen a file: `doc_inspect` with no document open (VC-06) and
-//! `open_file` of a file already open (VC-10).
+//! Agents that lose a reply, restart or reopen a file: `doc_inspect` with no document open
+//! (VC-06), `open_file` of a file already open (VC-10) and `request_id` (VC-15).
 
 use serde_json::{Value, json};
 
+use crate::backend::Backend;
 use crate::{Headless, ToolResult, call_tool};
 
 fn text(r: &ToolResult) -> Value {
@@ -85,4 +86,102 @@ fn open_file_of_an_open_file_says_so_and_reload_reads_the_disk() {
     let other_path = tmp("other.vansoncraft");
     text(&call_tool(&mut other, "save_file", &json!({"path": other_path})));
     assert_eq!(text(&call_tool(&mut h, "open_file", &json!({"path": other_path})))["alreadyOpen"], false);
+}
+
+/// VC-15: a tool call sent again with its `request_id` gets its first reply, marked `replayed`, and
+/// changes nothing again; `doc_inspect` lists the ids that ran.
+#[test]
+fn a_tool_call_sent_again_with_its_request_id_runs_once() {
+    let mut h = Headless::with_document();
+    let rect = json!({"shape": "rect", "x": 10, "y": 10, "width": 20, "height": 20, "request_id": "draw-1"});
+    let first = text(&call_tool(&mut h, "draw_shape", &rect));
+    let after = objects(&h);
+    let again = text(&call_tool(&mut h, "draw_shape", &rect));
+    assert_eq!(again["replayed"], true, "{again}");
+    assert_eq!(again["id"], first["id"]);
+    assert_eq!(objects(&h), after, "drawn once");
+    // An undo whose reply was lost, sent again: one step undone.
+    call_tool(&mut h, "draw_shape", &json!({"shape": "ellipse", "x": 50, "y": 10, "width": 20, "height": 20}));
+    let steps = h.session.doc().unwrap().history.undo.len();
+    text(&call_tool(&mut h, "undo", &json!({"request_id": "undo-7"})));
+    let again = text(&call_tool(&mut h, "undo", &json!({"request_id": "undo-7"})));
+    assert_eq!(again["replayed"], true);
+    assert_eq!(h.session.doc().unwrap().history.undo.len(), steps - 1, "undone once");
+    // Another id runs again.
+    text(&call_tool(&mut h, "undo", &json!({"request_id": "undo-8"})));
+    assert_eq!(h.session.doc().unwrap().history.undo.len(), steps - 2);
+    // doc_inspect lists them, newest first.
+    let r = text(&call_tool(&mut h, "doc_inspect", &json!({"depth": 0})));
+    assert_eq!(r["lastRequestId"], "undo-8", "{r}");
+    let ids: Vec<&str> = r["recentRequests"].as_array().unwrap().iter().filter_map(|e| e["requestId"].as_str()).collect();
+    assert_eq!(ids, ["undo-8", "undo-7", "draw-1"]);
+    // A bad id is refused before anything runs.
+    for bad in [json!("a#1"), json!(""), json!(7), json!("x".repeat(129))] {
+        let e = error(&call_tool(&mut h, "undo", &json!({"request_id": bad})));
+        assert!(e.contains("`request_id` must be"), "{e}");
+    }
+    assert_eq!(h.session.doc().unwrap().history.undo.len(), steps - 2);
+}
+
+/// A stand-in for the desktop app that records each request's params and answers each with a
+/// plain result.
+struct Recorder {
+    seen: Vec<(String, Value)>,
+    features: Value,
+}
+
+impl Backend for Recorder {
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.seen.push((method.to_string(), params));
+        Ok(json!({"undone": "Rectangle"}))
+    }
+    fn has_ui(&self) -> bool {
+        true
+    }
+    fn describe(&self) -> String {
+        "remote".into()
+    }
+    fn app(&self) -> Option<Value> {
+        Some(json!({"name": "VansonCraft", "features": self.features}))
+    }
+}
+
+fn keys(r: &Recorder) -> Vec<Option<String>> {
+    r.seen.iter().map(|(_, p)| p.get("idempotencyKey").and_then(Value::as_str).map(str::to_string)).collect()
+}
+
+/// VC-15: the keys come from the `request_id` alone, so a server process started after a broken
+/// connection sends a retried call with the keys the first one used, and the app, which keeps
+/// them, answers it from the first time.
+#[test]
+fn a_retry_from_a_new_server_process_sends_the_same_keys() {
+    let features = json!(["idempotencyKey", "openReload"]);
+    let mut first = Recorder { seen: vec![], features: features.clone() };
+    let mut second = Recorder { seen: vec![], features };
+    for app in [&mut first, &mut second] {
+        call_tool(app, "undo", &json!({"request_id": "undo-1"}));
+    }
+    assert_eq!(keys(&first), [Some("undo-1#0".to_string())]);
+    assert_eq!(keys(&first), keys(&second));
+    // A read changes nothing and sends no key; neither does a call without request_id.
+    let mut app = Recorder { seen: vec![], features: json!(["idempotencyKey"]) };
+    call_tool(&mut app, "doc_inspect", &json!({"request_id": "look-1"}));
+    call_tool(&mut app, "undo", &json!({}));
+    assert!(keys(&app).iter().all(Option::is_none), "{:?}", app.seen);
+    // An app older than the server, without the feature, gets the params as before.
+    let mut old = Recorder { seen: vec![], features: json!([]) };
+    call_tool(&mut old, "undo", &json!({"request_id": "undo-2"}));
+    assert_eq!(keys(&old), [None]);
+    let e = error(&call_tool(&mut old, "open_file", &json!({"path": tmp("x.vansoncraft"), "reload": true})));
+    assert!(e.contains("older than the server"), "{e}");
+}
+
+#[test]
+fn every_tool_takes_a_request_id_and_those_that_change_something_say_so() {
+    for t in crate::tool_definitions() {
+        let name = t["name"].as_str().unwrap();
+        assert!(t["inputSchema"]["properties"]["request_id"].is_object(), "{name}");
+        let read_only = t["annotations"]["readOnlyHint"] == true;
+        assert_eq!(t["description"].as_str().unwrap().contains("Pass `request_id`"), !read_only, "{name}");
+    }
 }

@@ -21,6 +21,10 @@ pub struct Headless {
     /// The folders its methods may read and write (`--automation-read-root`,
     /// `--automation-write-root`); `None`: anywhere.
     roots: Option<Arc<AutomationRoots>>,
+    /// The replies of requests that carried an idempotency key (VC-15), as the desktop app keeps
+    /// them; `started` is when the session was made, the clock they are kept by.
+    replies: vansoncraft_engine::replies::Replies,
+    started: std::time::Instant,
 }
 
 impl Default for Headless {
@@ -123,7 +127,14 @@ impl Headless {
         // An agent holding an id of an object an undo took away gets "no such object" rather than
         // changing a new object that took its id (F2 in docs/speed/audit.md).
         session.unique_ids = true;
-        Self { session, renderer: Renderer::new(), view: ViewInfo::default(), roots: None }
+        Self {
+            session,
+            renderer: Renderer::new(),
+            view: ViewInfo::default(),
+            roots: None,
+            replies: Default::default(),
+            started: std::time::Instant::now(),
+        }
     }
 
     /// Confine the files every method reads and writes to `roots` ([`file_access`]).
@@ -422,9 +433,30 @@ impl Headless {
 }
 
 impl Backend for Headless {
-    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        // A request with an idempotency key that came before gets the first reply (VC-15), as the
+        // desktop app answers it (`vansoncraft_ui_egui::control::handle`).
+        let key = vansoncraft_engine::replies::take_key(&mut params)?;
+        let now = self.started.elapsed().as_secs_f64() * 1000.0;
+        if let Some(key) = &key
+            && let Some(kept) = self.replies.get(key, now)
+        {
+            let reply = kept.replayed();
+            return match reply.get("ok").and_then(Value::as_bool) {
+                Some(false) => Err(reply.get("error").and_then(Value::as_str).unwrap_or("failed").to_string()),
+                _ => Ok(reply.get("result").cloned().unwrap_or(Value::Null)),
+            };
+        }
         let roots = self.roots.clone();
-        file_access::confine(roots.as_ref(), || self.answer(method, &params))
+        let r = file_access::confine(roots.as_ref(), || self.answer(method, &params));
+        if let Some(key) = &key {
+            let reply = match &r {
+                Ok(v) => json!({"ok": true, "result": v}),
+                Err(e) => json!({"ok": false, "error": e}),
+            };
+            self.replies.keep_reply(key, now, &reply);
+        }
+        r
     }
 
     fn has_ui(&self) -> bool {
@@ -478,6 +510,7 @@ impl Headless {
             "ui.key" => self.key(p),
             "ui.render" | "ui.screenshot" => self.render(p),
             "app.open" => self.open(p),
+            "app.requests" => Ok(json!({"recent": self.replies.recent(self.started.elapsed().as_secs_f64() * 1000.0)})),
             "app.save" => self.save(p),
             "app.export" => self.export(p),
             "app.quit" => Ok(Value::Null),

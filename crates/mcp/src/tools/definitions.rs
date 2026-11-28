@@ -15,6 +15,12 @@ fn string(desc: &str) -> Value {
 /// The arguments `save_file` passes on to `document.save` beside `path`.
 pub(super) const SAVE_FILE_OPTIONS: [&str; 5] = ["compress", "version", "preview", "precision", "options"];
 
+/// What `request_id` is (VC-15, ADR 0002).
+const REQUEST_ID: &str = "An id you pick for this call, unique per call (a counter, a UUID; no `#`). If the reply is lost (the connection broke), call doc_inspect: `recentRequests` lists the ids that ran; send the same call with the same request_id and it doesn't run again: the first reply comes back with `replayed: true`. The desktop app keeps the last 256 for 10 minutes.";
+
+/// Said in the description of each tool that changes something.
+const REQUEST_ID_HINT: &str = "Pass `request_id` so that a retry after a lost reply runs once.";
+
 /// The arguments `doc_inspect` / `inspect_document` pass on to `document.inspect`.
 pub(super) const INSPECT_KEYS: [&str; 6] = ["depth", "childLimit", "ids", "kind", "limit", "offset"];
 
@@ -79,9 +85,14 @@ fn save_extensions() -> Vec<&'static str> {
     SAVE_FORMATS.iter().filter_map(|id| format(id)?.extensions.first().copied()).collect()
 }
 
-fn tool(name: &str, title: &str, desc: &str, schema: Value, read_only: bool) -> Value {
+fn tool(name: &str, title: &str, desc: &str, mut schema: Value, read_only: bool) -> Value {
     let writes_file = matches!(name, "screenshot" | "save_file" | "export");
     let read_only = read_only && !writes_file;
+    // Every tool takes a `request_id` (VC-15); one that changes something uses it.
+    if let Some(props) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        props.insert("request_id".into(), json!({"type": "string", "maxLength": 128, "description": REQUEST_ID}));
+    }
+    let desc = if read_only { desc.to_string() } else { format!("{desc} {REQUEST_ID_HINT}") };
     json!({
         "name": name,
         "title": title,
@@ -128,7 +139,7 @@ pub fn tool_definitions() -> Vec<Value> {
         tool(
             "doc_inspect",
             "Inspect document",
-            "Summary of the active document, including artboards, layer tree, selection and history. A node below full opacity reports `opacity` as a 0–1 fraction and `opacityPct` in the 0–100 % scale the drawing tools and object.setProps take: pass `opacityPct` back, never `opacity`. On a large document scope it: depth 0 for the layer skeleton, ids for just those nodes, kind for every node of one kind, limit/offset to page. `uid` names the document (unique while the server or app runs) and `backend` says where the tools act: kind \"remote\" is a running desktop app (desktopWindow: true), \"headless\" an in-process session no window shows. inspect_document returns the same summary.",
+            "Summary of the active document, including artboards, layer tree, selection and history. A node below full opacity reports `opacity` as a 0–1 fraction and `opacityPct` in the 0–100 % scale the drawing tools and object.setProps take: pass `opacityPct` back, never `opacity`. On a large document scope it: depth 0 for the layer skeleton, ids for just those nodes, kind for every node of one kind, limit/offset to page. `uid` names the document (unique while the server or app runs) and `backend` says where the tools act: kind \"remote\" is a running desktop app (desktopWindow: true), \"headless\" an in-process session no window shows. `documents` lists the open documents ({uid, title, path, dirty, active}); with none open the reply is `documentOpen: false`, `documents: []` and `backend`, so it always answers. `lastRequestId` and `recentRequests` ({requestId, calls, ok, agoMs}, newest first) list the request_ids of calls that ran: after a lost reply, look for yours, then send the call again with it. inspect_document returns the same summary.",
             obj(inspect_props(), &[]),
             true,
         ),
