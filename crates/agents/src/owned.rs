@@ -133,6 +133,18 @@ pub fn write(path: &Path, entries: &[Owned]) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
     }
+    // The entries replaced may hold secrets (an `env` with API keys): the record is owner-only.
+    // Made so before anything is written in it; `write_atomic` keeps a file's permissions.
+    #[cfg(unix)]
+    if !path.exists() {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| format!("can't write {}: {e}", path.display()))?;
+    }
     vansoncraft_format::write_atomic(path, text.as_bytes()).map_err(|e| format!("can't write {}: {e}", path.display()))
 }
 
@@ -145,15 +157,16 @@ pub fn remember(path: &Path, report: &Report) -> Result<(), String> {
     if !matches!(report.done, Done::Added | Done::Replaced) {
         return Ok(());
     }
-    let mut entries: Vec<Owned> = read(path)?.into_iter().filter(|o| !(o.client == report.client && o.settings == report.settings)).collect();
+    let (same, mut entries): (Vec<Owned>, Vec<Owned>) =
+        read(path)?.into_iter().partition(|o| o.client == report.client && o.settings == report.settings);
+    // The entry replaced was VansonCraft's own, recorded before: what that one replaced is what
+    // uninstalling puts back, not VansonCraft's older entry.
+    let previous = match (same.last(), &report.previous) {
+        (Some(old), Some(p)) if entry_hash(p) == old.sha256 => old.previous.clone(),
+        _ => report.previous.clone(),
+    };
     let by_program = matches!(report.via, Via::Program(_));
-    entries.push(Owned {
-        client: report.client,
-        settings: report.settings.clone(),
-        sha256: entry_hash(entry),
-        by_program,
-        previous: report.previous.clone(),
-    });
+    entries.push(Owned { client: report.client, settings: report.settings.clone(), sha256: entry_hash(entry), by_program, previous });
     // The newest are kept.
     let extra = entries.len().saturating_sub(MAX_ENTRIES);
     entries.drain(..extra);
@@ -200,8 +213,16 @@ fn disconnect_one(owned: &Owned, places: &Places) -> Result<Report, String> {
         return Ok(Report { entry: Some(now), ..report(Done::LeftChanged) });
     }
     if let Some(previous) = &owned.previous {
-        let backup = crate::restore_entry(owned.client, &owned.settings, previous)?;
-        return Ok(Report { backup, entry: Some(previous.clone()), ..report(Done::Restored) });
+        if crate::can_restore(owned.client, previous) {
+            let backup = crate::restore_entry(owned.client, &owned.settings, previous)?;
+            return Ok(Report { backup, entry: Some(previous.clone()), ..report(Done::Restored) });
+        }
+        // An entry this file can't be given back as text (a Codex table with more than a command
+        // and its arguments): VansonCraft's is removed, and the earlier one is in the backups.
+        let backup = crate::write_settings(owned.client, &owned.settings, None)?;
+        let mut r = Report { backup, ..report(Done::Removed) };
+        r.notes.push(format!("the `{}` entry it had replaced is in the backups beside {}", crate::NAME, owned.settings.display()));
+        return Ok(r);
     }
     // Removed the way it was written. The record names the file written, which may not be
     // where `places` looks now: then the file is edited.

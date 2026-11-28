@@ -192,13 +192,16 @@ fn open_after(line: &str, mut open: Option<Multi>) -> Option<Multi> {
     while let Some(&c) = b.get(i) {
         match open {
             Some(Multi::Basic) if c == b'\\' => i += 2,
+            // A closing run may be up to five quotes: the first two belong to the string.
             Some(Multi::Basic) if at(i, b"\"\"\"") => {
                 open = None;
                 i += 3;
+                i += b.get(i..).map_or(0, |r| r.iter().take(2).take_while(|q| **q == b'"').count());
             }
             Some(Multi::Literal) if at(i, b"'''") => {
                 open = None;
                 i += 3;
+                i += b.get(i..).map_or(0, |r| r.iter().take(2).take_while(|q| **q == b'\'').count());
             }
             Some(_) => i += 1,
             None if c == b'#' => return None,
@@ -290,6 +293,8 @@ mod tests {
         let after = set(before, "vansoncraft", &s).unwrap().unwrap();
         assert!(after.ends_with("]\n# keep this note\n# and this\n"), "{after}");
         let quoted = "title = \"a \\\" \\\"\\\"\\\" b\"\n[mcp_servers.vansoncraft]\ncommand = \"old\"\n";
+        let runs = "a = [\"\"\"x\"\"\"\", '''y''''']\n[mcp_servers.vansoncraft]\ncommand = \"old\"\n";
+        assert!(set(runs, "vansoncraft", &s).unwrap().unwrap().starts_with("a = ["), "a closing run of four or five quotes closes the string");
         assert!(set(quoted, "vansoncraft", &s).unwrap().unwrap().starts_with("title = "));
     }
 

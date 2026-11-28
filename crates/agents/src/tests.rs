@@ -272,3 +272,49 @@ fn a_record_it_cannot_read_is_never_written_over() {
     assert!(disconnect_owned(&record, &p)[0].is_err(), "and nothing is removed on uninstall");
     assert!(read_entry(Client::ClaudeDesktop, &p.settings_file(Client::ClaudeDesktop).unwrap()).unwrap().is_some());
 }
+
+#[test]
+fn applying_twice_keeps_what_the_first_entry_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    let record = record_path(&p).unwrap();
+    std::fs::create_dir_all(p.claude_desktop_folder().unwrap()).unwrap();
+    let f = p.settings_file(Client::ClaudeDesktop).unwrap();
+    // No entry first; VansonCraft's, then VansonCraft's on another port.
+    remember(&record, &connect(Client::ClaudeDesktop, &entry(), &p).unwrap()).unwrap();
+    let again = connect(Client::ClaudeDesktop, &Entry::desktop(Path::new("/opt/vansoncraft/bin/vansoncraft-cli"), 7980), &p).unwrap();
+    assert_eq!(again.done, Done::Replaced);
+    remember(&record, &again).unwrap();
+    assert_eq!(read_record(&record).unwrap()[0].previous, None, "VansonCraft's own older entry is not what it replaced");
+    let reports: Vec<Report> = disconnect_owned(&record, &p).into_iter().map(Result::unwrap).collect();
+    assert_eq!(reports[0].done, Done::Removed);
+    assert_eq!(read_entry(Client::ClaudeDesktop, &f).unwrap(), None, "nothing of VansonCraft's left");
+}
+
+#[test]
+fn a_codex_entry_it_cannot_write_back_is_removed_with_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    let record = record_path(&p).unwrap();
+    let f = p.settings_file(Client::Codex).unwrap();
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(&f, "[mcp_servers.vansoncraft]\ncommand = \"old\"\nstartup_timeout_sec = 30\n").unwrap();
+    remember(&record, &connect(Client::Codex, &entry(), &p).unwrap()).unwrap();
+    let reports: Vec<Report> = disconnect_owned(&record, &p).into_iter().map(Result::unwrap).collect();
+    assert_eq!(reports[0].done, Done::Removed);
+    assert!(reports[0].notes[0].contains("in the backups"), "{:?}", reports[0].notes);
+    assert_eq!(read_entry(Client::Codex, &f).unwrap(), None);
+    assert!(!record.exists(), "done: nothing left recorded");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_record_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    let record = record_path(&p).unwrap();
+    std::fs::create_dir_all(p.claude_desktop_folder().unwrap()).unwrap();
+    remember(&record, &connect(Client::ClaudeDesktop, &entry(), &p).unwrap()).unwrap();
+    assert_eq!(std::fs::metadata(&record).unwrap().permissions().mode() & 0o777, 0o600);
+}

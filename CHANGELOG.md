@@ -54,7 +54,7 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
   Claude Desktop's file, rewritten in `serde_json`'s layout: keys reordered, the byte-order mark, CRLF line ends and
   indentation lost. Now:
   - `setup claude-code --apply` and `setup codex --apply` go through `claude mcp add` / `codex mcp add` when that
-    command is installed and its `--help` shows the syntax used;
+    command is installed and its `mcp add --help` looks like the syntax used;
   - otherwise, and for Claude Desktop, the settings file is edited as text, so only the `vansoncraft` entry changes
     and every other byte stays;
   - each write is atomic (through symlinks, owner-only staging, permissions kept), read back, made again when

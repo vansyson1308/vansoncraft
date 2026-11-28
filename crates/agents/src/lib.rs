@@ -479,6 +479,12 @@ fn command_and_args(v: &Value) -> Option<(String, Vec<String>)> {
     Some((command, args))
 }
 
+/// Whether entry `previous` can be written back into `client`'s settings file: any JSON entry, or
+/// a Codex table of a command and its arguments.
+fn can_restore(client: Client, previous: &Value) -> bool {
+    client.json_path().is_some() || command_and_args(previous).is_some()
+}
+
 /// Put entry `previous` back into `client`'s settings file (uninstalling, [`disconnect_owned`]).
 fn restore_entry(client: Client, settings: &Path, previous: &Value) -> Result<Option<PathBuf>, String> {
     write_value(client, settings, Some(previous), &|now| now == Some(previous))
