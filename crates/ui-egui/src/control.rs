@@ -598,6 +598,7 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
     match app.replies.lookup(&key, call, now) {
         vansoncraft_engine::replies::Lookup::Replay(reply) => return Outcome::Done(reply),
         vansoncraft_engine::replies::Lookup::Mismatch => return err(vansoncraft_engine::replies::MISMATCH),
+        vansoncraft_engine::replies::Lookup::Full => return err(vansoncraft_engine::replies::FULL),
         vansoncraft_engine::replies::Lookup::Run => {}
     }
     let outcome = respond(app, ctx, &req.method, &params);

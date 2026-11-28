@@ -456,11 +456,14 @@ impl Backend for Headless {
                     };
                 }
                 Lookup::Mismatch => return Err(MISMATCH.into()),
+                Lookup::Full => return Err(vansoncraft_engine::replies::FULL.into()),
                 Lookup::Run => {}
             }
         }
         let roots = self.roots.clone();
         let r = file_access::confine(roots.as_ref(), || self.answer(method, &params));
+        // No views here to carry over to a reloaded document's new uid.
+        let _ = self.session.take_renamed_uids();
         if let Some(key) = &key {
             let reply = match &r {
                 Ok(v) => json!({"ok": true, "result": v}),

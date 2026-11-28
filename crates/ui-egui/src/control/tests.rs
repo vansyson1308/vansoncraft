@@ -988,6 +988,13 @@ fn app_open_of_an_open_file_says_so_and_reloads_it_when_asked() {
     let r = input_request(&mut app, "engine.execute", json!({"command": "document.reload", "params": {}}));
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(app.views[0].zoom, 2.0);
+    // A floating window of the document stays open, showing it.
+    app.run("window.arrange.floatInWindow", json!({})).unwrap();
+    app.sync_views();
+    assert_eq!(app.ui.floating.len(), 1, "floated");
+    input_request(&mut app, "engine.execute", json!({"command": "document.reload", "params": {}}));
+    let uid_now = app.session.doc().unwrap().uid;
+    assert!(app.ui.floating.iter().any(|w| w.uid == uid_now), "the window shows the reloaded document");
     // Not while a dialog acts on the document in front (#1694).
     app.ui.dialog = Some(Dialog::new("saveOptions", json!({})));
     let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));

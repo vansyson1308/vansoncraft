@@ -11,8 +11,12 @@ impl VansoncraftApp {
     /// new document gets its saved view.
     pub fn sync_views(&mut self) {
         // A document reloaded in its tab took a new uid: its views and windows go with it first.
+        // A rename a rolled-back batch undid (the old uid is open again) moves nothing.
         for (old, new) in self.session.take_renamed_uids() {
-            self.rekey_document(old, new);
+            let open = |uid: u64| self.session.documents().iter().any(|d| d.uid == uid);
+            if open(new) && !open(old) {
+                self.rekey_document(old, new);
+            }
         }
         let docs = self.session.documents();
         if self.view_uids.len() == self.views.len() && docs.iter().map(|d| d.uid).ne(self.view_uids.iter().copied()) {
