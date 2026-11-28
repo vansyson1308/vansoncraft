@@ -11,6 +11,7 @@ fn places(dir: &Path) -> Places {
         xdg_data_home: Some(dir.join("home/.local/share")),
         path: vec![dir.join("bin")],
         client_programs: false,
+        settings_files: vec![],
     }
 }
 
@@ -111,7 +112,6 @@ fn uninstalling_removes_only_the_entries_written_and_unchanged_since() {
     let reports: Vec<Report> = disconnect_owned(&record, &p).into_iter().map(Result::unwrap).collect();
     let done: Vec<(Client, Done)> = reports.iter().map(|r| (r.client, r.done)).collect();
     assert_eq!(done, [(Client::ClaudeDesktop, Done::Removed), (Client::Codex, Done::LeftChanged)]);
-    assert!(reports[1].notes[0].contains("changed after VansonCraft wrote it"));
     assert_eq!(read_entry(Client::ClaudeDesktop, &p.settings_file(Client::ClaudeDesktop).unwrap()).unwrap(), None);
     assert_eq!(std::fs::read_to_string(&codex).unwrap(), changed, "left as the user made it");
     assert!(read_entry(Client::ClaudeCode, &p.settings_file(Client::ClaudeCode).unwrap()).unwrap().is_some(), "the user's own entry stays");
@@ -188,4 +188,24 @@ fn a_command_line_whose_help_does_not_show_the_syntax_is_not_used() {
     assert_eq!((r.done, &r.via), (Done::Added, &Via::File), "the file is edited instead");
     let log = std::fs::read_to_string(dir.path().join("claude.log")).unwrap();
     assert_eq!(log.lines().count(), 1, "only asked for its help: {log}");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_entry_written_in_the_file_is_removed_from_the_file_even_when_the_client_s_program_is_installed() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("home")).unwrap();
+    fake_claude(dir.path(), "Usage: claude mcp add --scope <scope> --transport <transport>");
+    let settings = dir.path().join("home/.claude.json");
+    let before = "{\n  \"mcpServers\": {\n    \"files\": {}\n  }\n}\n";
+    std::fs::write(&settings, before).unwrap();
+    let by_file = places(dir.path());
+    let record = record_path(&by_file).unwrap();
+    remember(&record, &connect(Client::ClaudeCode, &entry(), &by_file).unwrap()).unwrap();
+    assert!(!read_record(&record)[0].by_program);
+    let with_program = Places { client_programs: true, ..places(dir.path()) };
+    let reports: Vec<Report> = disconnect_owned(&record, &with_program).into_iter().map(Result::unwrap).collect();
+    assert_eq!((reports[0].done, &reports[0].via), (Done::Removed, &Via::File));
+    assert_eq!(std::fs::read_to_string(&settings).unwrap(), before, "byte for byte");
+    assert!(!dir.path().join("claude.log").exists(), "claude was never run");
 }

@@ -24,6 +24,9 @@ pub struct Owned {
     pub client: Client,
     pub settings: PathBuf,
     pub sha256: String,
+    /// Written through the client's own command line (else by editing the file): it is removed
+    /// the same way, so a file edited in place goes back to what it was.
+    pub by_program: bool,
 }
 
 /// The record file: `%LOCALAPPDATA%\VansonCraft\connected-clients.json` on Windows,
@@ -80,6 +83,7 @@ pub fn read(path: &Path) -> Vec<Owned> {
                 client: Client::from_id(e.get("client")?.as_str()?)?,
                 settings: PathBuf::from(e.get("settings")?.as_str()?),
                 sha256: e.get("sha256")?.as_str()?.to_string(),
+                by_program: e.get("via").and_then(Value::as_str) == Some("program"),
             })
         })
         .collect()
@@ -93,8 +97,10 @@ pub fn write(path: &Path, entries: &[Owned]) -> Result<(), String> {
             _ => Ok(()),
         };
     }
-    let list: Vec<Value> =
-        entries.iter().map(|o| json!({"client": o.client.id(), "settings": o.settings.display().to_string(), "sha256": o.sha256})).collect();
+    let list: Vec<Value> = entries
+        .iter()
+        .map(|o| json!({"client": o.client.id(), "settings": o.settings.display().to_string(), "sha256": o.sha256, "via": if o.by_program { "program" } else { "file" }}))
+        .collect();
     let text = serde_json::to_string_pretty(&json!({"version": 1, "entries": list})).map_err(|e| e.to_string())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
@@ -112,7 +118,8 @@ pub fn remember(path: &Path, report: &Report) -> Result<(), String> {
         return Ok(());
     }
     let mut entries: Vec<Owned> = read(path).into_iter().filter(|o| !(o.client == report.client && o.settings == report.settings)).collect();
-    entries.push(Owned { client: report.client, settings: report.settings.clone(), sha256: entry_hash(entry) });
+    let by_program = matches!(report.via, Via::Program(_));
+    entries.push(Owned { client: report.client, settings: report.settings.clone(), sha256: entry_hash(entry), by_program });
     write(path, &entries)
 }
 
@@ -140,23 +147,14 @@ fn disconnect_one(owned: &Owned, places: &Places) -> Result<Report, String> {
         |done| Report { client: owned.client, settings: owned.settings.clone(), done, via: Via::File, backup: None, entry: None, notes: vec![] };
     let Some(now) = crate::read_entry(owned.client, &owned.settings)? else { return Ok(report(Done::Absent)) };
     if entry_hash(&now) != owned.sha256 {
-        let mut r = report(Done::LeftChanged);
-        r.entry = Some(now);
-        r.notes.push(format!(
-            "{}'s `{}` entry was changed after VansonCraft wrote it, so it was left in {}",
-            owned.client.label(),
-            crate::NAME,
-            owned.settings.display()
-        ));
-        return Ok(r);
+        // The user's now: left as it is.
+        return Ok(Report { entry: Some(now), ..report(Done::LeftChanged) });
     }
-    // The record names the file written, which may not be where `places` looks now.
-    let at = Places {
-        client_programs: places.client_programs && places.settings_file(owned.client).as_deref() == Some(owned.settings.as_path()),
-        ..places.clone()
-    };
-    if at.client_programs {
-        return crate::disconnect(owned.client, &at);
+    // Removed the way it was written. The record names the file written, which may not be
+    // where `places` looks now: then the file is edited.
+    let same_file = places.settings_file(owned.client).as_deref() == Some(owned.settings.as_path());
+    if owned.by_program && places.client_programs && same_file {
+        return crate::disconnect(owned.client, places);
     }
     let backup = crate::write_settings(owned.client, &owned.settings, None)?;
     Ok(Report { backup, ..report(Done::Removed) })

@@ -110,6 +110,10 @@ pub struct Places {
     pub path: Vec<PathBuf>,
     /// Use the clients' own command lines when they are installed.
     pub client_programs: bool,
+    /// Settings files named instead of the usual ones (`setup --config FILE`). A client whose
+    /// file is named is changed in that file, never through its own command line, which would
+    /// change its usual one.
+    pub settings_files: Vec<(Client, PathBuf)>,
 }
 
 impl Places {
@@ -124,6 +128,7 @@ impl Places {
             xdg_data_home: env("XDG_DATA_HOME"),
             path: std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default(),
             client_programs: true,
+            settings_files: vec![],
         }
     }
 
@@ -136,6 +141,9 @@ impl Places {
     /// - Codex: `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`.
     pub fn settings_file(&self, client: Client) -> Option<PathBuf> {
         const FILE: &str = "claude_desktop_config.json";
+        if let Some((_, named)) = self.settings_files.iter().find(|(c, _)| *c == client) {
+            return Some(named.clone());
+        }
         match client {
             Client::ClaudeDesktop => self.claude_desktop_folder().map(|d| d.join(FILE)),
             Client::ClaudeCode => self.home.as_ref().map(|h| h.join(".claude.json")),
@@ -357,7 +365,7 @@ pub fn runs_vansoncraft(v: &Value) -> bool {
 /// The client's own program, when it should make the change: installed, wanted, and its `--help`
 /// shows the syntax used.
 fn program_for(client: Client, places: &Places) -> Option<PathBuf> {
-    if !places.client_programs {
+    if !places.client_programs || places.settings_files.iter().any(|(c, _)| *c == client) {
         return None;
     }
     let program = places.find_program(client.program()?)?;

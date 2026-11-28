@@ -6423,13 +6423,13 @@ dependencies = [
 name = "vansoncraft-cli"
 version = "0.25.0"
 dependencies = [
- "chrono",
  "log",
  "objc2-core-foundation",
  "objc2-core-text",
  "serde_json",
  "tempfile",
  "toml",
+ "vansoncraft-agents",
  "vansoncraft-color",
  "vansoncraft-doc",
  "vansoncraft-engine",
