@@ -200,8 +200,8 @@ Nobody has tried them on a Windows 10 or 11 desktop, or on another Linux distrib
    ```powershell
    $cli = "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft-cli.exe"
    & $cli setup claude-desktop --apply   # Claude Desktop: written for you, with a backup
-   & $cli setup claude-code              # Claude Code: prints the `claude mcp add` command to run
-   & $cli setup codex                    # Codex: prints the `codex mcp add` command and the TOML
+   & $cli setup claude-code --apply      # Claude Code: through `claude mcp add`, or its settings edited in place
+   & $cli setup codex --apply            # Codex: through `codex mcp add`, or its config.toml edited in place
    & $cli doctor                         # checks the install, the engine and each client's entry
    ```
 

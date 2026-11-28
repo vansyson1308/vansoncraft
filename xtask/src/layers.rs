@@ -65,6 +65,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("scriptcheck", Class::Standalone),
     ("js", Class::Standalone),
     ("apischema", Class::Standalone),
+    // Writes client settings files with format's atomic writer.
+    ("agents", Class::Layer(4)),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).

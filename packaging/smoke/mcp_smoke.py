@@ -17,8 +17,10 @@ back to a headless session.
 server must report the desktop backend and the app's identity, and its edits must reach that
 window's document.
 
---setup: instead check `setup claude-desktop --apply` (twice: the second run changes nothing) and
-`doctor --json` from the installed copy, with client settings in a home folder of their own.
+--setup: instead check `setup claude-desktop --apply` (twice: the second run changes nothing),
+`setup claude-code|codex --apply --record` editing their files in place (every other byte kept),
+`setup --remove-recorded` (only unchanged entries removed) and `doctor --json` from the installed
+copy, with client settings in a home folder of their own.
 
 Prints one line per check and a JSON report (timings in seconds). Exits 1 on the first failure.
 """
@@ -258,9 +260,11 @@ def desktop(args, report):
     m.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     report["desktop_initialize_s"] = round(time.monotonic() - t0, 3)
     first = m.request("tools/call", {"name": "doc_inspect", "arguments": {}})
-    if first.get("isError"):
-        # The window shows its Home screen: start a document in it, as an agent would.
-        check("no document open" in text_of(first), f"no document open yet: {text_of(first)[:120]}")
+    # The window shows its Home screen: doc_inspect says so (`documentOpen: false`, VC-06, 0.26.0;
+    # 0.25.0 answered with an error), and an agent starts a document in it.
+    none_open = "no document open" in text_of(first) if first.get("isError") else json_of(first).get("documentOpen") is False
+    if first.get("isError") or none_open:
+        check(none_open, f"no document open yet: {text_of(first)[:120]}")
         m.tool("command_run", {"id": "file.new", "params": {"width": 600, "height": 400}})
     doc = json_of(m.tool("doc_inspect"))
     backend = doc.get("backend", {})
@@ -281,6 +285,43 @@ def desktop(args, report):
     check(code == 0, f"the desktop bridge exited with {code}")
 
 
+def edit_in_place(args, home, env):
+    """VC-04/VC-01: `setup claude-code|codex --apply --record --file` edits each settings file in
+    place (byte-order mark, CRLF, tabs and comments kept), and `setup --remove-recorded` takes out
+    only the entries still as written. The client programs are never run (`--file`)."""
+    run = lambda *a: subprocess.run([args.cli, *a], capture_output=True, timeout=60, env=env)
+    out = lambda r: r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+    code = os.path.join(home, ".claude.json")
+    codex = os.path.join(home, ".codex", "config.toml")
+    os.makedirs(os.path.dirname(codex), exist_ok=True)
+    code_before = "\ufeff{\r\n\t\"numStartups\": 3,\r\n\t\"mcpServers\": {\r\n\t\t\"files\": {\"command\": \"npx\"}\r\n\t}\r\n}\r\n".encode("utf-8")
+    codex_before = b"# mine\nmodel = \"o4\"\n"
+    for path, data in ((code, code_before), (codex, codex_before)):
+        with open(path, "wb") as f:
+            f.write(data)
+    for client, path in (("claude-code", code), ("codex", codex)):
+        r = run("setup", client, "--apply", "--record", "--file")
+        check(r.returncode == 0, f"setup {client} --apply --record --file: {out(r)[:400]}")
+        with open(path, "rb") as f:
+            written = f.read()
+        before = code_before if client == "claude-code" else codex_before
+        check(written.startswith(before[: len(before) - (len(b"\r\n\t}\r\n}\r\n") if client == "claude-code" else 0)]), f"{client}: what was before the entry is unchanged")
+        check(b"vansoncraft" in written and args.cli.encode("utf-8").replace(b"\\", b"") in written.replace(b"\\", b""), f"{client}: the entry runs the installed CLI")
+    with open(code, "rb") as f:
+        check(b"\r\n\t\t\"vansoncraft\": {\r\n\t\t\t" in f.read(), "claude-code: tabs and CRLF kept")
+    # The user changes Codex's entry: uninstalling must leave it.
+    with open(codex, "rb") as f:
+        changed = f.read().replace(b"7979", b"7980")
+    with open(codex, "wb") as f:
+        f.write(changed)
+    r = run("setup", "--remove-recorded")
+    check(r.returncode == 0 and "changed after VansonCraft wrote it" in out(r), f"setup --remove-recorded: {out(r)[:400]}")
+    with open(code, "rb") as f:
+        check(f.read() == code_before, "claude-code: back to the file as it was, byte for byte")
+    with open(codex, "rb") as f:
+        check(f.read() == changed, "codex: the entry the user changed is left")
+
+
 def setup(args, report):
     """`setup claude-desktop --apply` from the installed copy, twice (the second changes nothing),
     then `doctor --json` must find the entry and its program, with the client settings in a home
@@ -290,7 +331,8 @@ def setup(args, report):
     config = os.path.join(home, "claude_desktop_config.json")
     with open(config, "w", encoding="utf-8") as f:
         json.dump({"mcpServers": {"other": {"command": "other-server"}}, "theme": "dark"}, f)
-    env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=home, CODEX_HOME=os.path.join(home, ".codex"))
+    # Every folder setup reads or writes is inside `home`, the record of written entries too.
+    env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=home, LOCALAPPDATA=home, XDG_DATA_HOME=os.path.join(home, ".local", "share"), CODEX_HOME=os.path.join(home, ".codex"))
     run = lambda *a: subprocess.run([args.cli, *a], capture_output=True, timeout=60, env=env)
     first = run("setup", "claude-desktop", "--apply", "--config", config)
     check(first.returncode == 0, f"setup claude-desktop --apply: {first.stdout.decode('utf-8', 'replace').strip()[:200]} {first.stderr.decode('utf-8', 'replace')[:300]}")
@@ -307,6 +349,7 @@ def setup(args, report):
         printed = run("setup", client)
         out = printed.stdout.decode("utf-8", "replace")
         check(printed.returncode == 0 and args.cli in out.replace('"', "").replace("'", ""), f"setup {client} prints the command for the installed CLI")
+    edit_in_place(args, home, env)
     # The Claude Desktop file `doctor` reads is the platform's own; point it at this one.
     if sys.platform == "win32":
         os.makedirs(os.path.join(home, "Claude"), exist_ok=True)

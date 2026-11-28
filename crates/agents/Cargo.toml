@@ -1,0 +1,29 @@
+[package]
+name = "vansoncraft-agents"
+description = "Connect AI agents' MCP clients (Claude Desktop, Claude Code, Codex) to VansonCraft, editing their settings as text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Settings files are written as documents are (`write_atomic`): through a symlink to the file it
+# names, from an owner-only staging file, keeping the file's permissions, group and ACL, and
+# copied in when a rename is refused.
+vansoncraft-format = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Codex's config.toml (the same crate the CLI and the desktop app already build).
+toml = "1"
+# The hash of an entry VansonCraft wrote, so that uninstalling removes it only while unchanged
+# (the same crate the PDF reader and plug-ins already build).
+sha2 = { version = "0.10", default-features = false }
+# Backup names (AGENTS.md: time goes through chrono).
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+proptest = { workspace = true }

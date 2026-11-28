@@ -1,6 +1,6 @@
 # Connecting Claude and Codex (Windows first)
 
-> **Status:** 2026-11-13. Written against the clients' official documentation (Sources, at the end).
+> **Status:** 2026-11-28 (`setup --apply` for every client, edits in place; extensions in `doctor`). Written against the clients' official documentation (Sources, at the end).
 > The compatibility matrix says exactly which combinations were run, and when. The first release,
 > [0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0), is out (a pre-release).
 
@@ -47,33 +47,59 @@ Then, in a terminal, from the installed copy (Windows example):
 
 `doctor` checks the program and its version, the desktop app beside it, the headless engine (one
 drawing and preview), what answers on 127.0.0.1:7979, and every client entry that names VansonCraft.
+It also lists Claude Desktop's extensions (the folders of `Claude Extensions` in its settings
+folder), only reading them, and warns when one runs VansonCraft as well as the settings file's
+entry: Claude Desktop would then start two servers.
 
 ## Connect a client (once)
 
-`setup` prints (or, for Claude Desktop, writes) the server entry for **this** installed program, so
-the client never points at a build folder or a temporary download:
+`setup` prints, or with `--apply` writes, the server entry for **this** installed program, so the
+client never points at a build folder or a temporary download:
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft-cli.exe"
 & $cli setup claude-desktop --apply            # desktop mode, written into Claude Desktop's settings
-& $cli setup claude-code                       # prints the `claude mcp add …` command to run
-& $cli setup codex                             # prints the `codex mcp add …` command and the TOML
-& $cli setup codex --headless --folder C:\Art  # headless, reading and writing only in C:\Art
+& $cli setup claude-code --apply               # through `claude mcp add`, or ~/.claude.json edited in place
+& $cli setup codex --apply                     # through `codex mcp add`, or ~/.codex/config.toml edited in place
+& $cli setup codex --headless --folder C:\Art  # prints it: headless, reading and writing only in C:\Art
 ```
 
-- **Claude Desktop:** `--apply` keeps every other server and setting, saves a backup beside the
-  file (`claude_desktop_config.json.vansoncraft-backup-<time>`), writes atomically, replaces an older
-  `vansoncraft` entry instead of adding a second one and does nothing when the entry is already
-  right. `--remove` takes out only that entry. Quit Claude Desktop completely and start it again.
-  The file is `%APPDATA%\Claude\claude_desktop_config.json` (macOS `~/Library/Application
-  Support/Claude/…`); when only the Microsoft Store copy's folder exists, setup uses that one;
-  `--config FILE` names another.
-- **Claude Code:** run the printed `claude mcp add --scope user --transport stdio vansoncraft -- …`
-  (it stores the server in `~/.claude.json`); `claude mcp list` should show it connected. If an
-  entry named `vansoncraft` exists, remove it first with the printed `claude mcp remove` command.
-- **Codex** (CLI, IDE extension, desktop app; they share `~/.codex/config.toml`, on Windows
-  `%USERPROFILE%\.codex`): run the printed `codex mcp add vansoncraft -- …`, or paste the printed
-  `[mcp_servers.vansoncraft]` table. `codex mcp list` should show it.
+Without `--apply`, `setup` prints the entry and the client's own command to run.
+
+- **How `--apply` writes (VC-04):** Claude Code and Codex are changed through their own
+  `claude mcp` / `codex mcp` command when it is installed and its `mcp add --help` looks like the
+  syntax setup uses (Claude Code's names `--scope` and `--transport`, Codex's a `<COMMAND>`);
+  `--file` edits the file instead. Otherwise, and for Claude Desktop, which has no such
+  command, the settings file is edited in place. Only the `vansoncraft` entry changes: every other
+  server and setting, the key order, indentation, line ends, byte-order mark and (in Codex's TOML)
+  comments stay as they were.
+  - A backup is kept beside the file first (`<file>.vansoncraft-backup-<time>`; the newest five).
+  - The file is written atomically, as documents are: through a symlink to the file it names,
+    from an owner-only staging file, keeping its permissions. It is written only if it still
+    holds what was read, then read back. When another program (a running Claude Code) changed it,
+    the change is made again on what that program wrote, a few times at most. A write that lands
+    between the check and the rename is lost; quit the client first to be safe.
+  - When the client's command replaces an entry (`mcp remove`, then `mcp add`) and the add fails,
+    the file is put back as it was.
+  - An older `vansoncraft` entry is replaced, never doubled. Nothing is written when the entry is
+    already right, or when the file can't be read as JSON or TOML.
+  - `--remove` takes out only that entry. Restart the client afterwards (`setup` says how).
+- **Files:**
+  - Claude Desktop: `%APPDATA%\Claude\claude_desktop_config.json` (macOS `~/Library/Application
+    Support/Claude/…`). When only the Microsoft Store copy's folder exists, setup uses that one.
+  - Claude Code: `~/.claude.json` (its user-scope servers; `claude mcp list` should show it
+    connected).
+  - Codex (CLI, IDE extension and desktop app share it): `~/.codex/config.toml`, on Windows
+    `%USERPROFILE%\.codex`, or `$CODEX_HOME`. `codex mcp list` should show it.
+  - `--config FILE` names another file.
+- **Installers:** `--record` remembers each entry written (by its SHA-256), and the entry it
+  replaced, in `%LOCALAPPDATA%\VansonCraft\connected-clients.json` (macOS `~/Library/Application
+  Support/VansonCraft/`, Linux `$XDG_DATA_HOME/vansoncraft/`, else `~/.local/share/vansoncraft/`).
+  `setup --remove-recorded` acts on those entries only while they are still as written: it removes
+  each, or puts back the entry it replaced. An entry changed since is left, and it says so.
+  `--if-installed` skips a client that isn't installed for this user.
+- **Not handled:** a Claude Code whose settings were moved with `CLAUDE_CONFIG_DIR`; use
+  `--config FILE`.
 
 Run `doctor` again afterwards: it reads the three clients' settings and says whether each entry runs
 this program.
@@ -179,11 +205,11 @@ clock ticks about every 16 ms, so its sub-second MCP timings (0.016, 0.031, 0.06
 **Manual steps** for Windows, Claude Desktop and desktop mode:
 1. download the MSI;
 2. run it;
-3. run `setup claude-desktop --apply`;
+3. run `setup claude-desktop --apply` (Claude Code and Codex: `setup claude-code --apply`, `setup codex --apply`);
 4. start the app with `--control 7979`;
 5. restart Claude Desktop.
 
-Claude Code and Codex take the same five steps; their step 3 is running the command `setup` prints. Headless mode has no step 4.
+Claude Code and Codex take the same five steps. Headless mode has no step 4.
 
 ## Prompts to try (Vietnamese)
 
@@ -226,6 +252,7 @@ Read on 2026-11-12 and 2026-11-13:
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | `setup --apply` writes Claude Code's and Codex's entries too, editing every settings file in place (VC-04); `--record` and `--remove-recorded` for installers; `doctor` lists Claude Desktop's extensions (VC-05). |
 | 2026-11-13 | minor | The first release, 0.25.0: its link; the matrix with the release workflow's checks on Windows Server 2025 and Ubuntu 24.04, the public download and the updater; first measurements. |
 | 2026-11-13 | major | For installed packages: install once, `setup`, `doctor`, what an agent checks before downloading; desktop-mode guards; the matrix with the desktop Claude Code run. |
 | 2026-11-12 | major | First version. |

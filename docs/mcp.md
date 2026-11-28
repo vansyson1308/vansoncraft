@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-28 · **Change:** an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-28 · **Change:** `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -18,11 +18,12 @@ With no flag, the server tries `127.0.0.1:7979` and falls back to headless (and 
 stops, saying why, when nothing answers or the answer isn't VansonCraft (another app may hold the port;
 VectorCraft uses 7979 too). Logs go to stderr; stdout carries only protocol messages.
 
-**Set up and check an installed copy:** `vansoncraft-cli setup claude-desktop|claude-code|codex` prints
-(for Claude Desktop, with `--apply`, writes) the server entry for the installed program, and
-`vansoncraft-cli doctor` checks the program, the app beside it, the headless engine, the control port
-and every client entry that names VansonCraft. Step by step, for Windows first:
-[docs/speed/mcp-clients.md](speed/mcp-clients.md).
+**Set up and check an installed copy:** `vansoncraft-cli setup claude-desktop|claude-code|codex` prints,
+or with `--apply` writes, the server entry for the installed program. Claude Code and Codex are changed
+through their own `mcp add` command when it is installed; otherwise the settings file is edited in place,
+and only VansonCraft's entry changes. `vansoncraft-cli doctor` checks the program, the app beside it,
+the headless engine, the control port, every client entry that names VansonCraft and Claude Desktop's
+extensions. Step by step, for Windows first: [docs/speed/mcp-clients.md](speed/mcp-clients.md).
 
 ### Command catalogue (headless vs remote)
 
@@ -87,12 +88,12 @@ The release packages ship `vansoncraft-cli` alongside the desktop app, so no bui
 Let the installed CLI write or print the client entry for itself, then check it:
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft-cli.exe" setup claude-code   # prints `claude mcp add …`
+& "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft-cli.exe" setup claude-code --apply
 & "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft-cli.exe" doctor
 ```
 
 [docs/speed/mcp-clients.md](speed/mcp-clients.md) covers Claude Desktop (`setup claude-desktop --apply`),
-Codex and headless mode.
+Codex, how `--apply` edits each settings file, and headless mode.
 
 For a live session, start the installed app with the control port before the MCP client starts the server:
 
