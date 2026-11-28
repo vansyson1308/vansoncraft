@@ -31,6 +31,18 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 ### Added
 
+- **The MCP server starts VansonCraft when an agent needs it (VC-17).** `vansoncraft-cli mcp --connect ADDR
+  --launch` starts whether or not the app runs. The first tool call starts the desktop app beside it, confined to
+  `--folder DIR` (default `Documents/VansonCraft`), and waits up to 20 s.
+  - When VansonCraft is already open without the control port, its window asks "Let an AI agent control
+    VansonCraft?" instead of a second window opening. Only the person can allow it.
+  - An app on the port that may reach files outside the folder is refused.
+  - `app.identity` reports `automationRoots`.
+  - `--no-launch` keeps the old behaviour. ([ADR 0003](docs/adr/0003-launch-the-app.md))
+- **A failed connect says why (VC-03).** On this computer, a refused or timed-out connect now reads "VansonCraft
+  isn't running with `--control PORT`", within half a second (Windows retries a closed port for about two
+  seconds, which made it a timeout before).
+
 - **A tool call retried with its `request_id` runs once (VC-15).** Every MCP tool takes `request_id`.
   - After a lost reply, `doc_inspect` lists the ids that ran (`recentRequests`).
   - The same call sent again with the same id gets its first reply (`replayed: true`) instead of running

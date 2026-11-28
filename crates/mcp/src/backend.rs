@@ -20,6 +20,12 @@ pub trait Backend {
     fn app(&self) -> Option<Value> {
         None
     }
+    /// Get ready for a tool call before it is looked at: a backend that starts the app when it is
+    /// needed ([`crate::Launching`]) connects here, so that the call is shaped for the app it
+    /// reaches (its `features`). Nothing to do for the others.
+    fn prepare(&mut self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// `inner` with every command it runs pinned to the document `uid` (MCP `expect_document`): each
@@ -54,6 +60,9 @@ impl Backend for Pinned<'_> {
     }
     fn app(&self) -> Option<Value> {
         self.inner.app()
+    }
+    fn prepare(&mut self) -> Result<(), String> {
+        self.inner.prepare()
     }
 }
 
@@ -92,6 +101,9 @@ impl Backend for AgentDefaults<'_> {
     }
     fn app(&self) -> Option<Value> {
         self.inner.app()
+    }
+    fn prepare(&mut self) -> Result<(), String> {
+        self.inner.prepare()
     }
 }
 
@@ -183,7 +195,42 @@ impl Backend for Keyed<'_> {
     fn app(&self) -> Option<Value> {
         self.inner.app()
     }
+    fn prepare(&mut self) -> Result<(), String> {
+        self.inner.prepare()
+    }
 }
+
+/// Why [`Remote::connect_checked`] couldn't reach VansonCraft (VC-03).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectErrorKind {
+    /// Nothing listens there: on this computer, VansonCraft isn't running with `--control` on
+    /// that port.
+    NothingListens,
+    /// Something answered, but it isn't a VansonCraft that says what it is.
+    NotVansonCraft,
+    /// Anything else (the address doesn't resolve, the network, a refused connection elsewhere).
+    Unreachable,
+}
+
+/// [`Remote::connect_checked`]'s error: its kind, and a message for a person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectError {
+    pub kind: ConnectErrorKind,
+    pub message: String,
+}
+
+impl std::fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// How long a connect to the control port may take on this computer: a listening app accepts at
+/// once, while a closed port is retried by Windows for about two seconds before it gives up, which
+/// the server should not wait for (VC-03).
+const LOOPBACK_CONNECT: Duration = Duration::from_millis(500);
+/// … and elsewhere.
+const NETWORK_CONNECT: Duration = Duration::from_millis(800);
 
 /// A running VansonCraft app, reached through its loopback control port.
 pub struct Remote {
@@ -220,11 +267,17 @@ impl Remote {
     /// default 7979 is also VectorCraft's), and its documents must never be edited by mistake.
     /// An app too old to answer `app.identity` is refused too: it can't check `expectDocument`.
     pub fn connect_verified(addr: &str) -> Result<Self, String> {
-        let mut r = Self::connect(addr).map_err(|e| e.to_string())?;
+        Self::connect_checked(addr).map_err(|e| e.message)
+    }
+
+    /// [`Remote::connect_verified`] with the kind of failure: nothing listening (the app isn't
+    /// running with `--control`), something that isn't VansonCraft, or anything else (VC-03).
+    pub fn connect_checked(addr: &str) -> Result<Self, ConnectError> {
+        let mut r = Self::connect(addr).map_err(|e| connect_error(addr, &e))?;
         r.identity = Some(Value::Null);
-        if let Err(e) = r.verify() {
+        if let Err(message) = r.verify() {
             r.conn = None;
-            return Err(e);
+            return Err(ConnectError { kind: ConnectErrorKind::NotVansonCraft, message });
         }
         Ok(r)
     }
@@ -304,7 +357,8 @@ impl Remote {
         self.conn = None;
         let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {}", self.addr));
         for sa in self.addr.to_socket_addrs()? {
-            match TcpStream::connect_timeout(&sa, Duration::from_millis(800)) {
+            let limit = if sa.ip().is_loopback() { LOOPBACK_CONNECT } else { NETWORK_CONNECT };
+            match TcpStream::connect_timeout(&sa, limit) {
                 Ok(s) => {
                     s.set_nodelay(true).ok();
                     // The app answers within 60 s (its own timeout); leave headroom.
@@ -423,6 +477,23 @@ impl Remote {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("control reply longer than {MAX_REPLY_BYTES} bytes")));
         }
         String::from_utf8(buf).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }
+}
+
+/// What a failed connect to `addr` means. On this computer, a refused connection, or one that
+/// timed out (Windows retries a closed port), is VansonCraft not running with `--control`.
+fn connect_error(addr: &str, e: &std::io::Error) -> ConnectError {
+    use std::io::ErrorKind;
+    let local = addr.to_socket_addrs().is_ok_and(|mut a| a.all(|sa| sa.ip().is_loopback()));
+    let port = addr.rsplit(':').next().unwrap_or("7979");
+    match e.kind() {
+        ErrorKind::ConnectionRefused | ErrorKind::TimedOut if local => ConnectError {
+            kind: ConnectErrorKind::NothingListens,
+            message: format!(
+                "nothing answers on {addr}: VansonCraft isn't running with `--control {port}`. Start it with `vansoncraft --control {port}`, or let the MCP server start it when needed (`mcp --connect {addr} --launch`)"
+            ),
+        },
+        _ => ConnectError { kind: ConnectErrorKind::Unreachable, message: format!("{addr} is not reachable: {e}") },
     }
 }
 

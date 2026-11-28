@@ -6635,3 +6635,11 @@ breakText	Glyphs	Glyph
 	Margin	Lề
 	Box	Khung
 	Swatch	Mẫu màu
+	Let an AI agent control VansonCraft?	Cho phép AI điều khiển VansonCraft?
+	An AI agent asks to draw in this window. VansonCraft will listen for it on port {port} of this computer.	Một agent AI muốn vẽ trong cửa sổ này. VansonCraft sẽ nhận lệnh của agent qua cổng {port} trên máy này.
+	It may open files only in:	Agent chỉ được mở tệp trong:
+	It may save files only in:	Agent chỉ được lưu tệp vào:
+	Allow only if you set up the agent yourself. It can change open documents until VansonCraft is closed.	Chỉ cho phép nếu chính bạn đã cài đặt agent này. Agent có thể sửa các tài liệu đang mở cho đến khi bạn đóng VansonCraft.
+	Allow	Cho phép
+	Don't Allow	Không cho phép
+	none	không có

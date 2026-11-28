@@ -60,7 +60,7 @@ mod windows_cores;
 
 use serde_json::{Value, json};
 use vansoncraft_engine::file_access::{self, AutomationRoots};
-use vansoncraft_mcp::{Backend, DEFAULT_ADDR, Headless, Remote, Server};
+use vansoncraft_mcp::{Backend, DEFAULT_ADDR, Headless, Launch, Launching, Remote, Server};
 
 /// stdout went away. A reader that stopped early (a closed pipe) ends the program quietly, as
 /// ripgrep does; any other write error is reported.
@@ -81,9 +81,15 @@ USAGE:
       Safe Mode is on. Plug-ins stay installed. `--safe-mode mcp` serves a headless session and
       does not take --connect.
 
-  vansoncraft-cli mcp [--connect ADDR | --headless] [--automation-read-root DIR]... [--automation-write-root DIR]... [--allow-plugin-grants]
+  vansoncraft-cli mcp [--connect ADDR [--launch [--folder DIR] | --no-launch] | --headless] [--automation-read-root DIR]... [--automation-write-root DIR]... [--allow-plugin-grants]
       Run the MCP server on stdio. Default: connect to a running app at 127.0.0.1:7979
       (vansoncraft --control 7979), falling back to a headless in-process session.
+      --launch: the server starts whether the app runs or not, and the first tool call that needs
+      it starts the desktop app beside this program (about 20 s at most), with the agent's files
+      only in DIR (--folder; default Documents/VansonCraft in the home folder, made when missing).
+      When VansonCraft is already open without the control port, its window asks the person
+      whether the agent may control it instead of a second window opening. An app on ADDR that
+      may read or write outside DIR is refused. --no-launch (the default) needs the app running.
       --automation-read-root / --automation-write-root confine the files the agent's commands read
       (open, place, relink, library loads…) and write (save, export, package, library saves…) to
       DIR, links followed; each may be given more than once, a path inside any of its folders being
@@ -281,10 +287,12 @@ fn accepting_grants(mut h: Headless, allow: bool) -> Headless {
 /// `mcp`. With `--safe-mode` (`safe_mode`) it serves a headless session: a running app loads its own
 /// plug-ins, so `--connect` is refused and the default does not connect.
 fn mcp(args: &[String], safe_mode: bool) -> Result<(), String> {
-    if help_requested(args, &["--connect", "--automation-read-root", "--automation-write-root"]) {
+    if help_requested(args, &["--connect", "--folder", "--automation-read-root", "--automation-write-root"]) {
         return help();
     }
     let mut connect: Option<String> = None;
+    let (mut launch, mut no_launch) = (false, false);
+    let mut folder: Option<std::path::PathBuf> = None;
     let mut headless = false;
     let mut allow_grants = false;
     let (mut read_roots, mut write_roots): (Vec<String>, Vec<String>) = (vec![], vec![]);
@@ -297,6 +305,9 @@ fn mcp(args: &[String], safe_mode: bool) -> Result<(), String> {
         };
         match flag {
             "--connect" => connect = Some(it.next().cloned().ok_or("--connect needs an address")?),
+            "--launch" => launch = true,
+            "--no-launch" => no_launch = true,
+            "--folder" => folder = Some(std::path::PathBuf::from(it.next().ok_or("--folder needs a folder")?)),
             "--headless" => headless = true,
             "--allow-plugin-grants" => allow_grants = true,
             "--automation-read-root" | "--automation-write-root" => {
@@ -308,6 +319,19 @@ fn mcp(args: &[String], safe_mode: bool) -> Result<(), String> {
     }
     if headless && connect.is_some() {
         return Err("use either --connect or --headless".into());
+    }
+    if launch && no_launch {
+        return Err("use either --launch or --no-launch".into());
+    }
+    if folder.is_some() && !launch {
+        return Err("--folder is for --launch: the folder the agent's files are in".into());
+    }
+    if launch && (headless || safe_mode || allow_grants || !(read_roots.is_empty() && write_roots.is_empty())) {
+        return Err("--launch starts the desktop app: it can't be used with --headless, --safe-mode, --allow-plugin-grants or the automation roots (use --folder)".into());
+    }
+    if launch {
+        let addr = connect.unwrap_or_else(|| DEFAULT_ADDR.to_string());
+        return serve(Box::new(Launching::new(launch_config(&addr, folder)?)), false);
     }
     if allow_grants && connect.is_some() {
         return Err("--allow-plugin-grants applies to the headless server; in a running app a person approves each plug-in".into());
@@ -348,6 +372,12 @@ fn mcp(args: &[String], safe_mode: bool) -> Result<(), String> {
             }
         }
     };
+    serve(backend, fell_back)
+}
+
+/// Serve MCP on stdio with `backend`; `fell_back`: it is the headless session no app on the
+/// default port left.
+fn serve(backend: Box<dyn Backend>, fell_back: bool) -> Result<(), String> {
     eprintln!("vansoncraft-cli: MCP server on stdio ({})", backend.describe());
     // The binary owns the logger, not the library: installing one here keeps an embedder that
     // uses `vansoncraft_mcp` free to bring its own. Silent until a client sends logging/setLevel.
@@ -356,6 +386,46 @@ fn mcp(args: &[String], safe_mode: bool) -> Result<(), String> {
     // The server reads and writes from threads of its own, so it takes the handles, not locks held here.
     let mut server = if fell_back { Server::new(backend).fell_back_from(DEFAULT_ADDR) } else { Server::new(backend) };
     server.serve(std::io::BufReader::new(stdin), std::io::stdout()).map_err(|e| e.to_string())
+}
+
+/// How long a desktop app started for `--launch` has to answer (VC-17).
+const LAUNCH_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// The agent's folder for `--launch` when `--folder` doesn't name one: `Documents/VansonCraft` in
+/// the home folder (`%USERPROFILE%` on Windows).
+pub(crate) fn default_launch_folder() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).filter(|v| !v.is_empty())?;
+    Some(std::path::PathBuf::from(home).join("Documents").join("VansonCraft"))
+}
+
+/// `--launch`'s settings: the folder (made when missing, absolute), and how the desktop app beside
+/// this program is started for the agent.
+fn launch_config(addr: &str, folder: Option<std::path::PathBuf>) -> Result<Launch, String> {
+    let root = folder.or_else(default_launch_folder).ok_or("can't tell where the home folder is: give --folder DIR")?;
+    std::fs::create_dir_all(&root).map_err(|e| format!("can't make the agent's folder {}: {e}", root.display()))?;
+    let root = std::path::absolute(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let port = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).filter(|p| *p != 0).ok_or_else(|| format!("{addr} has no port"))?;
+    let exe = std::env::current_exe().map_err(|e| format!("can't tell where this program is: {e}"))?;
+    let app = exe.with_file_name(if cfg!(windows) { "vansoncraft.exe" } else { "vansoncraft" });
+    let folder = root.clone();
+    let start = move || -> std::io::Result<()> {
+        if !app.is_file() {
+            return Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("there is no desktop app beside this program ({})", app.display())));
+        }
+        std::process::Command::new(&app)
+            .arg("--agent-launch")
+            .args(["--control", &port.to_string()])
+            .arg("--automation-read-root")
+            .arg(&folder)
+            .arg("--automation-write-root")
+            .arg(&folder)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(drop)
+    };
+    Ok(Launch { addr: addr.to_string(), root, wait: LAUNCH_WAIT, start: Box::new(start) })
 }
 
 fn commands() -> Result<(), String> {

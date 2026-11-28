@@ -523,8 +523,9 @@ pub fn identity() -> Value {
 }
 
 /// The features [`identity`] names: `idempotencyKey` on any request (VC-15) and `app.requests`;
-/// `reload` and `discardChanges` on `app.open` (VC-10); `fit` on radial gradients (VC-08).
-pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit"];
+/// `reload` and `discardChanges` on `app.open` (VC-10); `fit` on radial gradients (VC-08);
+/// `automationRoots` in `app.identity` (VC-17).
+pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit", "automationRoots"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object
@@ -618,7 +619,19 @@ fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Valu
     match method {
         // The request ids of the keyed requests kept, newest first (VC-15).
         "app.requests" => ok(json!({"recent": app.replies.recent(crate::clock::now_ms())})),
-        "app.identity" => ok(identity()),
+        "app.identity" => {
+            // The folders control requests read and write (VC-17): `null` when anywhere. A server
+            // started with `--launch` refuses an app that reaches beyond its folder.
+            let mut me = identity();
+            me["automationRoots"] = match &app.automation_roots {
+                Some(r) => {
+                    let (read, write) = r.folders();
+                    json!({"read": read, "write": write})
+                }
+                None => Value::Null,
+            };
+            ok(me)
+        }
         "engine.execute" | "ui.menu.invoke" | "command" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
             if let Err(e) = expected_document(app, p) {

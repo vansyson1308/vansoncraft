@@ -12,6 +12,7 @@ mod drawopts;
 mod exportas;
 mod fileio;
 mod freeform;
+mod launch;
 mod gradient;
 mod limits;
 mod links;

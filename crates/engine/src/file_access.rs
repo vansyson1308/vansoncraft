@@ -94,6 +94,13 @@ impl AutomationRoots {
         Arc::new(Self { read: Vec::new(), write: Vec::new() })
     }
 
+    /// The folders files may be read from and written to, links followed, as `(read, write)`:
+    /// what `app.identity` reports (`automationRoots`, VC-17).
+    pub fn folders(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let shown = |roots: &[Root]| roots.iter().map(|r| r.shown.clone()).collect();
+        (shown(&self.read), shown(&self.write))
+    }
+
     /// May the file or folder at `path` be read (or written)? It must lie inside one of the roots
     /// of that kind. `Err` says why not.
     pub fn check(&self, path: &str, access: Access) -> Result<(), String> {

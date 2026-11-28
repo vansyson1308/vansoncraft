@@ -177,6 +177,8 @@ impl VansoncraftApp {
             automation_roots: None,
             synthetic_frame: false,
             pending_plugin_install: None,
+            pending_agent_control: None,
+            agent_control_answer: None,
             pen_end: Default::default(),
             host_iteration: 0,
             #[cfg(test)]
@@ -206,7 +208,28 @@ impl VansoncraftApp {
     /// against the roots in force, and so does the engine; outside those scopes the person at the
     /// keyboard works as usual.
     pub fn with_automation_roots(mut self, roots: Option<Arc<AutomationRoots>>) -> Self {
-        let Some(roots) = roots else { return self };
+        self.confine_automation(roots);
+        self
+    }
+
+    /// Open the control channel `rx` in a running app, confined to `roots`, as `--control` does at
+    /// start: the person allowed an AI agent to control this window
+    /// ([`Self::take_agent_control_answer`], VC-17). An agent drives the window from now on, so a
+    /// new object never takes the id of one an undo took away.
+    pub fn enable_control(&mut self, rx: Receiver<ControlRequest>, roots: Option<Arc<AutomationRoots>>) {
+        self.control_rx = Some(rx);
+        self.confine_automation(roots);
+        self.session.unique_ids = true;
+    }
+
+    /// Whether the control channel is open.
+    pub fn has_control(&self) -> bool {
+        self.control_rx.is_some()
+    }
+
+    /// [`Self::with_automation_roots`] on a running app.
+    fn confine_automation(&mut self, roots: Option<Arc<AutomationRoots>>) {
+        let Some(roots) = roots else { return };
         self.automation_roots = Some(roots);
         let s = &mut self.services;
         if let Some(read) = s.read.take() {
@@ -232,7 +255,6 @@ impl VansoncraftApp {
                 *service = Some(Box::new(move |p: &str| file_access::check_read(p).and_then(|()| open(p))));
             }
         }
-        self
     }
 }
 

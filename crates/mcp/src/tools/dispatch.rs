@@ -305,6 +305,10 @@ fn named_export_params(a: &Args) -> &'static [&'static str] {
 /// Run one tool. Failures (unknown tool, bad arguments, command errors) come back as an
 /// `isError` result so the model can read and correct them.
 pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
+    // A backend that starts the app when needed connects first, so the call is shaped for it.
+    if let Err(e) = b.prepare() {
+        return ToolResult::error(format!("{name}: {e}"));
+    }
     let empty = Map::new();
     let a = match args {
         Value::Object(o) => o,
