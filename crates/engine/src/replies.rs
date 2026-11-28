@@ -4,18 +4,31 @@
 //! (`<request_id>#<n>`, the n-th control call of the tool call), so a tool call retried after a
 //! lost reply, even from a new server process, runs once.
 //!
+//! - Only what ran is kept: a successful reply, or the note that a request ran whose reply comes
+//!   later. A failed request changed nothing (a command that fails leaves the document as it
+//!   was), so its retry runs again, as its error usually asks (a script was running, another
+//!   document was active).
+//! - A key is kept with a fingerprint of its call (method and params). The same key on another
+//!   call is refused, never answered with the other call's reply.
+//! - The keys of one request id (one tool call) are kept and forgotten together: at most
+//!   [`MAX_REQUESTS`] request ids, [`MAX_BYTES`] of replies and [`KEEP_MS`] after the last of
+//!   them, so a retry never finds part of its call forgotten while the rest is kept.
+//!
 //! Hosts that answer control requests (the desktop app, the MCP server's headless session) keep
 //! one [`Replies`] each, and the time is theirs to give, in milliseconds since any fixed point.
 
 use std::collections::VecDeque;
+use std::hash::{Hash as _, Hasher as _};
 
 use serde_json::{Value, json};
 
 /// The param of a control request that carries its key.
 pub const KEY: &str = "idempotencyKey";
-/// Most keys kept, the oldest forgotten first.
-pub const MAX_KEPT: usize = 256;
-/// How long a key is kept, in milliseconds (10 minutes).
+/// Most request ids kept (tool calls), the one used least recently forgotten first.
+pub const MAX_REQUESTS: usize = 256;
+/// Most bytes of replies kept, all request ids together.
+pub const MAX_BYTES: usize = 64 * 1024 * 1024;
+/// How long a request id is kept after its last request, in milliseconds (10 minutes).
 pub const KEEP_MS: f64 = 600_000.0;
 /// The largest reply kept, as JSON bytes; a larger one is remembered as having run.
 pub const MAX_REPLY_BYTES: usize = 1024 * 1024;
@@ -32,19 +45,37 @@ pub enum Kept {
     Ran,
 }
 
+/// What a keyed request finds ([`Replies::lookup`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Lookup {
+    /// The key is new (or its first request failed): run the request.
+    Run,
+    /// The same call ran with this key: answer with this, and run nothing.
+    Replay(Value),
+    /// The key ran with another call: refuse, and run nothing.
+    Mismatch,
+}
+
 #[derive(Clone, Debug)]
 struct Entry {
     key: String,
-    at_ms: f64,
-    ok: bool,
+    call: u64,
     kept: Kept,
+    bytes: usize,
 }
 
-/// The keys of the last [`MAX_KEPT`] keyed requests of at most [`KEEP_MS`] ago, with what each
-/// one left.
+#[derive(Clone, Debug)]
+struct Request {
+    id: String,
+    last_ms: f64,
+    entries: Vec<Entry>,
+}
+
+/// The request ids of the last keyed requests, each with what its requests left.
 #[derive(Clone, Debug, Default)]
 pub struct Replies {
-    entries: VecDeque<Entry>,
+    requests: VecDeque<Request>,
+    bytes: usize,
 }
 
 /// The key `params` carries, taken out of them: None when there is none. An error when it isn't
@@ -58,72 +89,119 @@ pub fn take_key(params: &mut Value) -> Result<Option<String>, String> {
     }
 }
 
+/// A fingerprint of the call `method` with `params` (the key taken out): the same for the same
+/// call in this process.
+pub fn call_print(method: &str, params: &Value) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    method.hash(&mut h);
+    // Object keys are sorted (serde_json's map), so equal params give equal text.
+    params.to_string().hash(&mut h);
+    h.finish()
+}
+
+/// The error a key used for another call gets.
+pub const MISMATCH: &str = "this request_id was already used for another call: nothing was run; give each call its own request_id (a UUID)";
+
 /// The request id of key `key`: what comes before its last `#` (the MCP tools' `<request_id>#<n>`).
 fn request_id(key: &str) -> &str {
     key.rsplit_once('#').map_or(key, |(id, _)| id)
 }
 
 impl Replies {
-    /// What the request with `key` left, if it is still kept at `now_ms`.
-    pub fn get(&mut self, key: &str, now_ms: f64) -> Option<Kept> {
+    /// What a request with `key` for the call `call` ([`call_print`]) finds at `now_ms`.
+    pub fn lookup(&mut self, key: &str, call: u64, now_ms: f64) -> Lookup {
         self.expire(now_ms);
-        self.entries.iter().find(|e| e.key == key).map(|e| e.kept.clone())
-    }
-
-    /// Keep `reply`, the reply of the request with `key` (`{ok, result|error}` as the host sends
-    /// it), at `now_ms`; one larger than [`MAX_REPLY_BYTES`] is kept as [`Kept::Ran`].
-    pub fn keep_reply(&mut self, key: &str, now_ms: f64, reply: &Value) {
-        let ok = reply.get("ok").and_then(Value::as_bool).unwrap_or(true);
-        let small = serde_json::to_vec(reply).map(|b| b.len() <= MAX_REPLY_BYTES).unwrap_or(false);
-        self.put(key, now_ms, ok, if small { Kept::Reply(reply.clone()) } else { Kept::Ran });
-    }
-
-    /// Note that the request with `key` ran and its reply comes later.
-    pub fn keep_ran(&mut self, key: &str, now_ms: f64) {
-        self.put(key, now_ms, true, Kept::Ran);
-    }
-
-    fn put(&mut self, key: &str, now_ms: f64, ok: bool, kept: Kept) {
-        self.expire(now_ms);
-        self.entries.retain(|e| e.key != key);
-        if self.entries.len() >= MAX_KEPT {
-            self.entries.pop_front();
+        let id = request_id(key);
+        let Some(e) = self.requests.iter().find(|r| r.id == id).and_then(|r| r.entries.iter().find(|e| e.key == key)) else { return Lookup::Run };
+        if e.call != call {
+            return Lookup::Mismatch;
         }
-        self.entries.push_back(Entry { key: key.to_string(), at_ms: now_ms, ok, kept });
+        Lookup::Replay(e.kept.replayed())
+    }
+
+    /// Keep `reply`, the reply of the request with `key` for `call` (`{ok, result|error}` as the
+    /// host sends it), at `now_ms`. A failed one is not kept: nothing ran. One larger than
+    /// [`MAX_REPLY_BYTES`] is kept as [`Kept::Ran`].
+    pub fn keep_reply(&mut self, key: &str, call: u64, now_ms: f64, reply: &Value) {
+        if reply.get("ok").and_then(Value::as_bool) == Some(false) {
+            return;
+        }
+        // Measured without writing it out.
+        let mut size = Counter(0);
+        let small = serde_json::to_writer(&mut size, reply).is_ok() && size.0 <= MAX_REPLY_BYTES;
+        let (kept, bytes) = if small { (Kept::Reply(reply.clone()), size.0) } else { (Kept::Ran, 0) };
+        self.put(key, call, now_ms, kept, bytes);
+    }
+
+    /// Note that the request with `key` for `call` ran and its reply comes later.
+    pub fn keep_ran(&mut self, key: &str, call: u64, now_ms: f64) {
+        self.put(key, call, now_ms, Kept::Ran, 0);
+    }
+
+    fn put(&mut self, key: &str, call: u64, now_ms: f64, kept: Kept, bytes: usize) {
+        self.expire(now_ms);
+        let id = request_id(key);
+        let mut request = match self.requests.iter().position(|r| r.id == id).and_then(|i| self.requests.remove(i)) {
+            Some(r) => r,
+            None => Request { id: id.to_string(), last_ms: now_ms, entries: vec![] },
+        };
+        if let Some(i) = request.entries.iter().position(|e| e.key == key) {
+            let old = request.entries.remove(i);
+            self.bytes = self.bytes.saturating_sub(old.bytes);
+        }
+        request.entries.push(Entry { key: key.to_string(), call, kept, bytes });
+        request.last_ms = now_ms;
+        self.bytes = self.bytes.saturating_add(bytes);
+        // The one used last goes to the back; the front is forgotten first, whole.
+        self.requests.push_back(request);
+        while self.requests.len() > MAX_REQUESTS || (self.bytes > MAX_BYTES && self.requests.len() > 1) {
+            self.forget_oldest();
+        }
+    }
+
+    fn forget_oldest(&mut self) {
+        if let Some(r) = self.requests.pop_front() {
+            self.bytes = self.bytes.saturating_sub(r.entries.iter().map(|e| e.bytes).sum());
+        }
     }
 
     fn expire(&mut self, now_ms: f64) {
         // A clock that went back keeps everything (nothing is older than it says).
-        while self.entries.front().is_some_and(|e| now_ms - e.at_ms > KEEP_MS) {
-            self.entries.pop_front();
+        while self.requests.front().is_some_and(|r| now_ms - r.last_ms > KEEP_MS) {
+            self.forget_oldest();
         }
     }
 
-    /// The request ids of the keys kept, newest first: `{requestId, calls, ok, agoMs}` each, `calls`
-    /// the control requests made under it and `ok` whether they all succeeded.
+    /// The request ids kept, the one used last first: `{requestId, calls, agoMs}` each, `calls`
+    /// the requests made under it that ran.
     pub fn recent(&self, now_ms: f64) -> Value {
-        let mut out: Vec<(String, usize, bool, f64)> = Vec::new();
-        for e in self.entries.iter().rev() {
-            let id = request_id(&e.key);
-            match out.iter_mut().find(|(r, ..)| r == id) {
-                Some(row) => {
-                    row.1 += 1;
-                    row.2 &= e.ok;
-                }
-                None => out.push((id.to_string(), 1, e.ok, e.at_ms)),
-            }
-        }
         Value::Array(
-            out.into_iter()
-                .map(|(id, calls, ok, at)| json!({"requestId": id, "calls": calls, "ok": ok, "agoMs": (now_ms - at).max(0.0).round()}))
+            self.requests
+                .iter()
+                .rev()
+                .map(|r| json!({"requestId": r.id, "calls": r.entries.len(), "agoMs": (now_ms - r.last_ms).max(0.0).round()}))
                 .collect(),
         )
     }
 }
 
+/// Counts the bytes written to it.
+struct Counter(usize);
+
+impl std::io::Write for Counter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 = self.0.saturating_add(buf.len());
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Kept {
     /// The reply to send for a request that came again with the key: the first reply, its
-    /// `result` marked `replayed: true`, or an error saying the request ran and its reply is lost.
+    /// `result` (or itself, when the result isn't an object) marked `replayed: true`, or an
+    /// error saying the request ran and its reply is lost.
     pub fn replayed(&self) -> Value {
         match self {
             Kept::Reply(reply) => {
@@ -142,7 +220,7 @@ impl Kept {
             }
             Kept::Ran => json!({
                 "ok": false,
-                "error": "a request with this idempotency key already ran and its reply was not kept: nothing was run again; call doc_inspect to see the document",
+                "error": "a request with this request_id already ran and its reply was not kept: nothing was run again; call doc_inspect to see the document",
                 "replayed": true,
             }),
         }
@@ -153,46 +231,96 @@ impl Kept {
 mod tests {
     use super::*;
 
+    const UNDO: u64 = 1;
+
+    fn ok() -> Value {
+        json!({"ok": true, "result": {}})
+    }
+
     #[test]
     fn a_key_is_answered_with_its_first_reply_until_it_is_forgotten() {
         let mut r = Replies::default();
         let reply = json!({"ok": true, "result": {"undone": "Rectangle"}});
-        assert_eq!(r.get("a#0", 0.0), None);
-        r.keep_reply("a#0", 0.0, &reply);
-        let again = r.get("a#0", 1000.0).unwrap().replayed();
+        assert_eq!(r.lookup("a#0", UNDO, 0.0), Lookup::Run);
+        r.keep_reply("a#0", UNDO, 0.0, &reply);
+        let Lookup::Replay(again) = r.lookup("a#0", UNDO, 1000.0) else { panic!() };
         assert_eq!(again, json!({"ok": true, "result": {"undone": "Rectangle", "replayed": true}}));
-        // Kept for 10 minutes, then forgotten.
-        assert!(r.get("a#0", KEEP_MS).is_some());
-        assert_eq!(r.get("a#0", KEEP_MS + 1.0), None);
+        // Kept for 10 minutes after its last request, then forgotten.
+        assert!(matches!(r.lookup("a#0", UNDO, KEEP_MS), Lookup::Replay(_)));
+        assert_eq!(r.lookup("a#0", UNDO, KEEP_MS + 1.0), Lookup::Run);
     }
 
     #[test]
-    fn errors_late_and_large_replies_are_never_run_twice() {
+    fn a_failed_request_is_not_kept_and_runs_again() {
         let mut r = Replies::default();
-        r.keep_reply("e#0", 0.0, &json!({"ok": false, "error": "no such object"}));
-        assert_eq!(r.get("e#0", 1.0).unwrap().replayed()["error"], "no such object");
-        r.keep_ran("p#0", 0.0);
-        assert!(r.get("p#0", 1.0).unwrap().replayed()["error"].as_str().unwrap().contains("already ran"));
+        r.keep_reply("e#0", UNDO, 0.0, &json!({"ok": false, "error": "a script is running"}));
+        assert_eq!(r.lookup("e#0", UNDO, 1.0), Lookup::Run);
+    }
+
+    #[test]
+    fn a_key_used_for_another_call_is_refused() {
+        let mut r = Replies::default();
+        r.keep_reply("1#0", call_print("engine.execute", &json!({"command": "shape.rectangle"})), 0.0, &ok());
+        assert_eq!(r.lookup("1#0", call_print("engine.execute", &json!({"command": "edit.undo"})), 1.0), Lookup::Mismatch);
+        assert!(matches!(r.lookup("1#0", call_print("engine.execute", &json!({"command": "shape.rectangle"})), 1.0), Lookup::Replay(_)));
+        assert_ne!(call_print("a", &json!({})), call_print("b", &json!({})));
+    }
+
+    #[test]
+    fn late_and_large_replies_are_never_run_twice() {
+        let mut r = Replies::default();
+        r.keep_ran("p#0", UNDO, 0.0);
+        let Lookup::Replay(again) = r.lookup("p#0", UNDO, 1.0) else { panic!() };
+        assert!(again["error"].as_str().unwrap().contains("already ran"));
         let big = json!({"ok": true, "result": {"png": "x".repeat(MAX_REPLY_BYTES)}});
-        r.keep_reply("big#0", 0.0, &big);
-        assert_eq!(r.get("big#0", 1.0), Some(Kept::Ran));
+        r.keep_reply("big#0", UNDO, 0.0, &big);
+        assert!(matches!(r.lookup("big#0", UNDO, 1.0), Lookup::Replay(v) if v["ok"] == false));
     }
 
     #[test]
-    fn at_most_the_last_keys_are_kept_and_recent_groups_them_by_request() {
+    fn the_keys_of_one_request_id_are_kept_and_forgotten_together() {
         let mut r = Replies::default();
-        for i in 0..MAX_KEPT + 10 {
-            r.keep_reply(&format!("k{i}#0"), i as f64, &json!({"ok": true, "result": {}}));
+        // A batch of 300 steps: every key of its request id kept.
+        for n in 0..300 {
+            r.keep_reply(&format!("batch#{n}"), UNDO, 0.0, &ok());
         }
-        assert_eq!(r.get("k0#0", 300.0), None);
-        assert!(r.get(&format!("k{}#0", MAX_KEPT + 9), 300.0).is_some());
+        assert!(matches!(r.lookup("batch#0", UNDO, 1.0), Lookup::Replay(_)));
+        assert!(matches!(r.lookup("batch#299", UNDO, 1.0), Lookup::Replay(_)));
+        // Other tool calls push it out, whole.
+        for i in 0..MAX_REQUESTS {
+            r.keep_reply(&format!("other-{i}#0"), UNDO, 2.0, &ok());
+        }
+        assert_eq!(r.lookup("batch#0", UNDO, 3.0), Lookup::Run);
+        assert_eq!(r.lookup("batch#299", UNDO, 3.0), Lookup::Run);
+        // A long call isn't forgotten from its first key while it goes on.
         let mut r = Replies::default();
-        r.keep_reply("draw-1#0", 0.0, &json!({"ok": true, "result": {}}));
-        r.keep_reply("draw-1#1", 1.0, &json!({"ok": false, "error": "x"}));
-        r.keep_reply("undo-2#0", 2.0, &json!({"ok": true, "result": {}}));
+        for n in 0..20 {
+            r.keep_reply(&format!("long#{n}"), UNDO, f64::from(n) * KEEP_MS / 10.0, &ok());
+        }
+        assert!(matches!(r.lookup("long#0", UNDO, 2.0 * KEEP_MS), Lookup::Replay(_)));
+    }
+
+    #[test]
+    fn the_bytes_kept_are_bounded() {
+        let mut r = Replies::default();
+        let reply = json!({"ok": true, "result": {"data": "x".repeat(MAX_REPLY_BYTES - 64)}});
+        for i in 0..100 {
+            r.keep_reply(&format!("r{i}#0"), UNDO, 0.0, &reply);
+        }
+        assert!(r.bytes <= MAX_BYTES, "{}", r.bytes);
+        assert_eq!(r.lookup("r0#0", UNDO, 1.0), Lookup::Run, "the oldest went first");
+        assert!(matches!(r.lookup("r99#0", UNDO, 1.0), Lookup::Replay(_)));
+    }
+
+    #[test]
+    fn recent_lists_request_ids_the_one_used_last_first() {
+        let mut r = Replies::default();
+        r.keep_reply("draw-1#0", UNDO, 0.0, &ok());
+        r.keep_reply("draw-1#1", UNDO, 1.0, &ok());
+        r.keep_reply("undo-2#0", UNDO, 2.0, &ok());
         let recent = r.recent(10.0);
         assert_eq!(recent[0]["requestId"], "undo-2");
-        assert_eq!((recent[1]["requestId"].as_str(), recent[1]["calls"].as_u64(), recent[1]["ok"].as_bool()), (Some("draw-1"), Some(2), Some(false)));
+        assert_eq!((recent[1]["requestId"].as_str(), recent[1]["calls"].as_u64()), (Some("draw-1"), Some(2)));
     }
 
     #[test]

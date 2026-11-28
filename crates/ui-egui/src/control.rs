@@ -1,13 +1,19 @@
 //! Programmatic control of the running app (agents, tests, MCP).
 //!
 //! Methods (JSON-lines over the host's transport):
-//! - `app.identity`: `{name: "VansonCraft", appId, version, pid, instance}`, so a client can tell this
-//!   app from another that listens on the same port, and a restart of it (`instance` is new each run)
+//! - `app.identity`: `{name: "VansonCraft", appId, version, pid, instance, features}`, so a client can
+//!   tell this app from another that listens on the same port, and a restart of it (`instance` is
+//!   new each run); `features` names what this app takes that an older one doesn't
+//!   (`idempotencyKey`, `openReload`)
+//! - `idempotencyKey` on any request (VC-15): a request whose key ran before with the same call
+//!   gets that reply, marked `replayed`, and runs nothing; the key on another call is refused
+//!   ([`vansoncraft_engine::replies`]); `app.requests` → `{recent: [{requestId, calls, agoMs}]}`
 //! - `engine.execute {command, params, expectDocument?}` / `ui.menu.invoke {command|id, params,
 //!   expectDocument?}`: run any command; with `expectDocument` (a uid from `document.inspect`) only
 //!   while that document is active, checked in the frame that runs it
 //! - `engine.commands`: engine + UI commands with enablement
-//! - `document.inspect`: document summary; `ui.inspect`: UI state
+//! - `document.inspect`: document summary (`{documentOpen: false, documents: []}` with none open);
+//!   `ui.inspect`: UI state
 //! - `ui.docking`: the panel layout in use, the open flyout, the focused panel and the docking
 //!   controls' rects
 //! - `ui.menu.list`: flattened menu tree
@@ -578,11 +584,12 @@ fn expected_document(app: &VansoncraftApp, p: &Value) -> Result<(), String> {
     }
 }
 
-/// Answer `req`. A request with an idempotency key (`idempotencyKey`, VC-15) whose key came
-/// before is not run: it gets the first one's reply, marked `replayed`, or, when that reply came
-/// later or was too large to keep, an error saying it ran. Requests are answered one at a time,
-/// so the first one has finished by then; one its caller gave up before it started never ran and
-/// left no key.
+/// Answer `req`. A request with an idempotency key (`idempotencyKey`, VC-15) whose key ran
+/// before with the same call is not run again: it gets the first one's reply, marked `replayed`,
+/// or, when that reply came later or was too large to keep, an error saying it ran; the key on
+/// another call is refused. A request that failed left no key (nothing ran), and neither did one
+/// its caller gave up before it started. Requests are answered one at a time, so the first one
+/// has finished by then.
 pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlRequest) -> Outcome {
     let mut params = req.params.clone();
     let key = match vansoncraft_engine::replies::take_key(&mut params) {
@@ -591,13 +598,20 @@ pub fn handle(app: &mut VansoncraftApp, ctx: &egui::Context, req: &ControlReques
     };
     let Some(key) = key else { return respond(app, ctx, &req.method, &req.params) };
     let now = crate::clock::now_ms();
-    if let Some(kept) = app.replies.get(&key, now) {
-        return Outcome::Done(kept.replayed());
+    let call = vansoncraft_engine::replies::call_print(&req.method, &params);
+    match app.replies.lookup(&key, call, now) {
+        vansoncraft_engine::replies::Lookup::Replay(reply) => return Outcome::Done(reply),
+        vansoncraft_engine::replies::Lookup::Mismatch => return err(vansoncraft_engine::replies::MISMATCH),
+        vansoncraft_engine::replies::Lookup::Run => {}
     }
     let outcome = respond(app, ctx, &req.method, &params);
     match &outcome {
-        Outcome::Done(reply) => app.replies.keep_reply(&key, now, reply),
-        _ => app.replies.keep_ran(&key, now),
+        Outcome::Done(reply) => app.replies.keep_reply(&key, call, now, reply),
+        // A tool edit ran; its reply comes once the tool has applied it.
+        Outcome::AfterToolEdit { .. } => app.replies.keep_ran(&key, call, now),
+        // A screenshot may still be refused (too large, too many waiting): taking it again is
+        // harmless, so nothing is kept.
+        Outcome::Screenshot { .. } => {}
     }
     outcome
 }

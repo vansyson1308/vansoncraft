@@ -442,25 +442,26 @@ impl Backend for Headless {
     fn call(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
         // A request with an idempotency key that came before gets the first reply (VC-15), as the
         // desktop app answers it (`vansoncraft_ui_egui::control::handle`).
-        let key = vansoncraft_engine::replies::take_key(&mut params)?;
+        use vansoncraft_engine::replies::{Lookup, MISMATCH, call_print, take_key};
+        let key = take_key(&mut params)?;
         let now = self.started.elapsed().as_secs_f64() * 1000.0;
-        if let Some(key) = &key
-            && let Some(kept) = self.replies.get(key, now)
-        {
-            let reply = kept.replayed();
-            return match reply.get("ok").and_then(Value::as_bool) {
-                Some(false) => Err(reply.get("error").and_then(Value::as_str).unwrap_or("failed").to_string()),
-                _ => Ok(reply.get("result").cloned().unwrap_or(Value::Null)),
-            };
+        let call = call_print(method, &params);
+        if let Some(key) = &key {
+            match self.replies.lookup(key, call, now) {
+                Lookup::Replay(reply) => {
+                    return match reply.get("ok").and_then(Value::as_bool) {
+                        Some(false) => Err(reply.get("error").and_then(Value::as_str).unwrap_or("failed").to_string()),
+                        _ => Ok(reply.get("result").cloned().unwrap_or(Value::Null)),
+                    };
+                }
+                Lookup::Mismatch => return Err(MISMATCH.into()),
+                Lookup::Run => {}
+            }
         }
         let roots = self.roots.clone();
         let r = file_access::confine(roots.as_ref(), || self.answer(method, &params));
-        if let Some(key) = &key {
-            let reply = match &r {
-                Ok(v) => json!({"ok": true, "result": v}),
-                Err(e) => json!({"ok": false, "error": e}),
-            };
-            self.replies.keep_reply(key, now, &reply);
+        if let (Some(key), Ok(v)) = (&key, &r) {
+            self.replies.keep_reply(key, call, now, &json!({"ok": true, "result": v}));
         }
         r
     }

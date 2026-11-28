@@ -1,6 +1,6 @@
 # Control protocol
 
-> **Last updated:** 2026-11-13 · **Change:** `app.identity` (`{name, appId, version, pid, instance}`) and `expectDocument` on `engine.execute` / `ui.menu.invoke`; previously: text style commands take a feature with a value (`"features": ["salt=2"]`), the font's alternate number, and shape runs that differ only in features as one piece of text; previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
+> **Last updated:** 2026-11-28 · **Change:** `idempotencyKey` on any request and `app.requests` (VC-15); `app.identity` names `features`; `app.open {reload, discardChanges}` and `alreadyOpen` (VC-10); `document.inspect` with no document open (VC-06); previously: `app.identity` (`{name, appId, version, pid, instance}`) and `expectDocument` on `engine.execute` / `ui.menu.invoke`; previously: text style commands take a feature with a value (`"features": ["salt=2"]`), the font's alternate number, and shape runs that differ only in features as one piece of text; previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
 
 `vansoncraft --control <port>` listens on `127.0.0.1:<port>` (loopback only). The port must be a number
 from 1 to 65535 (`--control=<port>` works too), given once; otherwise the app prints an error and exits
@@ -32,6 +32,38 @@ that stalls gets the usual error line first);
 persistent clients can send further requests within these bounds, or reconnect after idle expiration.
 These transport budgets are separate from the existing 60-second command-processing wait.
 Transport: `apps/vansoncraft/src/control_server.rs`.
+
+## Requests that run once
+
+A request may carry `idempotencyKey`, a string of 1 to 200 characters (the MCP tools send
+`"<request_id>#<n>"`, the n-th request of a tool call). The app keeps, per request id (what comes
+before the last `#`), the keys of its requests that ran, with their replies and a fingerprint of
+each call (method and params):
+
+- **The same key on the same call is not run again.** The first reply comes back, its `result`
+  marked `replayed: true`.
+- **The same key on another call is refused**, with nothing run.
+- **A request that failed is not kept**: it changed nothing, so it can be sent again and runs.
+- **A tool edit whose reply comes later** is kept as having run. Sent again, it is refused, never
+  run twice.
+- **Screenshots aren't kept.**
+- **Limits.** The keys of one request id are kept and forgotten together:
+  - the last 256 request ids;
+  - 64 MiB of replies;
+  - each request id for 10 minutes after its last request.
+
+`app.requests` → `{recent: [{requestId, calls, agoMs}]}`, the latest first. `app.identity` lists
+`idempotencyKey` in `features`; a client sends keys only to an app that does.
+
+## Opening a file that is already open
+
+`app.open {path}` of a file open in a tab brings that tab to the front as it is:
+`{index, title, format, activated: true, alreadyOpen: true, reloaded: false, uid, dirty, hint}`.
+With `reload: true` the file is read again into that tab as a new document (`document.reload`): a new
+`uid`, the history cleared, the tab's place, views and windows kept. A tab with unsaved changes is
+reloaded only with `discardChanges: true` (the reply says `discardedChanges: true`). A reload is
+refused while a dialog or a drag acts on the document in front. `importer` opens the file with that
+importer, reload or not. `app.identity` lists `openReload` in `features`.
 
 ## Synthetic input budgets
 
@@ -1099,7 +1131,8 @@ hidden tab (whose frames the browser pauses) answers when it is shown again.
 ## Revision history
 
 | Date | Change | Summary |
-|---|---|---|
+|---|---|
+| 2026-11-28 | `idempotencyKey` and `app.requests` (VC-15); `features` in `app.identity`; `app.open {reload, discardChanges}` with `alreadyOpen` (VC-10); `document.inspect` with no document open (VC-06) |---|
 | 2026-11-07 | minor | Documented OpenType feature values in text commands (`"salt=2"`, the font's alternate number) and that runs differing only in features shape as one piece of text. |
 | 2026-10-31 | minor | Confining file access: on Windows a `:` in a name after the drive (an NTFS alternate data stream) is refused with the device names (#3604). |
 | 2026-10-25 | minor | Panel docking on craft-ui's layout: `ui.docking`, the floating and dock parameters, native floating windows. |

@@ -922,9 +922,21 @@ fn a_request_sent_again_with_its_key_runs_once() {
     // The key never reaches the command (whose params are checked), and a bad one is refused.
     let r = input_request(&mut app, "app.save", json!({"path": "", "idempotencyKey": 3}));
     assert!(r["error"].as_str().unwrap().contains("`idempotencyKey` must be a string"), "{r}");
+    // A request that failed left no key: its retry runs (here it fails again, nothing to undo).
+    let empty = json!({"command": "edit.undo", "params": {}, "idempotencyKey": "undo-3#0"});
+    while app.session.active().unwrap().history.undo.len() > 0 {
+        app.run("edit.undo", json!({})).unwrap();
+    }
+    assert_eq!(input_request(&mut app, "engine.execute", empty.clone())["ok"], false);
+    app.run("shape.rectangle", json!({"x": 40, "y": 0, "width": 5, "height": 5})).unwrap();
+    let retried = input_request(&mut app, "engine.execute", empty);
+    assert_eq!((retried["ok"].as_bool(), retried["result"].get("replayed")), (Some(true), None), "{retried}");
+    // The key on another call is refused, and nothing runs.
+    let other = input_request(&mut app, "engine.execute", json!({"command": "edit.redo", "params": {}, "idempotencyKey": "undo-1#0"}));
+    assert!(other["error"].as_str().unwrap().contains("already used for another call"), "{other}");
     let recent = input_request(&mut app, "app.requests", json!({}));
     let ids: Vec<&str> = recent["result"]["recent"].as_array().unwrap().iter().filter_map(|e| e["requestId"].as_str()).collect();
-    assert_eq!(ids, ["undo-2", "undo-1"]);
+    assert_eq!(ids, ["undo-3", "undo-2", "undo-1"]);
     // A client asks for the feature before it sends keys.
     let me = input_request(&mut app, "app.identity", json!({}));
     let features: Vec<&str> = me["result"]["features"].as_array().unwrap().iter().filter_map(Value::as_str).collect();

@@ -185,3 +185,88 @@ fn every_tool_takes_a_request_id_and_those_that_change_something_say_so() {
         assert_eq!(t["description"].as_str().unwrap().contains("Pass `request_id`"), !read_only, "{name}");
     }
 }
+
+/// VC-15: a call that failed ran nothing and is not kept, so its retry runs; the same id on
+/// another call is refused with nothing run.
+#[test]
+fn a_failed_call_runs_again_and_a_reused_id_is_refused() {
+    let mut h = Headless::with_document();
+    // Nothing to undo yet: the call fails and leaves no reply behind.
+    assert!(call_tool(&mut h, "undo", &json!({"request_id": "u-1"})).is_error);
+    call_tool(&mut h, "draw_shape", &json!({"shape": "rect", "x": 0, "y": 0, "width": 5, "height": 5}));
+    let r = text(&call_tool(&mut h, "undo", &json!({"request_id": "u-1"})));
+    assert!(r.get("replayed").is_none(), "it ran: {r}");
+    assert_eq!(objects(&h), 1, "the rectangle was undone");
+    // A counter started again elsewhere: "u-1" on another call.
+    let e = error(&call_tool(&mut h, "draw_shape", &json!({"shape": "rect", "x": 0, "y": 0, "width": 5, "height": 5, "request_id": "u-1"})));
+    assert!(e.contains("already used for another call") && e.contains("nothing was run"), "{e}");
+    assert_eq!(objects(&h), 1);
+    // A step of command_batch takes no request_id of its own.
+    let steps = json!({"steps": [{"id": "draw_shape", "params": {"shape": "rect", "x": 0, "y": 0, "width": 5, "height": 5, "request_id": "s"}}]});
+    let r = call_tool(&mut h, "command_batch", &steps);
+    assert!(r.content[0]["text"].as_str().unwrap().contains("goes on command_batch itself"), "{r:?}");
+}
+
+/// An app older than the server answers a file already open with `activated: true` only: the
+/// reply still says it was already open.
+#[test]
+fn an_older_apps_already_open_reply_says_so() {
+    struct Old;
+    impl Backend for Old {
+        fn call(&mut self, _: &str, _: Value) -> Result<Value, String> {
+            Ok(json!({"index": 0, "title": "a.vansoncraft", "activated": true}))
+        }
+        fn has_ui(&self) -> bool {
+            true
+        }
+        fn describe(&self) -> String {
+            "remote".into()
+        }
+        fn app(&self) -> Option<Value> {
+            Some(json!({"name": "VansonCraft", "version": "0.25.0"}))
+        }
+    }
+    assert_eq!(text(&call_tool(&mut Old, "open_file", &json!({"path": tmp("a.vansoncraft")})))["alreadyOpen"], true);
+}
+
+/// VC-06: after the desktop app restarted, every change is refused until the agent inspects the
+/// new launch; a launch with no document open answers that inspect, and the agent goes on.
+#[test]
+fn a_restarted_app_with_no_document_open_can_be_inspected_and_used() {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    std::thread::spawn(move || {
+        for (launch, calls) in [("first", 1), ("second", usize::MAX)] {
+            let Ok((stream, _)) = listener.accept() else { return };
+            let mut out = stream.try_clone().unwrap();
+            let mut answered = 0;
+            for line in BufReader::new(stream).lines() {
+                let Ok(line) = line else { break };
+                let msg: Value = serde_json::from_str(&line).unwrap();
+                let result = match msg["method"].as_str() {
+                    Some("app.identity") => {
+                        json!({"name": "VansonCraft", "version": "9.9.9", "pid": 1, "instance": launch, "features": ["openReload"]})
+                    }
+                    // The new launch has no document open, and says so (VC-06).
+                    Some("document.inspect") if launch == "second" => json!({"documentOpen": false, "documents": []}),
+                    _ => json!({"launch": launch}),
+                };
+                if msg["method"] != "app.identity" {
+                    answered += 1;
+                }
+                if writeln!(out, "{}", json!({"id": msg["id"], "ok": true, "result": result})).is_err() || answered >= calls {
+                    break;
+                }
+            }
+        }
+    });
+    let mut r = crate::Remote::connect_verified(&addr).unwrap();
+    r.call("document.inspect", json!({})).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let e = r.call("app.open", json!({"path": "/x.vansoncraft"})).unwrap_err();
+    assert!(e.contains("was restarted"), "{e}");
+    let inspect = text(&call_tool(&mut r, "doc_inspect", &json!({})));
+    assert_eq!(inspect["documentOpen"], false, "{inspect}");
+    assert_eq!(r.call("app.open", json!({"path": "/x.vansoncraft"})).unwrap()["launch"], "second", "the agent goes on");
+}

@@ -25,18 +25,31 @@ knows nothing about the calls of the one before. Nothing let the agent retry saf
    A retried tool call with the same id and arguments makes the same calls with the same keys.
    The name `requestId` is already taken: it is the JSON-RPC id in `notifications/cancelled` and
    the busy error.
-3. **The app keeps the replies.** It holds a ring of the last 256 keys, for at most 10 minutes,
-   with each one's reply, the document uid, the revision and the time.
-   - A request whose key is in the ring is not run: the stored reply comes back with
-     `replayed: true`.
-   - The app runs requests one at a time, in order, so a duplicate is always handled after the
-     original has finished.
-   - A request its caller gave up before it started never ran and isn't stored, so its retry runs.
-   - A request whose reply comes later (a pointer gesture, a screenshot) is stored as having run.
-     Its retry is refused with "ran; its reply was lost: call doc_inspect", never run twice.
+3. **The app keeps what ran** (`vansoncraft_engine::replies`):
+   - **What it keeps.** It keeps, per request id, the keys of its requests that ran, each with
+     its reply and a fingerprint of its call (method and params).
+   - **A key it has seen.** A request whose key it holds, for the same call, is not run: the
+     stored reply comes back with `replayed: true`.
+   - **A reused id.** The same key on another call is refused, with nothing run. This is a
+     reused `request_id`, such as a counter that started again elsewhere.
+   - **A request that failed** is not kept: it changed nothing, and its retry runs, as its error
+     usually asks (a script was running, another document was active).
+   - **A request its caller gave up** before it started never ran and isn't kept either.
+   - **Order.** The app runs requests one at a time, in order, so a duplicate is always handled
+     after the original has finished.
+   - **Replies that come later.** A pointer gesture whose reply comes later is kept as having
+     run. Its retry is refused ("ran; its reply was lost: call doc_inspect"), never run twice.
+   - **Screenshots** aren't kept: one may still be refused after it is handled, and taking it
+     again is harmless.
+   - **Limits.** The keys of one request id are kept and forgotten together, so a retry never
+     finds part of its call forgotten and the rest replayed:
+     - the last 256 request ids;
+     - 64 MiB of replies in all, and replies of at most 1 MiB each (a larger one is kept as
+       having run);
+     - each request id is kept for 10 minutes after its last request.
 4. **The headless backend keeps the same ring** in its process.
 5. **`doc_inspect` reports `lastRequestId` and `recentRequests`** (`app.requests`):
-   `[{requestId, calls, ok, agoMs}]`, newest first. After a lost reply, an agent calls
+   `[{requestId, calls, agoMs}]`, the latest first. After a lost reply, an agent calls
    `doc_inspect`, sees whether its id is there, and sends the same id again to get the reply.
 6. **Only the tools that change something use it.** Every tool accepts `request_id`; the
    read-only ones (`doc_inspect`, `render_preview`…) send no key, since a read has nothing to run
@@ -45,19 +58,25 @@ knows nothing about the calls of the one before. Nothing let the agent retry saf
    (`idempotencyKey`, `openReload`). The server sends keys only to an app that names
    `idempotencyKey`; the headless session, this build's own engine, takes them all.
 8. **The tool's reply says so.** A tool whose requests were answered from the first time gets
-   `replayed: true` in its reply. That holds even when the tool builds its reply from several
-   requests (`draw_shape`).
+   `replayed: true` in its JSON reply. That holds even when the tool builds its reply from
+   several requests (`draw_shape`). A reply that isn't a JSON object gets a line saying so.
 
 ## Tests
 
-- `crates/engine/src/replies.rs`: the ring, its time limit, errors, replies that came later or are
-  too large, and grouping by request id.
+- `crates/engine/src/replies.rs`, covering:
+  - the time limit;
+  - failed requests that run again;
+  - a reused key refused;
+  - replies that came later or are too large;
+  - a 300-step call kept and forgotten whole;
+  - the byte bound.
 - `crates/ui-egui/src/control/tests.rs` › `a_request_sent_again_with_its_key_runs_once`: an undo
   sent twice with one key undoes once, and `app.requests` and `features` are checked too.
 - `crates/mcp/src/tests/reliability.rs`:
   - `a_tool_call_sent_again_with_its_request_id_runs_once`: `draw_shape` and `undo`, headless;
   - `a_retry_from_a_new_server_process_sends_the_same_keys`: two server processes send the same
-    keys, a read sends none, and an older app gets none.
+    keys, a read sends none, and an older app gets none;
+  - `a_failed_call_runs_again_and_a_reused_id_is_refused`.
 
 ## Consequences
 
@@ -65,4 +84,5 @@ knows nothing about the calls of the one before. Nothing let the agent retry saf
   twice, even from a new server process, as long as the app keeps running.
 - The ring lives in the app's memory. A restarted app has forgotten it, and the existing restart
   check (`instance`, the `stale` flag) already makes the agent call `doc_inspect` first.
-- The agent guide gives the recovery steps.
+- `docs/mcp.md` gives the recovery steps (lost reply → `doc_inspect` → the same call with the
+  same id), and the agent guide (0.26.0's batch D) repeats them.

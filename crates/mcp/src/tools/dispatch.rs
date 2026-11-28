@@ -402,7 +402,17 @@ pub(crate) const MAX_REQUEST_ID_CHARS: usize = 128;
 
 /// Is tool `name` one that changes nothing (its `readOnlyHint`)?
 fn is_read_only(name: &str) -> bool {
-    tool_definitions().iter().find(|t| t.get("name").and_then(Value::as_str) == Some(name)).is_some_and(|t| t["annotations"]["readOnlyHint"] == true)
+    static READ_ONLY: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    READ_ONLY
+        .get_or_init(|| {
+            tool_definitions()
+                .iter()
+                .filter(|t| t["annotations"]["readOnlyHint"] == true)
+                .filter_map(|t| t.get("name").and_then(Value::as_str).map(str::to_string))
+                .collect()
+        })
+        .iter()
+        .any(|n| n == name)
 }
 
 /// Most steps one `command_batch` may hold, and most bytes its kept step results may total.
@@ -496,6 +506,9 @@ fn batch_steps(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
                 "draw_path" | "draw_shape" => {
                     let args = params.as_object().cloned().unwrap_or_default();
                     check_tool_arguments(id, &args)?;
+                    if args.contains_key("request_id") {
+                        return Err("`request_id` goes on command_batch itself, not on its steps".into());
+                    }
                     let made = if id == "draw_path" { draw_path(b, &args)? } else { draw_shape(b, &args)? };
                     if let Some(new) = made.get("id").filter(|v| v.is_u64()) {
                         created.push(new.clone());
