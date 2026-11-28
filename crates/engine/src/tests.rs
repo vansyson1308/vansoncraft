@@ -150,6 +150,7 @@ mod rasterfilters;
 mod rastersettings;
 mod recolor;
 mod recovery;
+mod reload;
 mod reflecthit;
 mod registration;
 mod repeat_edit;
