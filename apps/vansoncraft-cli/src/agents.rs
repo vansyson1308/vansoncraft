@@ -137,7 +137,11 @@ fn remove_recorded(places: &Places) -> Result<(), String> {
             }
         }
     }
-    if failed == 0 { Ok(()) } else { Err(format!("{failed} recorded entr{} could not be removed (see above)", if failed == 1 { "y" } else { "ies" })) }
+    if failed == 0 {
+        Ok(())
+    } else {
+        Err(format!("{failed} recorded entr{} could not be removed (see above)", if failed == 1 { "y" } else { "ies" }))
+    }
 }
 
 /// What `--apply`, `--remove` or `--remove-recorded` did for one client.
@@ -159,6 +163,7 @@ fn print_report(r: &Report) {
         Done::Removed => outln!("Removed `{NAME}` from {label} ({how})."),
         Done::Absent => outln!("{label} has no `{NAME}` server ({file}): nothing changed."),
         Done::LeftChanged => outln!("{label}'s `{NAME}` entry was changed after VansonCraft wrote it: left as it is ({file})."),
+        Done::Restored => outln!("Put back the `{NAME}` entry {label} had before VansonCraft replaced it ({file})."),
     }
     if let Some(b) = &r.backup {
         outln!("Backed up {file} to {}", b.display());
@@ -166,7 +171,7 @@ fn print_report(r: &Report) {
     for n in &r.notes {
         outln!("Note: {n}");
     }
-    if matches!(r.done, Done::Added | Done::Replaced | Done::Removed) {
+    if matches!(r.done, Done::Added | Done::Replaced | Done::Removed | Done::Restored) {
         outln!("Then {} to load it.", r.client.restart_hint());
     }
 }
@@ -339,7 +344,11 @@ fn client_entries(places: &Places) -> Vec<(String, PathBuf, String, Result<Entry
         }
         // Claude Code also keeps servers for one project (`claude mcp add --scope local`).
         if client == Client::ClaudeCode {
-            let projects = std::fs::read_to_string(&path).ok().and_then(|t| jsonedit::parse(&t).ok()).and_then(|v| v.get("projects").cloned());
+            let projects = vansoncraft_agents::read_settings(&path)
+                .ok()
+                .flatten()
+                .and_then(|t| jsonedit::parse(&t).ok())
+                .and_then(|v| v.get("projects").cloned());
             for (project, p) in projects.as_ref().and_then(Value::as_object).into_iter().flatten() {
                 if let Some(e) = p.get("mcpServers").and_then(|s| s.get(NAME)) {
                     found.push(("Claude Code (local)".into(), path.clone(), format!("projects[{project}].mcpServers.{NAME}"), entry_of(e)));
@@ -479,7 +488,9 @@ pub fn doctor(args: &[String]) -> Result<(), String> {
                     x.command.as_deref().unwrap_or("?")
                 ),
             ),
-            (None, true) => add("ok", format!("Claude Desktop extension {}{version} runs VansonCraft ({})", x.name, x.command.as_deref().unwrap_or("?"))),
+            (None, true) => {
+                add("ok", format!("Claude Desktop extension {}{version} runs VansonCraft ({})", x.name, x.command.as_deref().unwrap_or("?")))
+            }
             (None, false) => add("info", format!("Claude Desktop extension {}{version}", x.name)),
         }
     }

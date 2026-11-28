@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 38225b22bfa7fad099e6cb734b14c91d0416628275a2f32ff70aa7044622e350 # shrinks to text = "[mcp_servers.files]\ncommand = \"npx\"\n\n[ta]\na = \"don't use '''\"\nj = \"\"\"\nline one\n[mcp_servers.vansoncraft]\n# note \"\"\" ''' [x]\nline three\"\"\"\n"

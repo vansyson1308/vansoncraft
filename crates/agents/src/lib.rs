@@ -3,15 +3,16 @@
 //!
 //! - [`connect`] adds or replaces the `vansoncraft` server of one client, and [`disconnect`] takes
 //!   it out. Claude Code and Codex are changed through their own command line (`claude mcp add`,
-//!   `codex mcp add`) when it is installed and its `--help` shows the syntax VansonCraft uses;
-//!   otherwise, and for Claude Desktop, which has none, the settings file is edited as text
-//!   ([`jsonedit`], [`tomledit`]: only VansonCraft's entry changes, VC-04).
-//! - A file is written atomically, after a backup beside it, and read back: when another program
-//!   (a running Claude Code) wrote it in between, the change is made again on what it wrote, a
-//!   few times at most.
-//! - [`Owned`] records what was written for whom (by hash). [`disconnect_owned`], run when
-//!   VansonCraft is uninstalled, removes an entry only while it is still exactly what was written;
-//!   one the user changed since is left, and the report says so.
+//!   `codex mcp add`) when it is installed and its `mcp add --help` looks like the syntax
+//!   VansonCraft uses; otherwise, and for Claude Desktop, which has none, the settings file is
+//!   edited as text ([`jsonedit`], [`tomledit`]: only VansonCraft's entry changes, VC-04).
+//! - A file is written as documents are ([`vansoncraft_format::write_atomic`]), after a backup
+//!   beside it, and read back: when another program (a running Claude Code) wrote it in between,
+//!   the change is made again on what it wrote, a few times at most.
+//! - [`Owned`] records what was written for whom (by hash), and the entry it replaced.
+//!   [`disconnect_owned`], run when VansonCraft is uninstalled, acts on an entry only while it is
+//!   still exactly what was written: it removes it, or puts back the one it replaced. One the user
+//!   changed since is left, and the report says so.
 //! - [`extensions`] lists Claude Desktop's extensions (VC-05), without changing them.
 #![forbid(unsafe_code)]
 
@@ -238,6 +239,8 @@ pub enum Done {
     Absent,
     /// The entry was changed since VansonCraft wrote it, so it was left ([`disconnect_owned`]).
     LeftChanged,
+    /// The entry VansonCraft had replaced was put back ([`disconnect_owned`]).
+    Restored,
 }
 
 /// How a change was made.
@@ -260,6 +263,8 @@ pub struct Report {
     pub backup: Option<PathBuf>,
     /// The entry as the settings file now holds it, after [`connect`].
     pub entry: Option<Value>,
+    /// The entry [`connect`] replaced, for [`remember`] to put back on uninstall.
+    pub previous: Option<Value>,
     /// Other entries that run a `vansoncraft-cli` (older copies?), and other notes.
     pub notes: Vec<String>,
 }
@@ -270,7 +275,7 @@ pub fn connect(client: Client, entry: &Entry, places: &Places) -> Result<Report,
     let before = read_entry(client, &settings)?;
     let notes = others_running_vansoncraft(client, &settings);
     if before.as_ref().is_some_and(|v| entry.matches(v)) {
-        return Ok(Report { client, settings, done: Done::Unchanged, via: Via::File, backup: None, entry: before, notes });
+        return Ok(Report { client, settings, done: Done::Unchanged, via: Via::File, backup: None, entry: before, previous: None, notes });
     }
     let done = if before.is_some() { Done::Replaced } else { Done::Added };
     let (via, backup) = match program_for(client, places) {
@@ -286,14 +291,14 @@ pub fn connect(client: Client, entry: &Entry, places: &Places) -> Result<Report,
             now.map_or("missing".into(), |v| v.to_string())
         ));
     }
-    Ok(Report { client, settings, done, via, backup, entry: now, notes })
+    Ok(Report { client, settings, done, via, backup, entry: now, previous: before, notes })
 }
 
 /// Remove `client`'s `vansoncraft` server, whatever it runs.
 pub fn disconnect(client: Client, places: &Places) -> Result<Report, String> {
     let settings = places.settings_file(client).ok_or_else(|| format!("can't tell where {} keeps its settings", client.label()))?;
     if read_entry(client, &settings)?.is_none() {
-        return Ok(Report { client, settings, done: Done::Absent, via: Via::File, backup: None, entry: None, notes: vec![] });
+        return Ok(Report { client, settings, done: Done::Absent, via: Via::File, backup: None, entry: None, previous: None, notes: vec![] });
     }
     let (via, backup) = match program_for(client, places) {
         Some(program) => (Via::Program(program.clone()), run_program_change(client, &program, &settings, None, true)?),
@@ -302,7 +307,7 @@ pub fn disconnect(client: Client, places: &Places) -> Result<Report, String> {
     if read_entry(client, &settings)?.is_some() {
         return Err(format!("{} still has a `{NAME}` server after removing it ({})", client.label(), settings.display()));
     }
-    Ok(Report { client, settings, done: Done::Removed, via, backup, entry: None, notes: vec![] })
+    Ok(Report { client, settings, done: Done::Removed, via, backup, entry: None, previous: None, notes: vec![] })
 }
 
 /// `client`'s `vansoncraft` entry in `settings`, if it has one (`Ok(None)` when the file is
@@ -322,8 +327,8 @@ fn in_file(settings: &Path, e: &str) -> String {
     format!("{}: {e}", settings.display())
 }
 
-/// The text of `settings`, `None` when it doesn't exist.
-fn read_settings(settings: &Path) -> Result<Option<String>, String> {
+/// The text of `settings`, `None` when it doesn't exist; at most [`MAX_SETTINGS_BYTES`].
+pub fn read_settings(settings: &Path) -> Result<Option<String>, String> {
     match std::fs::metadata(settings) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("can't read {}: {e}", settings.display())),
@@ -362,8 +367,10 @@ pub fn runs_vansoncraft(v: &Value) -> bool {
     })
 }
 
-/// The client's own program, when it should make the change: installed, wanted, and its `--help`
-/// shows the syntax used.
+/// The client's own program, when it should make the change: installed, wanted, and its
+/// `mcp add --help` looks like the syntax used: Claude Code's names `--scope` and `--transport`,
+/// Codex's a `<COMMAND>` to run (as its command-line parser writes a trailing command). Otherwise
+/// the file is edited, which needs no program.
 fn program_for(client: Client, places: &Places) -> Option<PathBuf> {
     if !places.client_programs || places.settings_files.iter().any(|(c, _)| *c == client) {
         return None;
@@ -372,7 +379,7 @@ fn program_for(client: Client, places: &Places) -> Option<PathBuf> {
     let help = process::run(&program, &["mcp", "add", "--help"]).ok()?;
     let knows = match client {
         Client::ClaudeCode => help.contains("--scope") && help.contains("--transport"),
-        Client::Codex => help.contains("add") && help.contains("--"),
+        Client::Codex => help.contains("<COMMAND"),
         Client::ClaudeDesktop => false,
     };
     knows.then_some(program)
@@ -397,7 +404,19 @@ fn run_program_change(client: Client, program: &Path, settings: &Path, entry: Op
         }
         args.extend_from_slice(&[NAME, "--", e.command.as_str()]);
         args.extend(e.args.iter().map(String::as_str));
-        process::run(program, &args)?;
+        if let Err(err) = process::run(program, &args) {
+            // The entry it had was removed: put the file back as it was.
+            if let (true, Some(b)) = (had, &backup) {
+                let back = std::fs::read(b)
+                    .map_err(|e| e.to_string())
+                    .and_then(|bytes| vansoncraft_format::write_atomic(settings, &bytes).map_err(|e| e.to_string()));
+                return Err(match back {
+                    Ok(()) => format!("{err}; the settings are back as they were"),
+                    Err(e) => format!("{err}; and putting the settings back failed ({e}): the file as it was is {}", b.display()),
+                });
+            }
+            return Err(err);
+        }
     }
     Ok(backup)
 }
@@ -406,14 +425,27 @@ fn run_program_change(client: Client, program: &Path, settings: &Path, entry: Op
 /// backup of the file as it was. When another program changed the file in between, the change
 /// is made again on what it wrote ([`ATTEMPTS`] times at most).
 pub fn write_settings(client: Client, settings: &Path, entry: Option<&Entry>) -> Result<Option<PathBuf>, String> {
+    match entry {
+        Some(e) => write_value(client, settings, Some(&e.json_for(client)), &|now| now.is_some_and(|v| e.matches(v))),
+        None => write_value(client, settings, None, &|now| now.is_none()),
+    }
+}
+
+/// [`write_settings`] of any entry `value` (`None` removes it), done once the file's entry is as
+/// `wanted` says. Codex's entry must be a command and its arguments (its table's only keys).
+fn write_value(client: Client, settings: &Path, value: Option<&Value>, wanted: &dyn Fn(Option<&Value>) -> bool) -> Result<Option<PathBuf>, String> {
     let mut backup = None;
     for attempt in 1..=ATTEMPTS {
         let before = read_settings(settings)?;
         let text = before.clone().unwrap_or_default();
-        let edited = match (client.json_path(), entry) {
-            (Some(path), Some(e)) => jsonedit::set(&text, &path, &e.json_for(client)),
+        let edited = match (client.json_path(), value) {
+            (Some(path), Some(v)) => jsonedit::set(&text, &path, v),
             (Some(path), None) => jsonedit::remove(&text, &path),
-            (None, Some(e)) => tomledit::set(&text, NAME, &tomledit::Server { command: &e.command, args: &e.args }),
+            (None, Some(v)) => {
+                let (command, args) = command_and_args(v)
+                    .ok_or_else(|| format!("{}: can't write an entry other than a command and its arguments", settings.display()))?;
+                tomledit::set(&text, NAME, &tomledit::Server { command: &command, args: &args })
+            }
             (None, None) => tomledit::remove(&text, NAME),
         }
         .map_err(|e| in_file(settings, &e))?;
@@ -421,22 +453,35 @@ pub fn write_settings(client: Client, settings: &Path, entry: Option<&Entry>) ->
         if backup.is_none() {
             backup = back_up(settings)?;
         }
-        // Written beside the file, then put in its place, unless the file changed meanwhile.
         if !replace_if_unchanged(settings, before.as_deref(), edited.as_bytes())? {
             std::thread::sleep(std::time::Duration::from_millis(50 * u64::from(attempt)));
             continue;
         }
-        let now = read_entry(client, settings)?;
-        let wanted = match entry {
-            Some(e) => now.as_ref().is_some_and(|v| e.matches(v)),
-            None => now.is_none(),
-        };
-        if wanted {
+        if wanted(read_entry(client, settings)?.as_ref()) {
             return Ok(backup);
         }
         std::thread::sleep(std::time::Duration::from_millis(50 * u64::from(attempt)));
     }
     Err(format!("{} kept changing while VansonCraft wrote it: quit {} and try again", settings.display(), client.label()))
+}
+
+/// The command and arguments of entry `v`, when they are all it holds.
+fn command_and_args(v: &Value) -> Option<(String, Vec<String>)> {
+    let m = v.as_object()?;
+    if m.keys().any(|k| k != "command" && k != "args") {
+        return None;
+    }
+    let command = m.get("command")?.as_str()?.to_string();
+    let args = match m.get("args") {
+        Some(a) => a.as_array()?.iter().map(|x| x.as_str().map(str::to_string)).collect::<Option<Vec<_>>>()?,
+        None => vec![],
+    };
+    Some((command, args))
+}
+
+/// Put entry `previous` back into `client`'s settings file (uninstalling, [`disconnect_owned`]).
+fn restore_entry(client: Client, settings: &Path, previous: &Value) -> Result<Option<PathBuf>, String> {
+    write_value(client, settings, Some(previous), &|now| now == Some(previous))
 }
 
 /// A copy of `settings` beside it (`<name>.vansoncraft-backup-<UTC time>`), when it exists.
@@ -446,7 +491,28 @@ fn back_up(settings: &Path) -> Result<Option<PathBuf>, String> {
     }
     let backup = backup_name(settings);
     std::fs::copy(settings, &backup).map_err(|e| format!("can't back {} up: {e}; nothing was changed", settings.display()))?;
+    prune_backups(settings);
     Ok(Some(backup))
+}
+
+/// How many of VansonCraft's backups of one settings file are kept (the newest).
+const KEEP_BACKUPS: usize = 5;
+
+/// Remove all but the newest [`KEEP_BACKUPS`] of VansonCraft's backups of `settings` (named
+/// `<name>.vansoncraft-backup-<UTC time>`, which sort by time). Only those files: a failure
+/// leaves a backup more.
+fn prune_backups(settings: &Path) {
+    let (Some(dir), Some(name)) = (settings.parent(), settings.file_name()) else { return };
+    let prefix = format!("{}.vansoncraft-backup-", name.to_string_lossy());
+    let Ok(entries) = std::fs::read_dir(if dir.as_os_str().is_empty() { Path::new(".") } else { dir }) else { return };
+    let mut backups: Vec<PathBuf> =
+        entries.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.path().is_file()).map(|e| e.path()).collect();
+    backups.sort();
+    let extra = backups.len().saturating_sub(KEEP_BACKUPS);
+    for old in backups.into_iter().take(extra) {
+        // A backup that can't be removed is only one more kept.
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 /// A backup name beside `path` that no file has yet: `<name>.vansoncraft-backup-<UTC time>[-n]`.
@@ -467,36 +533,20 @@ pub fn backup_name(path: &Path) -> PathBuf {
     candidate
 }
 
-/// Put `bytes` in place of `path` (written beside it first, with its permissions), unless the
-/// file no longer holds `expected` (`None`: no file). `Ok(false)` when it changed meanwhile.
+/// Put `bytes` in place of `path`, unless the file no longer holds `expected` (`None`: no file):
+/// `Ok(false)` then. The file is written as documents are ([`vansoncraft_format::write_atomic`]):
+/// through a symlink to the file it names, from an owner-only staging file, keeping the file's
+/// permissions, group and ACL. Another program's write between the check and the write is lost;
+/// [`write_settings`] reads the file back afterwards and makes the change again on a file that
+/// changed.
 fn replace_if_unchanged(path: &Path, expected: Option<&str>, bytes: &[u8]) -> Result<bool, String> {
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    std::fs::create_dir_all(dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.vansoncraft-{}.tmp", std::process::id()));
-    let written = (|| -> std::io::Result<()> {
-        use std::io::Write as _;
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        if let Ok(m) = std::fs::metadata(path) {
-            std::fs::set_permissions(&tmp, m.permissions())?;
-        }
-        Ok(())
-    })();
-    if let Err(e) = written {
-        // The temporary file is ours; a failure to remove it only leaves it behind.
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("can't write {}: {e}; nothing was changed", path.display()));
-    }
     if read_settings(path)?.as_deref() != expected {
-        let _ = std::fs::remove_file(&tmp);
         return Ok(false);
     }
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("can't write {}: {e}; nothing was changed", path.display())
-    })?;
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
+    }
+    vansoncraft_format::write_atomic(path, bytes).map_err(|e| format!("can't write {}: {e}; nothing was changed", path.display()))?;
     Ok(true)
 }
 

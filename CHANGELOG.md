@@ -57,10 +57,11 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
     command is installed and its `--help` shows the syntax used;
   - otherwise, and for Claude Desktop, the settings file is edited as text, so only the `vansoncraft` entry changes
     and every other byte stays;
-  - each write is atomic, read back, made again when another program wrote the file meanwhile, and backed up first.
+  - each write is atomic (through symlinks, owner-only staging, permissions kept), read back, made again when
+    another program wrote the file meanwhile, and backed up first (the newest five backups are kept).
 
   `--record` and `setup --remove-recorded` let an installer take out only the entries it wrote and nobody changed
-  since. The code is the new `vansoncraft-agents` crate, which the installer and the app will share.
+  since, or put back the entry it replaced. The code is the new `vansoncraft-agents` crate, which the installer and the app will share.
 - **`doctor` lists Claude Desktop's extensions (VC-05)**, only reading them. It warns when one runs VansonCraft
   beside the settings file's entry: Claude Desktop would then start two servers.
 

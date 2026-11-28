@@ -99,7 +99,7 @@ fn uninstalling_removes_only_the_entries_written_and_unchanged_since() {
     for client in Client::ALL {
         remember(&record, &connect(client, &entry(), &p).unwrap()).unwrap();
     }
-    let owned = read_record(&record);
+    let owned = read_record(&record).unwrap();
     assert_eq!(
         owned.iter().map(|o| o.client).collect::<Vec<_>>(),
         [Client::ClaudeDesktop, Client::Codex],
@@ -202,10 +202,73 @@ fn an_entry_written_in_the_file_is_removed_from_the_file_even_when_the_client_s_
     let by_file = places(dir.path());
     let record = record_path(&by_file).unwrap();
     remember(&record, &connect(Client::ClaudeCode, &entry(), &by_file).unwrap()).unwrap();
-    assert!(!read_record(&record)[0].by_program);
+    assert!(!read_record(&record).unwrap()[0].by_program);
     let with_program = Places { client_programs: true, ..places(dir.path()) };
     let reports: Vec<Report> = disconnect_owned(&record, &with_program).into_iter().map(Result::unwrap).collect();
     assert_eq!((reports[0].done, &reports[0].via), (Done::Removed, &Via::File));
     assert_eq!(std::fs::read_to_string(&settings).unwrap(), before, "byte for byte");
     assert!(!dir.path().join("claude.log").exists(), "claude was never run");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_settings_file_stays_a_link_and_keeps_its_permissions() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    // Codex's settings kept in a dotfiles folder, linked from where Codex reads them.
+    let real = dir.path().join("dotfiles/config.toml");
+    std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+    std::fs::write(&real, "model = \"o4\"\n").unwrap();
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let link = p.settings_file(Client::Codex).unwrap();
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    assert_eq!(connect(Client::Codex, &entry(), &p).unwrap().done, Done::Added);
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "still a link");
+    assert!(std::fs::read_to_string(&real).unwrap().contains("[mcp_servers.vansoncraft]"), "the file it names changed");
+    assert_eq!(std::fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn uninstalling_puts_back_an_entry_it_replaced_and_keeps_only_the_newest_backups() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    let record = record_path(&p).unwrap();
+    let f = p.settings_file(Client::ClaudeDesktop).unwrap();
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    let mine = json!({"command": "C:\\old\\vansoncraft-cli.exe", "args": ["mcp", "--headless"], "env": {"X": "1"}});
+    let before = serde_json::to_string_pretty(&json!({"mcpServers": {NAME: mine}})).unwrap();
+    std::fs::write(&f, &before).unwrap();
+    let r = connect(Client::ClaudeDesktop, &entry(), &p).unwrap();
+    assert_eq!((r.done, r.previous.as_ref()), (Done::Replaced, Some(&mine)));
+    remember(&record, &r).unwrap();
+    let reports: Vec<Report> = disconnect_owned(&record, &p).into_iter().map(Result::unwrap).collect();
+    assert_eq!(reports[0].done, Done::Restored);
+    assert_eq!(read_entry(Client::ClaudeDesktop, &f).unwrap(), Some(mine.clone()), "the user's own entry is back");
+    // Many changes: the newest backups stay.
+    for port in 0..8 {
+        connect(Client::ClaudeDesktop, &Entry::desktop(Path::new("/opt/v/vansoncraft-cli"), 8000 + port), &p).unwrap();
+    }
+    let backups = std::fs::read_dir(f.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().contains(".vansoncraft-backup-"))
+        .count();
+    assert_eq!(backups, 5);
+}
+
+#[test]
+fn a_record_it_cannot_read_is_never_written_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = places(dir.path());
+    let record = record_path(&p).unwrap();
+    std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+    std::fs::write(&record, "{ broken").unwrap();
+    std::fs::create_dir_all(p.claude_desktop_folder().unwrap()).unwrap();
+    let r = connect(Client::ClaudeDesktop, &entry(), &p).unwrap();
+    assert!(remember(&record, &r).is_err());
+    assert_eq!(std::fs::read_to_string(&record).unwrap(), "{ broken");
+    assert!(disconnect_owned(&record, &p)[0].is_err(), "and nothing is removed on uninstall");
+    assert!(read_entry(Client::ClaudeDesktop, &p.settings_file(Client::ClaudeDesktop).unwrap()).unwrap().is_some());
 }

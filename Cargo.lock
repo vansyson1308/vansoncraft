@@ -6382,6 +6382,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "toml",
+ "vansoncraft-format",
 ]
 
 [[package]]

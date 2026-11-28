@@ -10,6 +10,10 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+# Settings files are written as documents are (`write_atomic`): through a symlink to the file it
+# names, from an owner-only staging file, keeping the file's permissions, group and ACL, and
+# copied in when a rename is refused.
+vansoncraft-format = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # Codex's config.toml (the same crate the CLI and the desktop app already build).

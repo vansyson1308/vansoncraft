@@ -67,14 +67,20 @@ $cli = "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft-cli.exe"
 Without `--apply`, `setup` prints the entry and the client's own command to run.
 
 - **How `--apply` writes (VC-04):** Claude Code and Codex are changed through their own
-  `claude mcp` / `codex mcp` command when it is installed and its `--help` shows the syntax setup
-  uses (`--file` edits the file instead). Otherwise, and for Claude Desktop, which has no such
+  `claude mcp` / `codex mcp` command when it is installed and its `mcp add --help` looks like the
+  syntax setup uses (Claude Code's names `--scope` and `--transport`, Codex's a `<COMMAND>`);
+  `--file` edits the file instead. Otherwise, and for Claude Desktop, which has no such
   command, the settings file is edited in place. Only the `vansoncraft` entry changes: every other
   server and setting, the key order, indentation, line ends, byte-order mark and (in Codex's TOML)
   comments stay as they were.
-  - A backup is kept beside the file first (`<file>.vansoncraft-backup-<time>`).
-  - The file is written atomically and read back. When another program (a running Claude Code)
-    wrote it meanwhile, the change is made again on what it wrote, a few times at most.
+  - A backup is kept beside the file first (`<file>.vansoncraft-backup-<time>`; the newest five).
+  - The file is written atomically, as documents are: through a symlink to the file it names,
+    from an owner-only staging file, keeping its permissions. It is written only if it still
+    holds what was read, then read back. When another program (a running Claude Code) changed it,
+    the change is made again on what that program wrote, a few times at most. A write that lands
+    between the check and the rename is lost; quit the client first to be safe.
+  - When the client's command replaces an entry (`mcp remove`, then `mcp add`) and the add fails,
+    the file is put back as it was.
   - An older `vansoncraft` entry is replaced, never doubled. Nothing is written when the entry is
     already right, or when the file can't be read as JSON or TOML.
   - `--remove` takes out only that entry. Restart the client afterwards (`setup` says how).
@@ -86,11 +92,14 @@ Without `--apply`, `setup` prints the entry and the client's own command to run.
   - Codex (CLI, IDE extension and desktop app share it): `~/.codex/config.toml`, on Windows
     `%USERPROFILE%\.codex`, or `$CODEX_HOME`. `codex mcp list` should show it.
   - `--config FILE` names another file.
-- **Installers:** `--record` remembers each entry written (by its SHA-256) in
-  `%LOCALAPPDATA%\VansonCraft\connected-clients.json` (macOS `~/Library/Application
-  Support/VansonCraft/`, Linux `~/.local/share/vansoncraft/`). `setup --remove-recorded` takes those
-  entries out again, but only while they are still as written: an entry changed since is left, and
-  it says so. `--if-installed` skips a client that isn't installed for this user.
+- **Installers:** `--record` remembers each entry written (by its SHA-256), and the entry it
+  replaced, in `%LOCALAPPDATA%\VansonCraft\connected-clients.json` (macOS `~/Library/Application
+  Support/VansonCraft/`, Linux `$XDG_DATA_HOME/vansoncraft/`, else `~/.local/share/vansoncraft/`).
+  `setup --remove-recorded` acts on those entries only while they are still as written: it removes
+  each, or puts back the entry it replaced. An entry changed since is left, and it says so.
+  `--if-installed` skips a client that isn't installed for this user.
+- **Not handled:** a Claude Code whose settings were moved with `CLAUDE_CONFIG_DIR`; use
+  `--config FILE`.
 
 Run `doctor` again afterwards: it reads the three clients' settings and says whether each entry runs
 this program.

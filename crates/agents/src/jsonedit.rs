@@ -5,7 +5,8 @@
 //! user's and the client's, so VansonCraft changes only its own member. [`set`] replaces the value
 //! of one member, or adds the member after the last one of its object; [`remove`] takes one member
 //! out with the comma that joined it. Every other byte stays as it was: a member added to an object
-//! then removed leaves the file as it was (an object made to hold it stays, empty). Both check what
+//! that has others, then removed, leaves the file as it was. An object that held only that member
+//! is left empty, written `{}`, and one made to hold it stays. Both check what
 //! they made: read as JSON, it is the file as it was with only that member changed, or they return
 //! an error and nothing is written.
 
@@ -75,7 +76,7 @@ pub fn set(text: &str, path: &[&str], value: &Value) -> Result<Option<String>, S
     let file = split(text);
     if file.body.trim().is_empty() {
         // A blank file is an empty object: write one to put the member in.
-        return set(&format!("{}{{}}\n", file.bom), path, value);
+        return set(&format!("{}{{\n}}\n", file.bom), path, value);
     }
     let before = parse(text)?;
     if get(&before, path) == Some(value) {
@@ -294,7 +295,7 @@ fn layout(body: &str) -> Layout {
     let unit = body
         .lines()
         .skip(1)
-        .map(|l| &l[..l.len() - l.trim_start_matches([' ', '\t']).len()])
+        .map(|l| l.get(..l.len() - l.trim_start_matches([' ', '\t']).len()).unwrap_or_default())
         .find(|indent| !indent.is_empty())
         .map_or_else(|| "  ".to_string(), str::to_string);
     Layout { newline, unit }

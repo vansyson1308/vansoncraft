@@ -134,28 +134,22 @@ fn without_empty_servers(mut t: Table) -> Table {
 fn find_block(text: &str, name: &str) -> Result<Option<std::ops::Range<usize>>, String> {
     let mut found: Option<std::ops::Range<usize>> = None;
     let mut inside = false;
-    let mut in_string: Option<&str> = None;
+    let mut open: Option<Multi> = None;
     let mut pos = 0;
     for line in text.split_inclusive('\n') {
         let (start, end) = (pos, pos + line.len());
         pos = end;
         let trimmed = line.trim();
-        // Lines inside a multi-line string are never headers.
-        if let Some(delim) = in_string {
-            if trimmed.matches(delim).count() % 2 == 1 {
-                in_string = None;
-            }
+        let continued = open.is_some();
+        open = open_after(line, open);
+        // A line that goes on a multi-line string is never a header, nor a comment.
+        if continued {
             if let (true, Some(r)) = (inside, &mut found) {
                 r.end = end;
             }
             continue;
         }
-        for delim in ["\"\"\"", "'''"] {
-            if trimmed.matches(delim).count() % 2 == 1 {
-                in_string = Some(delim);
-            }
-        }
-        if in_string.is_none() && trimmed.starts_with('[') {
+        if trimmed.starts_with('[') {
             let ours = header_path(trimmed)
                 .is_some_and(|p| p.first().map(String::as_str) == Some("mcp_servers") && p.get(1).map(String::as_str) == Some(name));
             let exactly = header_path(trimmed).is_some_and(|p| p.len() == 2);
@@ -180,6 +174,57 @@ fn find_block(text: &str, name: &str) -> Result<Option<std::ops::Range<usize>>, 
         }
     }
     Ok(found)
+}
+
+/// A multi-line string: `"""…"""` or `'''…'''`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Multi {
+    Basic,
+    Literal,
+}
+
+/// The multi-line string `line` leaves open, given the one open at its start, read as TOML reads
+/// it: a `"""` in a comment or inside a one-line string opens nothing.
+fn open_after(line: &str, mut open: Option<Multi>) -> Option<Multi> {
+    let b = line.as_bytes();
+    let at = |i: usize, s: &[u8]| b.get(i..i + s.len()) == Some(s);
+    let mut i = 0;
+    while let Some(&c) = b.get(i) {
+        match open {
+            Some(Multi::Basic) if c == b'\\' => i += 2,
+            Some(Multi::Basic) if at(i, b"\"\"\"") => {
+                open = None;
+                i += 3;
+            }
+            Some(Multi::Literal) if at(i, b"'''") => {
+                open = None;
+                i += 3;
+            }
+            Some(_) => i += 1,
+            None if c == b'#' => return None,
+            None if at(i, b"\"\"\"") => {
+                open = Some(Multi::Basic);
+                i += 3;
+            }
+            None if at(i, b"'''") => {
+                open = Some(Multi::Literal);
+                i += 3;
+            }
+            None if c == b'"' || c == b'\'' => {
+                // A one-line string, to its closing quote (a basic string's escapes skipped).
+                i += 1;
+                while let Some(&d) = b.get(i) {
+                    if d == c {
+                        break;
+                    }
+                    i += if c == b'"' && d == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            None => i += 1,
+        }
+    }
+    open
 }
 
 /// The keys of a table header line (`[a."b c".d]` → `a`, `b c`, `d`), if it is one.
@@ -235,6 +280,17 @@ mod tests {
         assert!(!after.contains("X = "), "its env table went with it");
         let removed = remove(&after, "vansoncraft").unwrap().unwrap();
         assert_eq!(removed, "\n# next\n[profiles.fast]\nmodel = \"x\"\n");
+    }
+
+    #[test]
+    fn quotes_in_comments_and_one_line_strings_open_no_string() {
+        let a = args();
+        let s = Server { command: "x", args: &a };
+        let before = "[mcp_servers.vansoncraft]\ncommand = \"old\" # don't use '''\nargs = []\n# keep this note\n# and this\n";
+        let after = set(before, "vansoncraft", &s).unwrap().unwrap();
+        assert!(after.ends_with("]\n# keep this note\n# and this\n"), "{after}");
+        let quoted = "title = \"a \\\" \\\"\\\"\\\" b\"\n[mcp_servers.vansoncraft]\ncommand = \"old\"\n";
+        assert!(set(quoted, "vansoncraft", &s).unwrap().unwrap().starts_with("title = "));
     }
 
     #[test]

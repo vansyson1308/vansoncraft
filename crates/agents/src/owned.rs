@@ -1,10 +1,16 @@
 //! The record of the entries VansonCraft wrote, so that uninstalling it takes out only those, and
 //! only while they are as written.
 //!
-//! The record is a JSON file in VansonCraft's own data folder ([`record_path`]): for each client,
-//! the settings file and the SHA-256 of the entry written ([`entry_hash`], of the entry with its
-//! keys sorted). [`disconnect_owned`] removes an entry whose hash still matches; an entry the user
-//! changed since (other arguments, another program) is theirs now, and is left.
+//! The record is a JSON file in VansonCraft's own data folder ([`record_path`]). For each client
+//! it holds:
+//! - the settings file;
+//! - the SHA-256 of the entry written ([`entry_hash`], of the entry with its keys sorted);
+//! - how it was written;
+//! - the entry it replaced, if any.
+//!
+//! [`disconnect_owned`] acts only on an entry whose hash still matches. It removes that entry, or
+//! puts back the one it replaced. An entry the user changed since (other arguments, another
+//! program) is theirs now, and is left.
 
 use std::path::{Path, PathBuf};
 
@@ -15,11 +21,13 @@ use crate::{Client, Done, Places, Report, Via};
 
 /// The record's file name.
 const FILE: &str = "connected-clients.json";
-/// The most entries a record keeps (one per client and settings file).
+/// The most entries a record keeps (one per client and settings file): the newest.
 const MAX_ENTRIES: usize = 64;
+/// The largest record read.
+const MAX_RECORD_BYTES: u64 = 1 << 20;
 
 /// One entry VansonCraft wrote.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Owned {
     pub client: Client,
     pub settings: PathBuf,
@@ -27,6 +35,8 @@ pub struct Owned {
     /// Written through the client's own command line (else by editing the file): it is removed
     /// the same way, so a file edited in place goes back to what it was.
     pub by_program: bool,
+    /// The entry it replaced, put back on uninstall.
+    pub previous: Option<Value>,
 }
 
 /// The record file: `%LOCALAPPDATA%\VansonCraft\connected-clients.json` on Windows,
@@ -68,25 +78,32 @@ fn canonical(v: &Value) -> Value {
     }
 }
 
-/// The entries in the record at `path` (none when it is missing or unreadable: then nothing is
-/// removed on uninstall, which is the safe side).
-pub fn read(path: &Path) -> Vec<Owned> {
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return vec![] };
-    v.get("entries")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .take(MAX_ENTRIES)
+/// The entries in the record at `path`: none when there is no record. An error when it can't be
+/// read: then nothing is removed on uninstall, and nothing is written over it.
+pub fn read(path: &Path) -> Result<Vec<Owned>, String> {
+    match std::fs::metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(format!("can't read {}: {e}", path.display())),
+        Ok(m) if m.len() > MAX_RECORD_BYTES => return Err(format!("{} is larger than {} KB", path.display(), MAX_RECORD_BYTES >> 10)),
+        Ok(_) => {}
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{} is not a record VansonCraft can read ({e})", path.display()))?;
+    let list = v.get("entries").and_then(Value::as_array).ok_or_else(|| format!("{} has no entries", path.display()))?;
+    let start = list.len().saturating_sub(MAX_ENTRIES);
+    Ok(list
+        .iter()
+        .skip(start)
         .filter_map(|e| {
             Some(Owned {
                 client: Client::from_id(e.get("client")?.as_str()?)?,
                 settings: PathBuf::from(e.get("settings")?.as_str()?),
                 sha256: e.get("sha256")?.as_str()?.to_string(),
                 by_program: e.get("via").and_then(Value::as_str) == Some("program"),
+                previous: e.get("previous").filter(|p| p.is_object()).cloned(),
             })
         })
-        .collect()
+        .collect())
 }
 
 /// Write `entries` to the record at `path`; an empty record removes the file.
@@ -99,40 +116,64 @@ pub fn write(path: &Path, entries: &[Owned]) -> Result<(), String> {
     }
     let list: Vec<Value> = entries
         .iter()
-        .map(|o| json!({"client": o.client.id(), "settings": o.settings.display().to_string(), "sha256": o.sha256, "via": if o.by_program { "program" } else { "file" }}))
+        .map(|o| {
+            let mut e = json!({
+                "client": o.client.id(),
+                "settings": o.settings.display().to_string(),
+                "sha256": o.sha256,
+                "via": if o.by_program { "program" } else { "file" },
+            });
+            if let (Some(m), Some(p)) = (e.as_object_mut(), &o.previous) {
+                m.insert("previous".into(), p.clone());
+            }
+            e
+        })
         .collect();
     let text = serde_json::to_string_pretty(&json!({"version": 1, "entries": list})).map_err(|e| e.to_string())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
     }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, path)).map_err(|e| format!("can't write {}: {e}", path.display()))
+    vansoncraft_format::write_atomic(path, text.as_bytes()).map_err(|e| format!("can't write {}: {e}", path.display()))
 }
 
-/// Record that `report`'s entry is VansonCraft's (after [`crate::connect`] added or replaced it).
-/// An entry that was already there as asked keeps whatever the record said about it: the user
-/// may have written it.
+/// Record that `report`'s entry is VansonCraft's (after [`crate::connect`] added or replaced it),
+/// with the entry it replaced. An entry that was already there as asked keeps whatever the
+/// record said about it: the user may have written it. A record that can't be read is left as
+/// it is, and this is an error.
 pub fn remember(path: &Path, report: &Report) -> Result<(), String> {
     let Some(entry) = &report.entry else { return Ok(()) };
     if !matches!(report.done, Done::Added | Done::Replaced) {
         return Ok(());
     }
-    let mut entries: Vec<Owned> = read(path).into_iter().filter(|o| !(o.client == report.client && o.settings == report.settings)).collect();
+    let mut entries: Vec<Owned> = read(path)?.into_iter().filter(|o| !(o.client == report.client && o.settings == report.settings)).collect();
     let by_program = matches!(report.via, Via::Program(_));
-    entries.push(Owned { client: report.client, settings: report.settings.clone(), sha256: entry_hash(entry), by_program });
+    entries.push(Owned {
+        client: report.client,
+        settings: report.settings.clone(),
+        sha256: entry_hash(entry),
+        by_program,
+        previous: report.previous.clone(),
+    });
+    // The newest are kept.
+    let extra = entries.len().saturating_sub(MAX_ENTRIES);
+    entries.drain(..extra);
     write(path, &entries)
 }
 
-/// Uninstalling: remove each entry the record at `record` lists, while it is still the entry
-/// written; leave one changed since. The record keeps nothing afterwards (a failed removal
-/// stays listed, to be tried again).
+/// Uninstalling: for each entry the record at `record` lists, while it is still the entry
+/// written, put back the entry it replaced or remove it; leave one changed since. The record
+/// keeps nothing afterwards (a failed change stays listed, to be tried again).
 pub fn disconnect_owned(record: &Path, places: &Places) -> Vec<Result<Report, String>> {
+    let owned = match read(record) {
+        Ok(o) => o,
+        Err(e) => return vec![Err(e)],
+    };
     let mut kept = vec![];
     let mut out = vec![];
-    for owned in read(record) {
-        let result = disconnect_one(&owned, places);
+    for o in owned {
+        let result = disconnect_one(&o, places);
         if result.is_err() {
-            kept.push(owned.clone());
+            kept.push(o.clone());
         }
         out.push(result);
     }
@@ -143,12 +184,24 @@ pub fn disconnect_owned(record: &Path, places: &Places) -> Vec<Result<Report, St
 }
 
 fn disconnect_one(owned: &Owned, places: &Places) -> Result<Report, String> {
-    let report =
-        |done| Report { client: owned.client, settings: owned.settings.clone(), done, via: Via::File, backup: None, entry: None, notes: vec![] };
+    let report = |done| Report {
+        client: owned.client,
+        settings: owned.settings.clone(),
+        done,
+        via: Via::File,
+        backup: None,
+        entry: None,
+        previous: None,
+        notes: vec![],
+    };
     let Some(now) = crate::read_entry(owned.client, &owned.settings)? else { return Ok(report(Done::Absent)) };
     if entry_hash(&now) != owned.sha256 {
         // The user's now: left as it is.
         return Ok(Report { entry: Some(now), ..report(Done::LeftChanged) });
+    }
+    if let Some(previous) = &owned.previous {
+        let backup = crate::restore_entry(owned.client, &owned.settings, previous)?;
+        return Ok(Report { backup, entry: Some(previous.clone()), ..report(Done::Restored) });
     }
     // Removed the way it was written. The record names the file written, which may not be
     // where `places` looks now: then the file is edited.
