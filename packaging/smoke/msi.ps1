@@ -14,6 +14,10 @@
   - installs the same file again (a repair-style maintenance run, not an upgrade);
   - uninstalls VansonCraft and checks that its files, entries and shortcuts are gone and that
     VectorCraft is still intact.  # brand-ok: the app this test installs beside VansonCraft
+  - VC-01, VC-02: Claude Desktop's and Claude Code's settings, planted first (CRLF, a server of their
+    own), get VansonCraft's entry on install and again on the second install; the uninstall entry
+    names the install folder; uninstalling leaves the settings byte for byte as they were. The
+    runner's own settings, if any, are put back.
   Writes -Out\report.json with the install and uninstall times.
 #>
 param(
@@ -57,6 +61,32 @@ function Invoke-Msiexec([string[]] $Arguments, [string] $What) {
 }
 
 if (Test-Path $folder) { throw "$folder exists before the install" }
+
+# VC-01: the AI apps' settings the MSI connects, planted for this account; the runner's own, if any,
+# are put back at the end. Claude Code's file being there ticks its box.
+$desktopFile = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
+$codeFile = Join-Path $env:USERPROFILE '.claude.json'
+$saved = @{}
+foreach ($f in $desktopFile, $codeFile) { if (Test-Path -LiteralPath $f) { $saved[$f] = [IO.File]::ReadAllBytes($f) } }
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $desktopFile) | Out-Null
+$utf8 = New-Object Text.UTF8Encoding($false)
+$planted = @{
+  $desktopFile = $utf8.GetBytes("{`r`n  `"mcpServers`": {`r`n    `"files`": {`"command`": `"npx`"}`r`n  },`r`n  `"theme`": `"dark`"`r`n}`r`n")
+  $codeFile = $utf8.GetBytes("{`r`n  `"numStartups`": 3,`r`n  `"mcpServers`": {`r`n    `"files`": {`"command`": `"npx`"}`r`n  }`r`n}`r`n")
+}
+foreach ($f in $planted.Keys) { [IO.File]::WriteAllBytes($f, $planted[$f]) }
+
+function Assert-Connected([string] $When) {
+  foreach ($f in $desktopFile, $codeFile) {
+    $v = [IO.File]::ReadAllText($f) | ConvertFrom-Json
+    $e = $v.mcpServers.vansoncraft
+    if (-not $e) { throw "$When, $f has no vansoncraft entry" }
+    if ($e.command -ne (Join-Path $folder 'vansoncraft-cli.exe')) { throw "$When, $f runs '$($e.command)'" }
+    if ($e.args -notcontains '--launch') { throw "$When, $f's entry doesn't start the app when needed: $($e.args -join ' ')" }
+    if (-not $v.mcpServers.files) { throw "$When, $f lost its own server" }
+  }
+  Write-Output "ok   $When, Claude Desktop and Claude Code run the installed CLI (mcp --connect 127.0.0.1:7979 --launch)"
+}
 $installS = Invoke-Msiexec @('/i', "`"$Msi`"", '/qn', '/norestart', '/l*v', "`"$(Join-Path $Out 'install.log')`"") 'the install'
 foreach ($f in 'vansoncraft.exe', 'vansoncraft-cli.exe') {
   if (-not (Test-Path (Join-Path $folder $f))) { throw "the MSI did not install $f in $folder" }
@@ -74,6 +104,10 @@ $inStart = @($shortcuts | Where-Object { $_.DirectoryName -in [Environment]::Get
 $onDesktop = @($shortcuts | Where-Object { $_.DirectoryName -in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory') })
 if ($inStart.Count -ne 1 -or $onDesktop.Count -ne 1) { throw "expected one Start menu and one desktop shortcut, found: $($shortcuts.FullName -join ', ')" }
 $cli = Join-Path $folder 'vansoncraft-cli.exe'
+Assert-Connected 'after installing'
+$location = $entry[0].InstallLocation
+if (-not $location -or ((Resolve-Path -LiteralPath $location).Path.TrimEnd('\') -ne (Resolve-Path -LiteralPath $folder).Path.TrimEnd('\'))) { throw "the uninstall entry's InstallLocation is '$location', expected $folder" }
+Write-Output "ok   the uninstall entry shows where VansonCraft is installed (VC-02): $location"
 $said = & $cli --version
 if ($LASTEXITCODE -ne 0 -or $said -ne "vansoncraft-cli $Version") { throw "the installed CLI said '$said'" }
 Write-Output "ok   installed for this user in $folder in $installS s; $said"
@@ -91,6 +125,7 @@ if ($LASTEXITCODE -ne 0) { throw 'setup and doctor of the installed CLI failed' 
 $reinstallS = Invoke-Msiexec @('/i', "`"$Msi`"", '/qn', '/norestart', '/l*v', "`"$(Join-Path $Out 'reinstall.log')`"") 'installing again'
 $said = & $cli --version
 if ($LASTEXITCODE -ne 0 -or $said -ne "vansoncraft-cli $Version") { throw "after installing again, the CLI said '$said'" }
+Assert-Connected 'after installing again' 
 if (@(Get-Entry 'VansonCraft').Count -ne 1) { throw 'installing again left more than one uninstall entry' }
 $entry = @(Get-Entry 'VansonCraft')
 Write-Output "ok   installed again in $reinstallS s: $cli still answers, one uninstall entry"
@@ -104,6 +139,13 @@ if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\vansonc
 $shortcuts = Get-Shortcuts
 if ($shortcuts.Count -ne 0) { throw "shortcuts left after uninstalling: $($shortcuts.FullName -join ', ')" }
 Write-Output "ok   uninstalled in $uninstallS s: no files, entries or shortcuts left"
+foreach ($f in $planted.Keys) {
+  $now = [IO.File]::ReadAllBytes($f)
+  if ([Convert]::ToBase64String($now) -ne [Convert]::ToBase64String($planted[$f])) { throw "after uninstalling, $f isn't as it was: $([IO.File]::ReadAllText($f))" }
+}
+if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'VansonCraft\connected-clients.json')) { throw 'the record of connected clients is left after uninstalling' }
+Write-Output "ok   uninstalling took VansonCraft's entries out: Claude Desktop's and Claude Code's settings are byte for byte as they were"
+foreach ($f in $planted.Keys) { if ($saved.ContainsKey($f)) { [IO.File]::WriteAllBytes($f, $saved[$f]) } else { Remove-Item -LiteralPath $f -Force } }
 Assert-VectorCraftIntact 'after uninstalling VansonCraft'
 
 @{ install_s = $installS; reinstall_s = $reinstallS; uninstall_s = $uninstallS } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Out 'report.json')

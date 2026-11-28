@@ -11,5 +11,11 @@
   <String Id="ShortcutsDlgDescription" Value="Choose where you can start [ProductName] from." />
   <String Id="ShortcutsDlgDesktop" Value="Create a &amp;desktop shortcut" />
   <String Id="ShortcutsDlgStartMenu" Value="[ProductName] is always added to the Start menu." />
+  <String Id="AgentsDlgTitle" Value="{\WixUI_Font_Title}Connect AI apps" />
+  <String Id="AgentsDlgDescription" Value="Let these apps' AI agents draw in [ProductName]." />
+  <String Id="AgentsDlgClaudeDesktop" Value="Claude &amp;Desktop" />
+  <String Id="AgentsDlgClaudeCode" Value="Claude &amp;Code" />
+  <String Id="AgentsDlgCodex" Value="Code&amp;x" />
+  <String Id="AgentsDlgNote" Value="Each app ticked gets [ProductName] as an MCP server, for your account only: just that entry is added to its settings, with a copy of them kept beside. An app that isn't installed is skipped. The agent works in the [ProductName] window, on files in Documents\VansonCraft; when [ProductName] is open, it asks you first. Uninstalling removes the entries it added, unless you changed them. Change this later with vansoncraft-cli setup." />
   <String Id="ExitDialogTitle" Value="{\WixUI_Font_Bigger}Completed the [ProductName] [VansoncraftVersion] Setup Wizard" />
 </WixLocalization>

@@ -203,11 +203,22 @@ to the target triple, so host build scripts aren't affected.
   maintenance, uninstall or reduced and silent runs):
   a scope page ("Only for me" or "Everyone on this computer"), Welcome, install folder (remembered for
   upgrades in `HKLM` or `HKCU\Software\VansonCraft\InstallDir` according to scope),
-  Shortcuts (a ticked "Create a desktop shortcut" box), Ready, a progress page, and a Finish page
+  Shortcuts (a ticked "Create a desktop shortcut" box), Connect AI apps (VC-01: Claude Desktop ticked,
+  Claude Code and Codex ticked when their settings are found for this user), Ready, a progress page, and a Finish page
   that says where to find the app, with a ticked "Launch VansonCraft" box. The pages name the full
   version (`vansoncraft.en-us.wxl`). `package.ps1` draws the wizard's banner and side bitmaps from
   the app icon, so no WiX stock art ships. `msiexec /qn` still installs silently, with the desktop
-  shortcut unless `INSTALLDESKTOPSHORTCUT=""` is passed. Building needs the WiX UI and Util
+  shortcut unless `INSTALLDESKTOPSHORTCUT=""` is passed.
+  - Each AI app ticked is connected after the files are in place by `vansoncraft-cli setup <client>
+    --apply --record --if-installed`. That is a deferred custom action, impersonated (it runs as the
+    person installing, also for Everyone), which never fails the install (`Return="ignore"`; its
+    output is in the MSI log).
+  - Uninstalling runs `setup --remove-recorded`, which takes out only the entries it wrote and
+    nobody changed since; an upgrade's removal of the version before doesn't.
+  - `NOAGENTS=1` connects none.
+  - Settings › Apps shows the install folder (`ARPINSTALLLOCATION`, VC-02).
+
+  Building needs the WiX UI and Util
   extensions: `wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2`.
 - The ARM64 build is cross-compiled on the x64 runner. A release job for it would install that MSI
   on a Windows 11 ARM64 runner, check that both installed programs are ARM64, run
