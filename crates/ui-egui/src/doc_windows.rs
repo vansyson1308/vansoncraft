@@ -194,14 +194,6 @@ fn float(app: &mut VansoncraftApp, wins: &[Win]) {
 /// Interface › Open Documents As Tabs was cleared ([`vansoncraft_engine::DocState::opened_as_tab`])
 /// opens in a floating window of its own, at the next cascade place. Documents already open stay
 /// where they are. Called by [`VansoncraftApp::sync_views`].
-/// The document `old` took the uid `new` (`document.reload`): its windows and views follow it.
-pub(crate) fn rekey(app: &mut VansoncraftApp, old: u64, new: u64) {
-    for u in app.canvas.windows.known.iter_mut().filter(|u| **u == old) {
-        *u = new;
-    }
-    views::rekey(app, old, new);
-}
-
 pub(crate) fn opened(app: &mut VansoncraftApp) {
     let docs = app.session.documents();
     let known = &app.canvas.windows.known;
@@ -719,3 +711,11 @@ mod input {
 
 #[cfg(test)]
 mod tests;
+
+/// The document `old` took the uid `new` (`document.reload`): its windows and views follow it.
+pub(crate) fn rekey(app: &mut VansoncraftApp, old: u64, new: u64) {
+    for u in app.canvas.windows.known.iter_mut().filter(|u| **u == old) {
+        *u = new;
+    }
+    views::rekey(app, old, new);
+}

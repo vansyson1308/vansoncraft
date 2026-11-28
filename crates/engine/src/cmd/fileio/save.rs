@@ -1154,6 +1154,8 @@ fn reload(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(pdf) = native_pdf_compatible {
         st.save_options.insert("pdfCompatible".into(), json!(pdf));
     }
+    // The same tab: what a front end keeps by uid (views, windows) goes with it.
+    s.renamed_uids.push((old_uid, uid));
     Ok(json!({"index": index, "uid": uid, "path": path, "discardedChanges": dirty}))
 }
 

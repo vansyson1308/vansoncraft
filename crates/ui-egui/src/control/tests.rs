@@ -983,6 +983,11 @@ fn app_open_of_an_open_file_says_so_and_reloads_it_when_asked() {
     let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));
     assert_eq!(r["result"]["reloaded"], true, "{r}");
     assert_eq!(app.views[0].zoom, 3.0, "the view went with the document to its new uid");
+    // document.reload run as a command (the palette, engine.execute) keeps it too.
+    app.views[0].zoom = 2.0;
+    let r = input_request(&mut app, "engine.execute", json!({"command": "document.reload", "params": {}}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(app.views[0].zoom, 2.0);
     // Not while a dialog acts on the document in front (#1694).
     app.ui.dialog = Some(Dialog::new("saveOptions", json!({})));
     let r = input_request(&mut app, "app.open", json!({"path": path, "reload": true}));

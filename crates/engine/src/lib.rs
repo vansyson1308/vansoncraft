@@ -117,6 +117,9 @@ pub struct Session {
     /// How many times switching or closing documents, or replacing the active one, has started the
     /// tool afresh ([`Session::tool_resets`]).
     tool_resets: u64,
+    /// Documents that took a new uid in their tab (`document.reload`, VC-10), as `(old, new)`, for
+    /// a front end to carry what it keeps by uid over to the new one ([`Session::take_renamed_uids`]).
+    pub(crate) renamed_uids: Vec<(u64, u64)>,
     /// Whether the tool's options were set after it last started afresh
     /// ([`Session::tool_set_since_reset`]).
     tool_set_since_reset: bool,

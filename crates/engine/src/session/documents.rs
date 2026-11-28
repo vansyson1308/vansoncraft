@@ -64,6 +64,7 @@ impl Session {
             replaying: false,
             tool_panic: None,
             tool_resets: 0,
+            renamed_uids: Vec::new(),
             tool_set_since_reset: false,
             draw_mode: DrawMode::Normal,
             draw_inside: None,
@@ -385,6 +386,13 @@ impl Session {
             None => self.sync_opened_composite_fonts(index),
         }
         true
+    }
+
+    /// The documents that took a new uid in their tab since this was last asked (`document.reload`),
+    /// as `(old, new)`: a front end moves its views and windows of `old` to `new` before it matches
+    /// them to the documents.
+    pub fn take_renamed_uids(&mut self) -> Vec<(u64, u64)> {
+        std::mem::take(&mut self.renamed_uids)
     }
 
     pub fn close_document(&mut self, index: usize) -> bool {

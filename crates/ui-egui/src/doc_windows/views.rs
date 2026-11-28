@@ -150,17 +150,6 @@ pub(crate) fn show_window(app: &mut VansoncraftApp, w: Win) {
 
 /// Forget the views of documents that have closed, and keep each other view on an artboard its
 /// document has. Called by [`VansoncraftApp::sync_views`].
-/// The document `old` took the uid `new` (`document.reload`): its views follow it.
-pub(crate) fn rekey(app: &mut VansoncraftApp, old: u64, new: u64) {
-    let views = &mut app.canvas.windows.views;
-    if let Some(n) = views.shown.remove(&old) {
-        views.shown.insert(new, n);
-    }
-    for o in views.others.iter_mut().filter(|o| o.uid == old) {
-        o.uid = new;
-    }
-}
-
 pub(crate) fn retain(app: &mut VansoncraftApp) {
     let views = &mut app.canvas.windows.views;
     if views.others.is_empty() && views.shown.is_empty() {
@@ -255,4 +244,15 @@ pub(crate) fn window_param(app: &VansoncraftApp, p: &Value) -> Result<Option<Win
         Some(v) => v.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| numbers(app, i).contains(n)).ok_or("no such document")?,
     };
     Ok(Some((i, n)))
+}
+
+/// The document `old` took the uid `new` (`document.reload`): its views follow it.
+pub(crate) fn rekey(app: &mut VansoncraftApp, old: u64, new: u64) {
+    let views = &mut app.canvas.windows.views;
+    if let Some(n) = views.shown.remove(&old) {
+        views.shown.insert(new, n);
+    }
+    for o in views.others.iter_mut().filter(|o| o.uid == old) {
+        o.uid = new;
+    }
 }

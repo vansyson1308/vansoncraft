@@ -542,12 +542,8 @@ fn instance() -> &'static str {
 /// brought to the front → `document.open`'s reply with `alreadyOpen`, `reloaded`, the new `uid`
 /// and `discardedChanges`.
 fn reload_open(app: &mut VansoncraftApp, index: usize, discard: bool) -> Result<Value, String> {
-    let old = app.session.documents().get(index).map(|d| d.uid).ok_or("the document closed")?;
+    // Its views and windows follow it to its new uid (`sync_views`).
     let r = app.run("document.reload", json!({"index": index, "discardChanges": discard}))?;
-    // The same tab: its views and windows go with it to its new uid.
-    if let Some(new) = r.get("uid").and_then(Value::as_u64) {
-        app.rekey_document(old, new);
-    }
     app.run("document.activate", json!({ "index": index }))?;
     app.sync_views();
     app.ui.home = None;
