@@ -50,7 +50,8 @@ makes relies on.
    - `paint.editGradient` with `kind: "radial"` or `aspect`;
    - the steps of `command.batch` and `action.batch`.
 
-   It is skipped for a desktop app older than the server, which doesn't know `fit`.
+   It is skipped for a desktop app older than the server. An app from before `fit` (0.25.0)
+   ignores the key anyway and draws the circle, since it doesn't check those commands' keys.
 6. **The app's own panels keep the circle.** The Gradient panel and the Gradient tool send no
    `fit`.
 
@@ -63,7 +64,8 @@ Color Guide, Symbols, the eyedropper, the clipboard). Each of them would have to
 
 The public help page that might describe the reference application's behaviour could not be read
 (it refuses automated access), so this ADR makes no claim about it. The app keeps the behaviour it
-has. The difference between the app and the MCP tools is written down in the agent guide.
+has. The difference between the app and the MCP tools is written down in `docs/mcp.md`, and the
+agent guide (0.26.0's batch D) repeats it.
 
 ## Consequences
 
