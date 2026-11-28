@@ -60,27 +60,94 @@ pub(crate) fn export(doc: &Document, opts: &ExportOptions, native: Option<&[u8]>
     out
 }
 
-/// `svg` without VansonCraft's own attributes: every ` data-vc-…="…"` (attribute values are
-/// written XML-escaped, so a value never holds a `"`).
+/// `svg` without VansonCraft's own attributes (`data-vc-…` and `data-vansoncraft-…`), and with
+/// every other byte as it was. Attributes are taken out of start tags only, read as XML reads
+/// them: text, comments, CDATA sections and the values of other attributes are copied whatever
+/// they hold (a text that says ` data-vc-units="…"` stays).
 fn without_own_attributes(svg: &str) -> String {
-    const OWN: &str = " data-vc-";
+    let own = |name: &str| name.starts_with("data-vc-") || name.starts_with("data-vansoncraft-");
     let mut out = String::with_capacity(svg.len());
     let mut rest = svg;
-    while let Some(at) = rest.find(OWN) {
-        out.push_str(rest.get(..at).unwrap_or_default());
-        let after = rest.get(at..).unwrap_or_default();
-        // Up to the value's closing quote: `name="` then the value.
-        let end = after.find("=\"").and_then(|q| after.get(q + 2..).and_then(|v| v.find('"')).map(|e| q + 2 + e + 1));
-        match end {
-            Some(end) => rest = after.get(end..).unwrap_or_default(),
-            None => {
-                out.push_str(after);
-                rest = "";
-            }
+    while let Some(lt) = rest.find('<') {
+        out.push_str(rest.get(..lt).unwrap_or_default());
+        let at = rest.get(lt..).unwrap_or_default();
+        // Markup that isn't a start tag is copied up to its end.
+        let skip = [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>"), ("<!", ">"), ("</", ">")]
+            .iter()
+            .find(|(open, _)| at.starts_with(open))
+            .map(|(open, close)| at.get(open.len()..).and_then(|a| a.find(close)).map_or(at.len(), |e| open.len() + e + close.len()));
+        if let Some(n) = skip {
+            out.push_str(at.get(..n).unwrap_or(at));
+            rest = at.get(n..).unwrap_or_default();
+            continue;
         }
+        let (tag, n) = start_tag_without(at, &own);
+        out.push_str(&tag);
+        rest = at.get(n..).unwrap_or_default();
     }
     out.push_str(rest);
     out
+}
+
+/// The start tag at the beginning of `at` (`<name attr="v" …>`) without the attributes whose
+/// names `drop` picks, and its length in `at`. Quoted values may hold `>` and either quote.
+fn start_tag_without(at: &str, drop: &dyn Fn(&str) -> bool) -> (String, usize) {
+    let b = at.as_bytes();
+    let is_space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r');
+    // `<` and the element's name.
+    let mut i = 1;
+    while b.get(i).is_some_and(|c| !is_space(*c) && *c != b'>' && *c != b'/') {
+        i += 1;
+    }
+    let mut out = String::from(at.get(..i).unwrap_or_default());
+    loop {
+        let space_start = i;
+        while b.get(i).copied().is_some_and(is_space) {
+            i += 1;
+        }
+        match b.get(i) {
+            None => {
+                out.push_str(at.get(space_start..).unwrap_or_default());
+                return (out, at.len());
+            }
+            Some(b'>') | Some(b'/') => {
+                // `>` or `/>`: the rest of the tag as it is.
+                let end = at.get(i..).and_then(|t| t.find('>')).map_or(at.len(), |e| i + e + 1);
+                out.push_str(at.get(space_start..end).unwrap_or_default());
+                return (out, end);
+            }
+            Some(_) => {}
+        }
+        let name_start = i;
+        while b.get(i).is_some_and(|c| !is_space(*c) && *c != b'=' && *c != b'>' && *c != b'/') {
+            i += 1;
+        }
+        let name = at.get(name_start..i).unwrap_or_default();
+        while b.get(i).copied().is_some_and(is_space) {
+            i += 1;
+        }
+        if b.get(i) == Some(&b'=') {
+            i += 1;
+            while b.get(i).copied().is_some_and(is_space) {
+                i += 1;
+            }
+            if let Some(q) = b.get(i).copied().filter(|c| *c == b'"' || *c == b'\'') {
+                i += 1;
+                while b.get(i).is_some_and(|c| *c != q) {
+                    i += 1;
+                }
+                i = (i + 1).min(b.len());
+            }
+        }
+        if !drop(name) {
+            out.push_str(at.get(space_start..i).unwrap_or_default());
+        }
+        if i == name_start {
+            // Not an attribute (a stray character): copied, so the scan always moves on.
+            out.push_str(at.get(i..i + 1).unwrap_or_default());
+            i += 1;
+        }
+    }
 }
 
 /// After replacing the unique placeholder prefix, recompute the editing body hash so that

@@ -807,14 +807,17 @@ Colorized grayscale and 1-bit images export in their fill color; linked mode wri
 An SVG that VansonCraft writes reopens as it went out (VC-11, [ADR 0004](adr/0004-svg-round-trip.md)):
 - type keeps its face: `<text>`, and a `<tspan>` in another face, carry `data-vc-family`, `data-vc-style` and
   `data-vc-psname`. `font-family` lists the face's legacy family first when it has one, so the `Banner Bold` of an
-  optical-size family stays `Banner Bold`, with the same width;
-- a path of several subpaths stays one path, and a compound path (`data-vc-kind="compound"`) stays a compound path;
+  optical-size family stays `Banner Bold`, with the same width. A face standing in for a missing font or style is
+  never named. A font, weight or slant changed in another application wins;
+- a path of several subpaths stays one path, and a compound path (`data-vc-kind="compound"`) stays a compound path.
+  The glyph outlines of type (`data-vc-kind="type"`) come back as compound paths, as before;
 - the document keeps its units (`data-vc-units` on the root).
 
-An SVG from elsewhere whose `font-family` names a legacy family (`'Sitka Banner'`) opens in that face too. Other
+An SVG from elsewhere whose `font-family` starts with a legacy family (`'Sitka Banner'`) opens in that face too. Other
 applications ignore these attributes. `clean: true` (`{"svg": {"clean": true}}`) leaves out every `data-vc-*`
-attribute for a file meant only for other readers; reopened, it comes back as an SVG from elsewhere does. `export`
-and `document.save` keep them by default. Type with an object-level fill or stroke, and an appearance with several
+attribute (and `data-vansoncraft-mask`) for a file meant only for other readers: only from start tags, so text and
+other attributes stay as they are. Reopened, it comes back as an SVG from elsewhere does. `clean` and
+`preserveEditing` together are refused. `export` and `document.save` keep the attributes by default. Type with an object-level fill or stroke, and an appearance with several
 fills or strokes, still reopen as a group of their parts.
 
 Symbols export as one `<symbol>` with a `<use>` per instance. An instance the def can't stand for is written as its

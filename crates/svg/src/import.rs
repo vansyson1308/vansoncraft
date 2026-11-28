@@ -377,7 +377,8 @@ struct Importer {
 /// The root attribute naming a VansonCraft SVG's document units (`millimeters`, VC-11): the
 /// document opens in them, and the file is known to be VansonCraft's own.
 pub(crate) const VC_UNITS: &str = "data-vc-units";
-/// The attribute VansonCraft writes on a compound path's `<path>` (`compound`, VC-11).
+/// The attribute VansonCraft writes on a compound path's `<path>` or group (`compound`), and on the
+/// group of type's glyph outlines (`type`), VC-11: the paths there reopen as compound paths.
 pub(crate) const VC_KIND: &str = "data-vc-kind";
 /// The attributes VansonCraft writes on `<text>` and `<tspan>` naming the face of their type, as
 /// the document stores it (VC-11): family, style and PostScript name.

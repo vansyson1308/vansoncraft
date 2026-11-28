@@ -187,3 +187,131 @@ fn pdf_and_ai_files_come_back_as_they_went_out() {
         same_as_poster(&mut back, &kinds, &face, ext);
     }
 }
+
+/// Export the active document to SVG at `path` and return the markup.
+fn exported(s: &mut Session, path: &str, svg: Value) -> String {
+    s.execute("document.export", &json!({"path": path, "format": "svg", "svg": svg})).unwrap();
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// The family and style of every run of type object `id`.
+fn run_faces(s: &Session, id: u64) -> Vec<(String, String)> {
+    let st = s.doc().unwrap();
+    let NodeKind::Text(t) = &st.doc.node(NodeId(id)).unwrap().kind else { panic!("not type") };
+    t.runs.iter().filter(|r| !r.text.trim().is_empty()).map(|r| (r.style.font_family.clone(), r.style.font_style.clone())).collect()
+}
+
+#[test]
+fn a_run_in_another_face_keeps_it() {
+    add_optical_family();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 600, "height": 200})).unwrap();
+    let id = s.execute("text.create", &json!({"x": 20, "y": 80, "text": "Old Town Hoi An"})).unwrap()["id"].as_u64().unwrap();
+    s.execute("text.setStyle", &json!({"ids": [id], "font": "Testka", "style": "Banner Bold", "size": 40})).unwrap();
+    s.execute("text.setStyle", &json!({"ids": [id], "font": "Testka", "style": "Text Bold", "start": 9, "end": 15})).unwrap();
+    let before = run_faces(&s, id);
+    assert_eq!(before.len(), 2, "{before:?}");
+    round_trip(&mut s, &tmp("runs.svg"));
+    let back = texts(&mut s)[0];
+    assert_eq!(run_faces(&s, back), before);
+}
+
+#[test]
+fn a_font_or_weight_changed_elsewhere_wins() {
+    add_optical_family();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 400, "height": 100})).unwrap();
+    let id = s.execute("text.create", &json!({"x": 10, "y": 60, "text": "Hội An"})).unwrap()["id"].as_u64().unwrap();
+    s.execute("text.setStyle", &json!({"ids": [id], "font": "Testka", "style": "Banner Bold", "size": 40})).unwrap();
+    let svg = exported(&mut s, &tmp("changed.svg"), json!({}));
+    assert!(svg.contains("font-weight=\"bold\""), "{svg}");
+    let open = |text: &str, name: &str| {
+        let path = tmp(name);
+        std::fs::write(&path, text).unwrap();
+        let mut t = Session::new();
+        t.execute("document.open", &json!({"path": path})).unwrap();
+        let id = texts(&mut t)[0];
+        let (family, style, _) = face_and_width(&t, id);
+        (family, style)
+    };
+    // Another application set the type in another font, or lighter: VansonCraft's face gives way.
+    let refonted = svg.replacen("font-family=\"", "font-family=\"'Source Sans 3', ", 1);
+    assert_eq!(open(&refonted, "refonted.svg").0, "Source Sans 3");
+    let lighter = svg.replace("font-weight=\"bold\"", "font-weight=\"300\"");
+    assert_ne!(open(&lighter, "lighter.svg").1, "Banner Bold");
+    assert_eq!(open(&svg, "same.svg"), ("Testka".into(), "Banner Bold".into()), "unchanged: the face it went out in");
+}
+
+#[test]
+fn clean_takes_attributes_out_of_tags_only() {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 400, "height": 200, "units": "mm"})).unwrap();
+    let said = "Set data-vc-units=\"x\" on the root";
+    let t = s.execute("text.create", &json!({"x": 10, "y": 40, "text": said})).unwrap()["id"].as_u64().unwrap();
+    let r = s.execute("shape.rectangle", &json!({"x": 10, "y": 80, "width": 50, "height": 30})).unwrap()["id"].as_u64().unwrap();
+    s.execute("object.setProps", &json!({"id": r, "name": "Logo data-vc-old", "data": {"note": " data-vc-x=\"1\" kept"}})).unwrap();
+    let svg = exported(&mut s, &tmp("clean-tags.svg"), json!({"clean": true}));
+    assert!(svg.contains("data-note="), "the user's own data stays: {svg}");
+    s.execute("document.open", &json!({"path": tmp("clean-tags.svg")})).unwrap();
+    let id = texts(&mut s)[0];
+    {
+        let st = s.doc().unwrap();
+        let NodeKind::Text(text) = &st.doc.node(NodeId(id)).unwrap().kind else { panic!() };
+        assert_eq!(text.plain_text(), said, "the text is as written");
+    }
+    // Written again, the rectangle has its name and its data as they were.
+    let again = exported(&mut s, &tmp("clean-again.svg"), json!({}));
+    assert!(again.contains("Logo data-vc-old") || again.contains("Logo_data-vc-old"), "{again}");
+    assert!(again.contains("data-note=\" data-vc-x=&quot;1&quot; kept\""), "{again}");
+    let _ = t;
+    // Leaving out the editing data that preserveEditing adds can't be asked for together with it.
+    let err = s
+        .execute("document.export", &json!({"path": tmp("both.svg"), "format": "svg", "svg": {"clean": true, "preserveEditing": true}}))
+        .unwrap_err();
+    assert!(err.to_string().contains("preserveEditing"), "{err}");
+}
+
+#[test]
+fn a_stand_in_for_a_missing_font_is_never_named() {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 400, "height": 100})).unwrap();
+    let id = s.execute("text.create", &json!({"x": 10, "y": 60, "text": "An"})).unwrap()["id"].as_u64().unwrap();
+    s.execute("text.setStyle", &json!({"ids": [id], "font": "No Such Family Vc", "style": "Semibold"})).unwrap();
+    let svg = exported(&mut s, &tmp("missing.svg"), json!({}));
+    let family = svg.split("font-family=\"").nth(1).and_then(|f| f.split('"').next()).unwrap().replace("&apos;", "'");
+    assert!(family.starts_with("'No Such Family Vc'"), "the type's own family first: {family}");
+    assert!(!svg.contains("data-vc-psname"), "{svg}");
+    s.execute("document.open", &json!({"path": tmp("missing.svg")})).unwrap();
+    let back = texts(&mut s)[0];
+    assert_eq!(face_and_width(&s, back).0, "No Such Family Vc", "reopened in its own family, reported missing");
+}
+
+/// The kinds of the objects inside the first group of the first layer.
+fn group_kinds(s: &mut Session) -> Vec<String> {
+    let r = s.execute("document.inspect", &json!({"depth": 3})).unwrap();
+    let children = r["layers"][0]["children"].as_array().unwrap();
+    let group = children.iter().find(|c| c["kind"] == "Group").unwrap_or_else(|| panic!("no group: {children:?}"));
+    group["children"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn compound_paths_with_several_fills_and_the_outlines_of_painted_type_stay_compound() {
+    add_optical_family();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 300, "height": 300})).unwrap();
+    let a = s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 60, "height": 60})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("shape.rectangle", &json!({"x": 30, "y": 30, "width": 20, "height": 20})).unwrap()["id"].as_u64().unwrap();
+    let c = s.execute("object.compoundPath.make", &json!({"ids": [a, b]})).unwrap()["id"].as_u64().unwrap();
+    s.execute("appearance.addFill", &json!({"ids": [c]})).unwrap();
+    round_trip(&mut s, &tmp("two-fills.svg"));
+    assert!(group_kinds(&mut s).iter().all(|k| k == "Compound Path"), "{:?}", group_kinds(&mut s));
+    // Type with a fill of its own: its glyph outlines come back as compound paths, as before.
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 300, "height": 120})).unwrap();
+    let t = s.execute("text.create", &json!({"x": 10, "y": 80, "text": "Ao"})).unwrap()["id"].as_u64().unwrap();
+    s.execute("text.setStyle", &json!({"ids": [t], "font": "Testka", "style": "Banner Bold", "size": 60})).unwrap();
+    s.execute("appearance.addFill", &json!({"ids": [t]})).unwrap();
+    round_trip(&mut s, &tmp("painted-type.svg"));
+    let kinds = group_kinds(&mut s);
+    assert!(kinds.iter().any(|k| k == "Compound Path") && !kinds.iter().any(|k| k == "Path"), "{kinds:?}");
+}

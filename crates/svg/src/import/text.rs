@@ -60,24 +60,19 @@ fn list(v: &str) -> impl Iterator<Item = &str> {
     v.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty())
 }
 
-/// The face a legacy family name in `families` (a `font-family` list) stands for, by the first
-/// entry that is installed: `'Sitka Banner'` with `Bold` is family `Sitka`, style `Banner Bold`
-/// (VC-11), which weight and slant alone can't tell from `Sitka Text`'s `Bold`. None when the
-/// first installed entry is a family named as itself, or none is installed: the type keeps the
-/// first family and the style its weight and slant name, as before.
+/// The face the first family of `families` (a `font-family` list) stands for when it is a legacy
+/// family name: `'Sitka Banner'` with `Bold` is family `Sitka`, style `Banner Bold` (VC-11), which
+/// weight and slant alone can't tell from `Sitka Text`'s `Bold`. None when it is a family named as
+/// itself, or not installed: the type keeps that family, reported missing when it is, and the
+/// style its weight and slant name, as before. Only the first is read, as a reader would.
 fn listed_face(families: &[String], style: &str) -> Option<(String, String)> {
-    const GENERIC: [&str; 6] = ["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"];
-    let db = vansoncraft_text::FontDb::global();
-    for family in families.iter().take(8).filter(|f| !GENERIC.iter().any(|g| f.eq_ignore_ascii_case(g))) {
-        match db.resolve(family, style) {
-            Some((face, vansoncraft_text::FontMatch::Exact)) if !face.family.eq_ignore_ascii_case(family) => {
-                return Some((face.family.clone(), face.style.clone()));
-            }
-            Some((_, vansoncraft_text::FontMatch::Exact | vansoncraft_text::FontMatch::Style)) => return None,
-            _ => {}
+    let first = families.first()?;
+    match vansoncraft_text::FontDb::global().resolve(first, style) {
+        Some((face, vansoncraft_text::FontMatch::Exact)) if !face.family.eq_ignore_ascii_case(first) => {
+            Some((face.family.clone(), face.style.clone()))
         }
+        _ => None,
     }
-    None
 }
 
 /// Style name for a CSS weight (rounded to the nearest hundred) and slant.
@@ -769,18 +764,31 @@ impl Ctx {
         }
     }
 
-    /// Element `n` and the elements it inherits from, nearest first.
     /// The face VansonCraft wrote for the type of element `n` (VC-11): the `data-vc-family` and
-    /// `data-vc-style` of `n` or of the nearest element around it that has them, as long as its
-    /// `font-family` (`families`) still names that family (a font changed elsewhere wins).
-    fn written_face(&self, n: XNode, families: &[String]) -> Option<(String, String)> {
+    /// `data-vc-style` of `n` or of the nearest element around it that has them, as long as the
+    /// element still asks for that face. A font changed elsewhere wins: the first family of its
+    /// `font-family` (`families`) must be that family or a legacy family of it, and its weight and
+    /// slant (`weight`, `italic`) the ones that style was written with (unless a `wght` setting
+    /// gave the weight).
+    fn written_face(&self, n: XNode, families: &[String], weight: u16, italic: bool) -> Option<(String, String)> {
         use crate::import::{VC_FAMILY, VC_STYLE};
         let e = self.lineage(n).find(|e| e.attribute(VC_FAMILY).is_some())?;
         let (family, style) = (e.attribute(VC_FAMILY)?.trim(), e.attribute(VC_STYLE)?.trim());
-        let named = families.iter().any(|f| f.eq_ignore_ascii_case(family));
-        (named && !family.is_empty() && !style.is_empty()).then(|| (family.to_string(), style.to_string()))
+        // The first family listed is that family, or the legacy family of one of its faces (as
+        // VansonCraft writes it): another font listed first was chosen elsewhere.
+        let first = families.first()?;
+        let ours = first.eq_ignore_ascii_case(family)
+            || vansoncraft_text::FontDb::global().resolve(first, style).is_some_and(|(f, _)| f.family.eq_ignore_ascii_case(family));
+        if family.is_empty() || style.is_empty() || !ours {
+            return None;
+        }
+        let written = CharStyle { font_style: style.to_string(), ..CharStyle::default() };
+        let (w, i) = crate::css::font_descriptor(&written);
+        let by_axis = self.prop(n, "font-variation-settings").is_some_and(|v| v.contains("wght"));
+        ((by_axis || w == weight) && i == italic).then(|| (family.to_string(), style.to_string()))
     }
 
+    /// Element `n` and the elements it inherits from, nearest first.
     fn lineage<'a, 'i>(&self, n: XNode<'a, 'i>) -> impl Iterator<Item = XNode<'a, 'i>> {
         std::iter::successors(Some(n), |a| self.parent(*a))
     }
@@ -896,8 +904,9 @@ impl Ctx {
         let size = self.font_size(n);
         st.size = size;
         let italic = self.prop(n, "font-style").is_some_and(|s| s == "italic" || s == "oblique");
-        st.font_style = style_name(self.weight(n), italic);
-        if let Some((family, style)) = self.written_face(n, &families).or_else(|| listed_face(&families, &st.font_style)) {
+        let weight = self.weight(n);
+        st.font_style = style_name(weight, italic);
+        if let Some((family, style)) = self.written_face(n, &families, weight, italic).or_else(|| listed_face(&families, &st.font_style)) {
             (st.font_family, st.font_style) = (family, style);
         }
         // Inherited: `inherit`, `unset`, `revert` and a value CSS ignores leave the one inherited.

@@ -122,6 +122,47 @@ fn generic_fallback(family: &str) -> &'static str {
     }
 }
 
+/// What an SVG names the face of a character style by, beside its family and style (VC-11).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct FaceNames {
+    /// The face's legacy family (`Sitka Banner`), listed first in `font-family`.
+    pub(crate) legacy: Option<String>,
+    /// Its PostScript name (`data-vc-psname`).
+    pub(crate) postscript: Option<String>,
+}
+
+/// The [`FaceNames`] of style `st`: none unless the font database has that very face. A face
+/// standing in for a missing family or style is named by neither: listing the fallback's legacy
+/// family (`'Source Sans 3 Semibold'` for a missing `Myriad Pro`) would set the type in it in other
+/// readers, and in VansonCraft when the file is opened again. Looked up once per face and font
+/// list ([`vansoncraft_text::FontDb::generation`]): type writes the font of every `<tspan>`.
+pub(crate) fn face_names(st: &CharStyle) -> FaceNames {
+    use std::sync::{Mutex, PoisonError};
+    /// The most faces remembered (a document names a few).
+    const MAX: usize = 256;
+    static CACHE: Mutex<Option<(u64, HashMap<String, FaceNames>)>> = Mutex::new(None);
+    let db = vansoncraft_text::FontDb::global();
+    let generation = db.generation();
+    let key = format!("{}\u{0}{}\u{0}{}\u{0}{:?}", st.font_family, st.font_style, st.font_version.as_deref().unwrap_or_default(), st.font_axes);
+    let cached = |c: &Option<(u64, HashMap<String, FaceNames>)>| c.as_ref().filter(|(g, _)| *g == generation).and_then(|(_, m)| m.get(&key).cloned());
+    if let Some(names) = cached(&CACHE.lock().unwrap_or_else(PoisonError::into_inner)) {
+        return names;
+    }
+    let exact = db.resolve(&st.font_family, &st.font_style).is_some_and(|(_, m)| m == vansoncraft_text::FontMatch::Exact);
+    let face = if exact { db.style_face(st).filter(|f| f.family.eq_ignore_ascii_case(&st.font_family)) } else { None };
+    let names = FaceNames {
+        legacy: face.as_ref().and_then(|f| f.legacy_family()),
+        postscript: face.as_ref().map(|f| f.postscript_name()).filter(|p| !p.is_empty()),
+    };
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let entry = cache.get_or_insert_with(|| (generation, HashMap::new()));
+    if entry.0 != generation || entry.1.len() >= MAX {
+        *entry = (generation, HashMap::new());
+    }
+    entry.1.insert(key, names.clone());
+    names
+}
+
 /// The font of character style `st`: family, size (the vertical scale; writers stretch the
 /// horizontal one), weight and style, and its Variable Font settings, lengths written by `len`.
 /// The weight is the style's number (600 for Semibold, 300 for Light) or the `wght` setting,
@@ -138,8 +179,7 @@ pub(crate) fn font_props(st: &CharStyle, len: &dyn Fn(f64) -> String) -> Props {
     };
     // The face's legacy family first (`'Sitka Banner', Sitka`, VC-11): readers that know a face by
     // it find the optical size or width the type is set in; the others fall to the family.
-    let legacy = vansoncraft_text::FontDb::global().style_face(st).and_then(|f| f.legacy_family());
-    let first = legacy.map(|l| format!("{}, ", family(&l))).unwrap_or_default();
+    let first = face_names(st).legacy.map(|l| format!("{}, ", family(&l))).unwrap_or_default();
     p.push(("font-family", format!("{first}{}{}", family(&st.font_family), generic_fallback(&st.font_family))));
     p.push(("font-size", len(st.size * st.v_scale / 100.0)));
     let (weight, italic) = font_descriptor(st);

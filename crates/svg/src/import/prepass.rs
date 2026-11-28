@@ -237,11 +237,16 @@ pub(super) fn prepass<'s>(
             found.ellipses.insert(edits.id(svg, e));
         }
     }
-    if xml.root_element().attribute(crate::import::VC_UNITS).is_some() {
-        // Only paths of several subpaths (more than one moveto) could be read as compound paths:
-        // the others aren't marked, which keeps a large file's markup as it is.
+    // A VansonCraft SVG (VC-11): a path of several subpaths is one path, unless it is (or is inside)
+    // what a compound path or the outlines of type were written as. Ids are added only where a style sheet can't select by
+    // attribute, as for ellipses.
+    if xml.root_element().attribute(crate::import::VC_UNITS).is_some() && !attribute_selectors {
+        // Only paths of several subpaths (more than one moveto) could be read as compound paths.
         let several = |e: &XNode| e.attribute("d").is_some_and(|d| d.bytes().filter(|b| matches!(b, b'M' | b'm')).nth(1).is_some());
-        for e in elements().filter(|e| e.tag_name().name() == "path" && e.attribute(crate::import::VC_KIND) != Some("compound") && several(e)) {
+        // `compound` (a compound path, also one written as a group for its appearance) or `type`
+        // (glyph outlines).
+        let compound = |e: &XNode| e.ancestors().any(|a| a.attribute(crate::import::VC_KIND).is_some());
+        for e in elements().filter(|e| e.tag_name().name() == "path" && several(e) && !compound(e)) {
             found.single_paths.insert(edits.id(svg, e));
         }
     }

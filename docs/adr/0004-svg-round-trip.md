@@ -32,24 +32,30 @@ VansonCraft already writes private `data-vc-*` attributes in every export (`data
 
 | Attribute | On | Says | Import |
 |---|---|---|---|
-| `data-vc-family`, `data-vc-style` | `<text>`, and a `<tspan>` in another face | the run's family and face style as stored (`Sitka`, `Banner Bold`) | used when the element's `font-family` still names that family (an edit elsewhere that changed the font wins) |
-| `data-vc-psname` | same | the face's PostScript name, when the face is installed | for other readers |
-| `data-vc-kind="compound"` | a compound path's `<path>` | it is a compound path | a `<path>` of several subpaths in a VansonCraft SVG without it comes back as one path |
-| `data-vc-units` | `<svg>` | the document's units (`millimeters`, …) | the document opens in them; the file is VansonCraft's own |
+| `data-vc-family`, `data-vc-style` | `<text>`, and a `<tspan>` in another face | the run's family and face style as stored (`Sitka`, `Banner Bold`) | used while the element still asks for that face: its `font-family` names the family and its weight and slant are those the style was written with. A font, weight or slant changed elsewhere wins |
+| `data-vc-psname` | same | the face's PostScript name | for other readers |
+| `data-vc-kind="compound"` | a compound path's `<path>`, or the group a compound path with several fills or strokes is written as | it is a compound path | the paths there come back as compound paths |
+| `data-vc-kind="type"` | the group of type's glyph outlines (outlined type, or type with an object-level fill) | glyph outlines | the paths there come back as compound paths, as before |
+| `data-vc-units` | `<svg>` | the document's units (`millimeters`, …) | the document opens in them; the file is VansonCraft's own, and its other `<path>`s of several subpaths come back as one path each |
 
 - `font-family` lists, in order:
   - the face's legacy family when it differs from the typographic one (`'Sitka Banner'`);
   - then the typographic family;
   - then the generic family of the face's class, as before.
 
-  So other readers find the right optical size too.
-- Without the attributes (an SVG from elsewhere), a legacy family name in `font-family`, met before
-  any family named as itself, is read as its face (`'Sitka Banner'` with `Bold` →
-  `Sitka` / `Banner Bold`). Otherwise type keeps the first family and the style its weight and
-  slant name, as before.
-- **`clean: true`**, the SVG export's new option, leaves out every `data-vc-*` attribute and the
-  editing data, for a file meant only for other readers. Reopened, it comes back as an SVG from
-  elsewhere does.
+  So other readers find the right optical size too. The legacy family and the PostScript name
+  are written only when the font database has that very face: a face standing in for a missing
+  family or style is never named, or other readers, and VansonCraft reopening the file, would
+  set the type in the stand-in.
+- Without the attributes (an SVG from elsewhere), the first family of `font-family`, when it is
+  a legacy family name, is read as its face (`'Sitka Banner'` with `Bold` → `Sitka` /
+  `Banner Bold`). Otherwise type keeps the first family (reported missing when it is) and the
+  style its weight and slant name, as before.
+- **`clean: true`**, the SVG export's new option, leaves out every `data-vc-*` attribute (and
+  `data-vansoncraft-mask`), for a file meant only for other readers. They are taken out of start
+  tags only: text, comments and other attributes' values stay whatever they hold. Reopened, the
+  file comes back as an SVG from elsewhere does. `clean` and `preserveEditing` are refused
+  together: `clean` would drop the editing data.
 - The full native document inside the SVG (`preserveEditing`) is unchanged: opt-in on Save As,
   absent from Export As.
 
@@ -79,6 +85,11 @@ test from bundled fonts, with only its `name` table replaced (no font file commi
 
 The same file checks that a document saved as `.vansoncraft` in each version 1 to 4, then
 exported to SVG and reopened, keeps its kinds, units and face, and that PDF and `.ai` files do.
+
+It also checks that a `<tspan>` in another face keeps it, that a font or weight changed by
+another application wins, that `clean` keeps user `data-*` attributes and text that mentions
+` data-vc-`, that a missing font's stand-in is not named, and that a compound path with two fills
+and type with an object-level fill come back with their compound paths.
 
 `crates/svg/tests/it/font_weights.rs`: a style the family doesn't have keeps its name in
 VansonCraft's SVG and its weight in a clean one.

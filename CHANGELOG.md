@@ -55,11 +55,13 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 - **An exported SVG reopens as it went out (VC-11).** Before, a poster exported to SVG and opened again had lost
   its type's optical size (the `Banner Bold` of Sitka came back as the `Text Bold` face, wider), its paths of
-  several subpaths came back as compound paths, and the document reopened in points. Now:
+  several subpaths came back as compound paths, and the document reopened in pixels. Now:
   - `<text>` carries its face (`data-vc-family`, `data-vc-style`, `data-vc-psname`), and `font-family` lists a
     face's legacy family first, so other readers find it too;
-  - a compound path's `<path>` says so (`data-vc-kind`), and every other path stays one path;
+  - a compound path's `<path>` says so (`data-vc-kind`), and every other path of several subpaths stays one path
+    (the glyph outlines of type still reopen as compound paths);
   - the root names the document's units (`data-vc-units`).
 
-  The SVG export's new `clean: true` leaves these attributes out. An SVG from elsewhere naming a legacy family
+  The SVG export's new `clean: true` leaves these attributes out (and `data-vansoncraft-mask`), only from start
+  tags, and can't be combined with `preserveEditing`. A face standing in for a missing font or style is never named. An SVG from elsewhere naming a legacy family
   (`'Sitka Banner'`) opens in that face. ([ADR 0004](docs/adr/0004-svg-round-trip.md))

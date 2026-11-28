@@ -104,7 +104,8 @@ impl Writer<'_> {
         }
         let id = self.id_attr(n);
         let a = self.attrs(&css::transparency(n));
-        self.line(&format!("<g{id}{a}>"));
+        // Its glyph outlines reopen as compound paths, as before VC-11 (`data-vc-kind="type"`).
+        self.line(&format!("<g{id}{a} {}=\"type\">", crate::import::VC_KIND));
         self.depth += 1;
         let db = vansoncraft_text::FontDb::global();
         let lay = vansoncraft_text::layout(db, t);
@@ -182,7 +183,8 @@ impl Writer<'_> {
         } else {
             String::new()
         };
-        self.line(&format!("<g{id}{a}{label}>"));
+        // Outlined type reopens as one compound path per run, as before VC-11.
+        self.line(&format!("<g{id}{a}{label} {}=\"type\">", crate::import::VC_KIND));
         self.depth += 1;
         // The glyphs stay in text space; the text's transform joins the document's meanwhile.
         let saved = self.xf;
@@ -922,10 +924,12 @@ mod tests;
 /// (`Banner Bold`) is lost in `font-family` and `font-weight` alone.
 fn face_attrs(st: &CharStyle) -> String {
     use crate::import::{VC_FAMILY, VC_PSNAME, VC_STYLE};
-    let mut s = format!(" {VC_FAMILY}=\"{}\" {VC_STYLE}=\"{}\"", xml_attr_escape(&st.font_family), xml_attr_escape(&st.font_style));
-    let face = vansoncraft_text::FontDb::global().style_face(st).filter(|f| f.family.eq_ignore_ascii_case(&st.font_family));
-    if let Some(ps) = face.map(|f| f.postscript_name()).filter(|p| !p.is_empty()) {
-        s.push_str(&format!(" {VC_PSNAME}=\"{}\"", xml_attr_escape(&ps)));
+    // Characters XML doesn't allow (a control character in a family name) are left out: the file
+    // must open again.
+    let mut s = format!(" {VC_FAMILY}=\"{}\" {VC_STYLE}=\"{}\"", xml_attr_valid(&st.font_family), xml_attr_valid(&st.font_style));
+    // Only the very face the type is set in: not a stand-in for a missing family or style.
+    if let Some(ps) = crate::css::face_names(st).postscript {
+        s.push_str(&format!(" {VC_PSNAME}=\"{}\"", xml_attr_valid(&ps)));
     }
     s
 }
