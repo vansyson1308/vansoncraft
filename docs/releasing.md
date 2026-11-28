@@ -215,7 +215,7 @@ to the target triple, so host build scripts aren't affected.
     That is a deferred custom action, impersonated: it runs as the account installing, also for
     Everyone, and so as SYSTEM when a deployment tool installs it; on a Terminal Server host
     Windows Installer may run it without impersonation. It never fails the install
-    (`Return="ignore"`) and writes nothing to the MSI log (`WixSilentExec`: the output can name the
+    (`Return="ignore"`), and its output isn't logged (`WixSilentExec`: the output can name the
     settings of an entry it replaced); `vansoncraft-cli doctor` shows what was connected.
   - Uninstalling runs `setup --remove-recorded`, which takes out only the entries it wrote and
     nobody changed since; an upgrade's removal of the version before doesn't.

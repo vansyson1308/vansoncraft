@@ -34,7 +34,7 @@
          msiexec command line for none. Secure, so the wizard's choice reaches the install. -->
     <Property Id="INSTALLDESKTOPSHORTCUT" Value="1" Secure="yes" />
 
-    <!-- VC-02: Settings › Apps shows where VansonCraft is installed. -->
+    <!-- VC-02: the uninstall entry records where VansonCraft is installed (InstallLocation). -->
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
 
     <!-- VC-01: connect AI apps to VansonCraft, the Connect AI apps page's boxes. Claude Desktop is

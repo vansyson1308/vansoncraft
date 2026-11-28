@@ -15,9 +15,11 @@
   - uninstalls VansonCraft and checks that its files, entries and shortcuts are gone and that
     VectorCraft is still intact.  # brand-ok: the app this test installs beside VansonCraft
   - VC-01, VC-02: Claude Desktop's and Claude Code's settings, planted first (CRLF, a server of their
-    own), get VansonCraft's entry on install and again on the second install; the uninstall entry
-    names the install folder; uninstalling leaves the settings byte for byte as they were. The
-    runner's own settings, if any, are put back.
+    own), get VansonCraft's entry on install; the uninstall entry names the install folder. After
+    `setup claude-desktop --remove`, the second install (a maintenance run) connects nothing again
+    and leaves Claude Code's settings byte for byte as they were; uninstalling leaves both files
+    byte for byte as planted. The runner's own settings, if any, are put back, and only the backups
+    this run made are removed.
   Writes -Out\report.json with the install and uninstall times.
 #>
 param(
@@ -71,10 +73,15 @@ $saved = @{}
 foreach ($f in $desktopFile, $codeFile) { if (Test-Path -LiteralPath $f) { $saved[$f] = [IO.File]::ReadAllBytes($f) } }
 $desktopDir = Split-Path -Parent $desktopFile
 $madeDesktopDir = -not (Test-Path -LiteralPath $desktopDir)
+function Get-Backups([string] $File) {
+  @(Get-ChildItem -LiteralPath (Split-Path -Parent $File) -Filter "$(Split-Path -Leaf $File).vansoncraft-backup-*" -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+}
+# Backups made before this run are someone's own: only the ones this run makes are removed.
+$earlierBackups = @($desktopFile, $codeFile | ForEach-Object { Get-Backups $_ })
 function Restore-Settings {
   foreach ($f in $desktopFile, $codeFile) {
     if ($saved.ContainsKey($f)) { [IO.File]::WriteAllBytes($f, $saved[$f]) } elseif (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
-    Get-ChildItem -LiteralPath (Split-Path -Parent $f) -Filter "$(Split-Path -Leaf $f).vansoncraft-backup-*" -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    Get-Backups $f | Where-Object { $_ -notin $earlierBackups } | ForEach-Object { Remove-Item -LiteralPath $_ -Force }
   }
   if ($madeDesktopDir -and (Test-Path -LiteralPath $desktopDir) -and -not (Get-ChildItem -LiteralPath $desktopDir -Force)) { Remove-Item -LiteralPath $desktopDir -Force }
 }
@@ -166,7 +173,8 @@ foreach ($f in $planted.Keys) { Assert-Bytes $f $planted[$f] 'after uninstalling
 if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'VansonCraft\connected-clients.json')) { throw 'the record of connected clients is left after uninstalling' }
 Write-Output "ok   uninstalling took VansonCraft's entries out: Claude Desktop's and Claude Code's settings are byte for byte as they were"
 } finally {
-  Restore-Settings
+  # A failure here mustn't hide the test's own error, which is the one to read.
+  try { Restore-Settings } catch { Write-Output "::warning::the runner's AI app settings couldn't all be put back: $_" }
 }
 Assert-VectorCraftIntact 'after uninstalling VansonCraft'
 
