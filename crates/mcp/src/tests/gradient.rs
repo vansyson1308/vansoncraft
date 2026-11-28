@@ -109,10 +109,30 @@ fn the_agents_defaults_leave_what_a_call_gives_alone() {
     assert_eq!(p["commands"][0]["params"]["gradient"]["fit"], "ellipse");
 }
 
-/// An app older than this server doesn't know `fit` and gets the params as given.
+/// An app whose `app.identity` doesn't name `radialFit` (older than 0.26.0) gets the params as
+/// given; one that names it, and the headless session, get the agents' defaults.
 #[test]
-fn only_an_app_as_new_as_the_server_takes_the_agents_defaults() {
-    use crate::backend::at_least;
-    assert!(at_least("0.26.0", "0.26.0") && at_least("0.26.1-beta.1", "0.26.0") && at_least("1.0.0", "0.26.0"));
-    assert!(!at_least("0.25.0", "0.26.0") && !at_least("0.26", "0.26.0") && !at_least("next", "0.26.0"));
+fn only_an_app_that_names_radial_fit_takes_the_agents_defaults() {
+    struct App(Value, Vec<Value>);
+    impl Backend for App {
+        fn call(&mut self, _: &str, params: Value) -> Result<Value, String> {
+            self.1.push(params);
+            Ok(json!({"objects": 1}))
+        }
+        fn has_ui(&self) -> bool {
+            true
+        }
+        fn describe(&self) -> String {
+            "remote".into()
+        }
+        fn app(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+    }
+    let radial = json!({"id": "paint.setFill", "params": {"gradient": {"kind": "radial"}}});
+    for (features, fit) in [(json!(["radialFit"]), Some("ellipse")), (json!([]), None)] {
+        let mut app = App(json!({"name": "VansonCraft", "features": features}), vec![]);
+        call_tool(&mut app, "command_run", &radial);
+        assert_eq!(app.1[0]["params"]["gradient"].get("fit").and_then(Value::as_str), fit, "{features}");
+    }
 }

@@ -523,8 +523,8 @@ pub fn identity() -> Value {
 }
 
 /// The features [`identity`] names: `idempotencyKey` on any request (VC-15) and `app.requests`;
-/// `reload` and `discardChanges` on `app.open` (VC-10).
-pub const FEATURES: &[&str] = &["idempotencyKey", "openReload"];
+/// `reload` and `discardChanges` on `app.open` (VC-10); `fit` on radial gradients (VC-08).
+pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object

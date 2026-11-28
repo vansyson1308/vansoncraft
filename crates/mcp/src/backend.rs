@@ -61,31 +61,17 @@ impl Backend for Pinned<'_> {
 /// vector (`start`/`end`), a `fit` or a swatch fits the ellipse of each object's bounds
 /// (`fit: "ellipse"`), so a soft glow on an ellipse fades out at every edge, where the engine's
 /// default, which the app's own calls, recorded actions and journals keep, is a circle with half
-/// the larger side as its radius. An app older than this server, which doesn't know `fit`, gets
-/// the params as given.
+/// the larger side as its radius. An app whose `app.identity` doesn't name `radialFit` (older
+/// than 0.26.0) gets the params as given.
 pub struct AgentDefaults<'a> {
     pub inner: &'a mut dyn Backend,
 }
 
 impl AgentDefaults<'_> {
-    /// Does the app take the defaults: headless (this build), or an app at least as new as this server.
+    /// Does the app take the defaults: one whose `app.identity` names `radialFit` ([`supports`]).
     fn applies(&self) -> bool {
-        match self.inner.app() {
-            None => true,
-            Some(me) => me.get("version").and_then(Value::as_str).is_some_and(|v| at_least(v, env!("CARGO_PKG_VERSION"))),
-        }
+        supports(self.inner, "radialFit")
     }
-}
-
-/// Is version `v` (`major.minor.patch`, a suffix after `-` or `+` ignored) at least `min`? A
-/// version that doesn't read as one isn't.
-pub(crate) fn at_least(v: &str, min: &str) -> bool {
-    fn parts(v: &str) -> Option<[u64; 3]> {
-        let core = v.split(['-', '+']).next()?;
-        let mut it = core.split('.').map(|p| p.parse::<u64>().ok());
-        Some([it.next()??, it.next()??, it.next()??])
-    }
-    matches!((parts(v), parts(min)), (Some(a), Some(b)) if a >= b)
 }
 
 impl Backend for AgentDefaults<'_> {
@@ -140,6 +126,9 @@ pub fn agent_defaults(command: &str, p: &mut Value) {
             }
         }
         _ => {}
+    }
+}
+
 /// Does the backend take `feature` (one of the `features` its `app.identity` names)? The headless
 /// session, this build's own engine, takes them all; an app that wasn't asked what it is
 /// (`Remote::connect`) takes none.
