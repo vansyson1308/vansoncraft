@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-28 · **Change:** radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-28 · **Change:** `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -522,8 +522,8 @@ object's bounds (`fit: "ellipse"`, added by the server): its last stop reaches t
 glow whose last stop has opacity 0 fades out at every side. The engine's own default, which the app's panels, recorded
 actions and journals keep, is `fit: "circle"`: centred, with half the larger side as its radius. Pass `fit: "circle"`
 for that, or `start`/`end` for a placement of your own. `paint.editGradient` places a gradient that way only when the
-edit makes it radial or sets its `aspect`; an edit of its stops alone keeps its placement. An app older than the
-server gets the params as given.
+edit makes it radial or sets its `aspect`; an edit of its stops alone keeps its placement. An app whose
+`app.identity` doesn't name `radialFit` in its `features` (before 0.26.0) gets the params as given.
 A color read this way (a fill or stroke color, a swatch's, an artboard's or new type's color, and the other colors
 commands read in these forms) that is given as a hex color with an alpha part (`#rrggbbaa` or `#rgba`, with or without
 the `#`) is an error and changes nothing, as VansonCraft's own rule. The `color` of Drop Shadow, Inner Glow, Outer Glow
@@ -873,6 +873,35 @@ a temporary file and renames it over the old one, so a failed save never damages
 document uses are written, and document keys written by a newer version are kept.
 An uncompressed file is indented JSON when the document has at most 2,000 layers and objects and the indented
 document, as the chosen version writes it, is at most 1 MiB; otherwise the file is compact JSON.
+
+### A lost reply, a file already open, no document
+
+- **`request_id` (VC-15).** Every tool takes `request_id`, an id you pick for the call (a UUID; no `#`).
+  - A tool that changes something sends each request it makes with a key derived from it.
+  - The desktop app (and the headless session) keeps the calls that ran: the ids of the last 256 calls,
+    each for 10 minutes after its last request.
+  - **After a lost reply** (the connection broke, "disconnected before responding"): call `doc_inspect`.
+    `recentRequests: [{requestId, calls, agoMs}]` and `lastRequestId` list the ids that ran. Send the
+    same call again with the same `request_id`: it doesn't run twice, and the first reply comes back
+    with `replayed: true`.
+  - **A call that failed** ran nothing and runs again.
+  - **The same id on another call** is refused, with nothing run.
+  - Read-only tools send no key.
+  - An app whose `app.identity` doesn't name `idempotencyKey` gets no keys.
+- **`open_file` of a file already open (VC-10).** The file is not opened again: its tab comes to the
+  front as it is, `{alreadyOpen: true, reloaded: false, uid, dirty, hint}`.
+  - With `reload: true` the saved file is read again into that tab as a new document: a new `uid`,
+    and commands pinned to the old one are refused. The history is cleared; the tab's place, views
+    and windows are kept.
+  - A tab with unsaved changes is reloaded only with `discardChanges: true`.
+  - In the desktop app, a reload waits for no dialog: it is refused while a dialog or a drag acts on
+    the document in front.
+  - An `importer` opens the file with that importer.
+  - A file opened afresh says `alreadyOpen: false`.
+  - The engine command is `document.reload {index?, discardChanges?}`.
+- **No document open (VC-06).** `doc_inspect` always answers. With none open: `documentOpen: false`,
+  `documents: []` and `backend`. With documents open, `documents: [{uid, title, path, dirty, active}]`
+  lists them in tab order.
 
 ## Resources
 
@@ -10236,6 +10265,7 @@ the error text. The interactive fallback applies only to ordinary File > Save, n
 
 | Date | Change |
 |---|---|
+| 2026-11-28 | VC-15: `request_id` on every tool; a retried call runs once (`replayed`); `recentRequests`/`lastRequestId`. VC-10: `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`), `document.reload`. VC-06: `doc_inspect` with no document open; `documents`. `radialFit` in `app.identity` gates `fit`. |
 | 2026-11-28 | VC-08: a radial gradient from the MCP tools without a vector fits the ellipse of its object (`fit: "ellipse"`); the engine's default stays `circle`. VC-16: the keys of the objects inside params that `NESTED_CHECKED` lists are checked, named by their path, with synonyms suggested; `paint.setFill` and `paint.setStroke` are checked. |
 | 2026-11-12 | Drawing-method resources (`vansoncraft://method`, `vansoncraft://method/{topic}`) and prompts (`speed-drawing`, `composition-variants`, `revise-locally`, `memory-exercise`); `render_preview` regions, grey and value views, small artboards drawn larger; `doc_inspect` reports `backend`; the headless fallback is announced; a failed atomic `command_batch` rolls back (`rolledBack`, `keep_on_error`); stale resource and prompt counts corrected. |
 | 2026-11-11 | Document READ_ONLY_LOCATION for saves (#6146); no response-shape change. |
