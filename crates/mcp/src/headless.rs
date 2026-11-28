@@ -374,7 +374,10 @@ impl Headless {
         let (reload, discard) = (flag("reload")?, flag("discardChanges")?);
         // A file already open is its tab, as the desktop app answers (VC-10): brought to the front,
         // or with `reload` read again from the disk as a new document. Never a second tab.
-        if let Some(index) = self.session.documents().iter().position(|d| d.path.as_deref().is_some_and(|o| same_path(o, path))) {
+        // A named importer opens the file with it, as the app's File › Open With does.
+        let importer = p.get("importer").is_some_and(|v| !v.is_null());
+        if let Some(index) = self.session.documents().iter().position(|d| d.path.as_deref().is_some_and(|o| same_path(o, path))).filter(|_| !importer)
+        {
             let roots = self.roots.clone();
             let reloaded = if reload {
                 let params = json!({"index": index, "discardChanges": discard});
