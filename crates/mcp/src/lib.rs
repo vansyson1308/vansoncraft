@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 mod backend;
+mod find;
 mod headless;
 mod intake;
 mod launch;

@@ -1,0 +1,1377 @@
+# Vietnamese labels of the commands and menus, for the MCP server's find_command (VC-14).
+# Generated from crates/ui-egui/src/i18n/vi.tsv by `cargo xtask ui-commands`: do not edit by hand.
+# English<TAB>Vietnamese, sorted by English.
+3D Box	Hộp 3D
+3D Export Format	Định dạng xuất 3D
+3D Lighting Preset	Thiết lập sẵn ánh sáng 3D
+About VansonCraft	Giới thiệu VansonCraft
+Action Options	Tùy chọn hành động
+Activate Document	Kích hoạt tài liệu
+Activate Panel	Kích hoạt bảng
+Active Perspective Plane	Mặt phẳng phối cảnh đang hoạt động
+Actual Size	Kích thước thực
+Add Anchor (Pen)	Thêm điểm neo (Bút)
+Add Anchor Point	Thêm điểm neo
+Add Anchor Points	Thêm các điểm neo
+Add Effect	Thêm hiệu ứng
+Add Event	Thêm sự kiện
+Add Font Files	Thêm tệp phông chữ
+Add Freeform Line	Thêm đường tự do
+Add Freeform Point	Thêm điểm tự do
+Add Guide	Thêm đường căn
+Add JavaScript File	Thêm tệp JavaScript
+Add Mesh Line	Thêm đường lưới
+Add New Fill	Thêm tô mới
+Add New Stroke	Thêm nét mới
+Add Points at Crossings	Thêm điểm tại chỗ giao nhau
+Add Points to Segments…	Thêm điểm vào đoạn…
+Add Spine Point	Thêm điểm trục
+Add Used Colors	Thêm các màu đã dùng
+Add to Brushes	Thêm vào cọ
+Add to Graphic Styles	Thêm vào kiểu đồ họa
+Add to Library	Thêm vào thư viện
+Add to Profiles	Thêm vào hồ sơ màu
+Add to Selection	Thêm vào vùng chọn
+Add to Swatches	Thêm vào mẫu màu
+Add to Symbols	Thêm vào ký hiệu
+Adjust Color Balance…	Điều chỉnh cân bằng màu…
+Align	Căn chỉnh
+Align center	Căn giữa
+Align left	Căn trái
+Align right	Căn phải
+Align to Pixel Grid	Căn theo lưới pixel
+All	Tất cả
+All Artwork Above	Tất cả tác phẩm phía trên
+All Text Objects	Tất cả đối tượng văn bản
+All on Active Artboard	Tất cả trên bảng vẽ hiện hoạt
+All on Same Layers	Tất cả trên cùng lớp
+Anchor Eraser Brush	Cọ tẩy điểm neo
+Appearance	Diện mạo
+Appearance Attribute	Thuộc tính diện mạo
+Appearance Item	Mục diện mạo
+Apply Brush	Áp dụng cọ
+Apply Bullets	Áp dụng dấu đầu dòng
+Apply Character Style	Áp dụng kiểu ký tự
+Apply Effect	Áp dụng hiệu ứng
+Apply Fill to Stroke	Áp dụng màu tô cho nét
+Apply Graphic Style	Áp dụng kiểu đồ họa
+Apply Last Color	Áp dụng màu cuối
+Apply Last Effect	Áp dụng hiệu ứng cuối
+Apply Last Gradient	Áp dụng chuyển sắc cuối
+Apply Nearest Swatch	Áp dụng mẫu màu gần nhất
+Apply Numbers	Áp dụng đánh số
+Apply Paragraph Style	Áp dụng kiểu đoạn văn
+Apply SVG Filter…	Áp dụng bộ lọc SVG…
+Apply Stroke to Fill	Áp dụng nét cho màu tô
+Apply as Filter	Áp dụng làm bộ lọc
+Apply to All	Áp dụng cho tất cả
+Apply {name}	Áp dụng kiểu “{name}”
+Arc	Cung
+Area / Path Type	Chữ vùng / đường dẫn
+Area Text Objects	Đối tượng chữ vùng
+Area Type Options…	Tùy chọn chữ vùng…
+Arrange	Sắp xếp
+Arrange Intertwine Area	Sắp xếp vùng đan xen
+Arrange Tools	Công cụ sắp xếp
+Arrange in Grid	Sắp xếp theo lưới
+Artboard Options…	Tùy chọn bảng vẽ…
+Artboards	Các bảng vẽ
+Artwork Cleanup	Dọn dẹp tác phẩm
+Artwork Colors	Màu sắc tác phẩm
+Asset Export Settings	Cài đặt xuất asset
+Assets	Asset
+Assign Profile…	Gán hồ sơ màu…
+Attach	Gắn
+Attach to Active Plane	Gắn vào mặt phẳng đang hoạt động
+Attributes	Thuộc tính
+Auto	Tự động
+Auto Spell Check	Kiểm tra chính tả tự động
+Auto-Simplify	Tự động đơn giản hóa
+Auto-Smooth	Tự động làm mượt
+Average & Join…	Trung bình và nối…
+Average…	Trung bình…
+Batch	Hàng loạt
+Batch Trace Folder	Vector hóa thư mục hàng loạt
+Batch…	Hàng loạt…
+Begin Recording	Bắt đầu ghi
+Begin Undo Group	Bắt đầu nhóm hoàn tác
+Bind Variable	Gắn biến số
+Blend	Hòa trộn
+Blend Front to Back	Hòa trộn từ trước ra sau
+Blend Horizontally	Hòa trộn theo chiều ngang
+Blend Info	Thông tin hòa trộn
+Blend Options…	Tùy chọn hòa trộn…
+Blend Vertically	Hòa trộn theo chiều dọc
+Blending Mode	Chế độ hòa trộn
+Blob Brush	Cọ Blob
+Bold	Đậm
+Break Link to Graphic Style	Ngắt liên kết đến kiểu đồ họa
+Break Link to Symbol	Ngắt liên kết đến ký hiệu
+Break Text	Tách văn bản
+Break Thread	Ngắt chuỗi văn bản
+Bring Forward	Đưa lên trước
+Bring to Front	Đưa lên trên cùng
+Bristle Brush Strokes	Nét cọ lông cứng
+Browser	Trình duyệt
+Brush Art	Đối tượng của cọ
+Brush Definition	Định nghĩa cọ
+Brush Libraries	Thư viện cọ
+Brush Library	Thư viện cọ
+Brush Options…	Tùy chọn cọ…
+Brush Strokes	Nét cọ
+Brushes	Cọ
+Bullets and Numbering	Dấu đầu dòng và đánh số
+Bullets and Numbering…	Dấu đầu dòng và đánh số…
+CSS Properties	Thuộc tính CSS
+Cancel	Hủy
+Cancel Export	Hủy xuất
+Cancel Key Object	Hủy đối tượng chính
+Cancel Plug-in Run	Hủy lần chạy plug-in
+Capture Data Set	Chụp tập dữ liệu
+Cascade	Xếp tầng
+Center on Bottom	Căn giữa ở dưới
+Center on Top	Căn giữa ở trên
+Change Case	Thay đổi kiểu chữ
+Change Panel Layout	Thay đổi bố cục bảng
+Change to Global Rulers	Chuyển sang thước toàn cục
+Character	Ký tự
+Character / Paragraph	Ký tự / Đoạn văn
+Character Style	Kiểu ký tự
+Character Style Options	Tùy chọn kiểu ký tự
+Character Styles	Các kiểu ký tự
+Check Links	Kiểm tra liên kết
+Check Script	Kiểm tra script
+Check Script…	Kiểm tra script…
+Clean Up…	Dọn dẹp…
+Clear	Xóa hết
+Clear All Tabs	Xóa tất cả tab
+Clear Appearance	Xóa diện mạo
+Clear Events	Xóa sự kiện
+Clear Guides	Xóa đường căn
+Clear History	Xóa lịch sử
+Clear Plug-in Cache	Xóa bộ nhớ đệm của plug-in
+Clear Recent Files	Xóa tệp gần đây
+Clear Script Console	Xóa bảng điều khiển tập lệnh
+Clip to Artboard	Cắt theo bảng vẽ
+Clipboard Formats	Định dạng bộ nhớ tạm
+Clipboard as PDF	Bộ nhớ tạm dạng PDF
+Clipboard as PNG	Bộ nhớ tạm dạng PNG
+Clipboard as SVG	Bộ nhớ tạm dạng SVG
+Clipboard as Text	Bộ nhớ tạm dạng văn bản
+Clipping Mask	Mặt nạ cắt
+Clipping Masks	Các mặt nạ cắt
+Close	Đóng
+Close All	Đóng tất cả
+Close Panel	Đóng bảng
+Close Path	Đóng đường dẫn
+Close or Join	Đóng hoặc nối
+Collapse Panel Group	Thu gọn nhóm bảng
+Collapse Panels to Icons	Thu gọn bảng thành biểu tượng
+Collect for Export	Thu thập để xuất
+Collect in New Layer	Thu thập vào lớp mới
+Color Effects	Hiệu ứng màu
+Color Guide	Hướng dẫn màu
+Color Guide Options…	Tùy chọn hướng dẫn màu…
+Color Panel Options	Tùy chọn bảng màu
+Color Picker…	Bộ chọn màu…
+Color Settings…	Cài đặt màu…
+Color Themes	Bộ màu
+Column…	Cột…
+Combine Point Text	Kết hợp chữ điểm
+Combine Slices	Kết hợp lát cắt
+Command API Reference	Tài liệu tham khảo API lệnh
+Command Dialog	Hộp thoại lệnh
+Compare with Image	So sánh với ảnh
+Complement	Bù màu
+Composite Fonts	Phông chữ tổ hợp
+Composite Fonts…	Phông chữ tổ hợp…
+Compound Path	Đường dẫn phức
+Consolidate All Windows	Hợp nhất tất cả cửa sổ
+Contextual Task Bar	Thanh tác vụ theo ngữ cảnh
+Continue Action	Tiếp tục hành động
+Continue in Background	Tiếp tục trong nền
+Contour	Đường viền
+Control	Điều khiển
+Control Bar Options	Tùy chọn thanh điều khiển
+Convert Anchor Point	Chuyển đổi điểm neo
+Convert Anchor Points	Chuyển đổi các điểm neo
+Convert Color	Chuyển đổi màu
+Convert Document Color Mode	Chuyển đổi chế độ màu tài liệu
+Convert To Area Type	Chuyển sang chữ vùng
+Convert To Point Type	Chuyển sang chữ điểm
+Convert to Artboards	Chuyển thành bảng vẽ
+Convert to CMYK	Chuyển sang CMYK
+Convert to Grayscale	Chuyển sang thang xám
+Convert to Parametric Shape	Chuyển thành hình tham số
+Convert to RGB	Chuyển sang RGB
+Convert to Shape	Chuyển thành hình dạng
+Convert to Text	Chuyển thành văn bản
+Copy	Sao chép
+Copy Artboard	Sao chép bảng vẽ
+Copy Script Console	Sao chép bảng điều khiển tập lệnh
+Copy Selected Style	Sao chép kiểu đã chọn
+Copy Troubleshooting Info	Sao chép thông tin khắc phục sự cố
+Copy Width Point	Sao chép điểm chiều rộng
+Copy to User Defined	Sao chép sang do người dùng xác định
+Corner Tool	Công cụ Góc
+Corners…	Các góc…
+Create	Tạo
+Create Dimension	Tạo kích thước
+Create Gradient Mesh…	Tạo lưới chuyển sắc…
+Create Graph	Tạo biểu đồ
+Create New Library	Tạo thư viện mới
+Create Object Mosaic…	Tạo khảm đối tượng…
+Create Outlines	Tạo đường bao
+Create Path	Tạo đường dẫn
+Create Slice	Tạo lát cắt
+Create Spine	Tạo trục
+Create Swatch Legend	Tạo chú giải mẫu màu
+Create Text	Tạo văn bản
+Create Trim Marks	Tạo dấu cắt xén
+Create from Guides	Tạo từ đường căn
+Create from Selection	Tạo từ vùng chọn
+Crop	Cắt xén
+Crop Image	Cắt xén ảnh
+Current Brush	Cọ hiện tại
+Current Symbol	Ký hiệu hiện tại
+Curvature	Độ cong
+Cut	Cắt
+Cut Artboard	Cắt bảng vẽ
+Cut Path at Selected Anchor Points	Cắt đường dẫn tại các điểm neo đã chọn
+Cutting Tools	Công cụ cắt
+DXF Info	Thông tin DXF
+DXF Options Dialog	Hộp thoại tùy chọn DXF
+Data…	Dữ liệu…
+Decrease Font Size	Giảm cỡ chữ
+Decrease Font Size by Five Steps	Giảm cỡ chữ năm bước
+Deep Ungroup…	Bỏ nhóm mọi cấp…
+Default Fill and Stroke	Tô và nét mặc định
+Default Swatches	Mẫu màu mặc định
+Deferred Effects	Hiệu ứng bị hoãn
+Define Perspective Grid	Xác định lưới phối cảnh
+Define Perspective Grid…	Xác định lưới phối cảnh…
+Delete Action Sets	Xóa các bộ hành động
+Delete Action Step	Xóa bước hành động
+Delete All	Xóa tất cả
+Delete Anchor Point	Xóa điểm neo
+Delete Anchor Points	Xóa các điểm neo
+Delete Artboard	Xóa bảng vẽ
+Delete Brush	Xóa cọ
+Delete Character Style	Xóa kiểu ký tự
+Delete Data Set	Xóa tập dữ liệu
+Delete Empty Artboards	Xóa bảng vẽ trống
+Delete Export Preset	Xóa cài đặt sẵn xuất
+Delete Freeform Point	Xóa điểm tự do
+Delete Graphic Style	Xóa kiểu đồ họa
+Delete Image Trace Preset	Xóa thiết lập sẵn vector hóa ảnh
+Delete Library	Xóa thư viện
+Delete Library Group	Xóa nhóm thư viện
+Delete Library Item	Xóa mục thư viện
+Delete Mesh Point	Xóa điểm lưới
+Delete PDF Preset	Xóa thiết lập sẵn PDF
+Delete Paragraph Style	Xóa kiểu đoạn văn
+Delete Pattern	Xóa họa tiết
+Delete Perspective Grid Preset	Xóa thiết lập sẵn lưới phối cảnh
+Delete Preset	Xóa thiết lập sẵn
+Delete Print Preset	Xóa thiết lập sẵn in
+Delete Profile	Xóa hồ sơ màu
+Delete Save for Web Preset	Xóa thiết lập sẵn lưu cho web
+Delete Selection	Xóa vùng chọn
+Delete Slices	Xóa các lát cắt
+Delete Spine Point	Xóa điểm trục
+Delete Style	Xóa kiểu
+Delete Styles	Xóa kiểu
+Delete Swatch	Xóa mẫu màu
+Delete Symbol	Xóa ký hiệu
+Delete Theme	Xóa bộ màu
+Delete Toolbar	Xóa thanh công cụ
+Delete Transparency Flattener Preset	Xóa thiết lập sẵn làm phẳng độ trong suốt
+Delete Variable	Xóa biến số
+Delete Width Point	Xóa điểm chiều rộng
+Delete Workspace	Xóa không gian làm việc
+Deselect	Bỏ chọn
+Design…	Thiết kế…
+Direction Handles	Tay nắm hướng
+Disable Opacity Mask	Tắt mặt nạ độ mờ
+Discard Empty Type	Loại bỏ chữ trống
+Discard Recovered Documents	Loại bỏ tài liệu đã phục hồi
+Distribute	Phân bố
+Distribute Spacing	Phân bố khoảng cách
+Divide	Chia
+Divide Objects Below	Chia đối tượng bên dưới
+Divide Slices…	Chia lát cắt…
+Divide into Dashes	Chia thành nét đứt
+Dock Control Bar	Neo thanh điều khiển
+Dock Panel	Neo bảng
+Document Color Mode	Chế độ màu tài liệu
+Document Info	Thông tin tài liệu
+Document JSON	JSON tài liệu
+Document Raster Effects Settings Dialog	Hộp thoại cài đặt hiệu ứng raster tài liệu
+Document Raster Effects Settings…	Cài đặt hiệu ứng raster tài liệu…
+Document Setup	Thiết lập tài liệu
+Document Setup…	Thiết lập tài liệu…
+Document Tools	Công cụ tài liệu
+Done	Xong
+Draw in Perspective	Vẽ trong phối cảnh
+Drawing Mode	Chế độ vẽ
+Drop Artwork	Thả hình đồ họa
+Duplicate	Nhân bản
+Duplicate Action or Action Set	Nhân bản hành động hoặc bộ hành động
+Duplicate Artboard	Nhân bản bảng vẽ
+Duplicate Brush	Nhân bản cọ
+Duplicate Character Style	Nhân bản kiểu ký tự
+Duplicate Effect	Nhân bản hiệu ứng
+Duplicate Graphic Style	Nhân bản kiểu đồ họa
+Duplicate Item	Nhân bản mục
+Duplicate Paragraph Style	Nhân bản kiểu đoạn văn
+Duplicate Selection	Nhân bản vùng chọn
+Duplicate Slice	Nhân bản lát cắt
+Duplicate Swatch	Nhân bản mẫu màu
+Duplicate Symbol	Nhân bản ký hiệu
+Duplicate Toolbar	Nhân bản thanh công cụ
+Dynamic Text	Văn bản động
+Dynamic Text Presets	Thiết lập sẵn văn bản động
+EPS Options Dialog	Hộp thoại tùy chọn EPS
+Edit	Chỉnh sửa
+Edit Clipping Path	Chỉnh sửa đường dẫn cắt
+Edit Color Group	Chỉnh sửa nhóm màu
+Edit Colors	Chỉnh sửa màu sắc
+Edit Contents	Chỉnh sửa nội dung
+Edit Custom Dictionary	Chỉnh sửa từ điển tùy chỉnh
+Edit Data Set…	Chỉnh sửa tập dữ liệu…
+Edit Freeform Point	Chỉnh sửa điểm tự do
+Edit Opacity Mask	Chỉnh sửa mặt nạ độ mờ
+Edit Original	Chỉnh sửa bản gốc
+Edit Parametric Shape	Sửa hình tham số
+Edit Pattern	Chỉnh sửa họa tiết
+Edit Selection…	Chỉnh sửa vùng chọn…
+Edit Symbol	Chỉnh sửa ký hiệu
+Edit Text	Chỉnh sửa văn bản
+Edit Toolbar	Chỉnh sửa thanh công cụ
+Edit Views…	Chỉnh sửa chế độ xem…
+Effect	Hiệu ứng
+Effect Gallery Dialog	Hộp thoại Thư viện hiệu ứng
+Effect Options	Tùy chọn hiệu ứng
+Effects	Hiệu ứng
+Effect…	Hiệu ứng…
+Ellipse	Hình elip
+Embed Image	Nhúng ảnh
+Enable Opacity Mask	Bật mặt nạ độ mờ
+Enable on Re-launch	Bật ở lần khởi chạy tiếp theo
+End Undo Group	Kết thúc nhóm hoàn tác
+Enter Isolation Mode	Vào chế độ cô lập
+Envelope Distort	Biến dạng Envelope
+Envelope Info	Thông tin Envelope
+Envelope Options…	Tùy chọn Envelope…
+Equalize Handles	Cân bằng tay nắm
+Eraser	Cục tẩy
+Exclude	Loại trừ
+Exit Isolation Mode	Thoát chế độ cô lập
+Exit Symbol Editing Mode	Thoát chế độ chỉnh sửa ký hiệu
+Expand	Mở rộng
+Expand Appearance	Mở rộng diện mạo
+Expand Brush Strokes	Mở rộng nét cọ
+Expand Compound Shape	Mở rộng hình ghép
+Expand Dashes into Paths	Mở rộng nét đứt thành đường dẫn
+Expand Gradient Mesh	Mở rộng lưới chuyển sắc
+Expand Layers Panel Rows	Mở rộng hàng bảng Lớp
+Expand Options	Tùy chọn mở rộng
+Expand Repeat	Mở rộng lặp lại
+Expand Shape	Mở rộng hình dạng
+Expand Shaper Group	Mở rộng nhóm Shaper
+Expand…	Mở rộng…
+Export	Xuất
+Export 3D Assets	Xuất asset 3D
+Export 3D Object	Xuất đối tượng 3D
+Export As PNG…	Xuất thành PNG…
+Export As SVG…	Xuất thành SVG…
+Export Assets	Xuất asset
+Export As…	Xuất thành…
+Export CSS	Xuất CSS
+Export CSS…	Xuất CSS…
+Export Composite Fonts	Xuất phông chữ tổ hợp
+Export DXF	Xuất DXF
+Export Data Sets…	Xuất tập dữ liệu…
+Export Document	Xuất tài liệu
+Export EPS	Xuất EPS
+Export Export Presets	Xuất cài đặt sẵn xuất
+Export Keyboard Shortcuts as Text…	Xuất phím tắt dưới dạng văn bản…
+Export Keyboard Shortcuts…	Xuất phím tắt…
+Export Library	Xuất thư viện
+Export PDF	Xuất PDF
+Export PDF Presets	Xuất thiết lập sẵn PDF
+Export Perspective Grid Presets	Xuất thiết lập sẵn lưới phối cảnh
+Export Preferences	Xuất tùy chọn
+Export Presets	Cài đặt sẵn xuất
+Export Print Presets	Xuất thiết lập sẵn in
+Export Selection…	Xuất vùng chọn…
+Export Transparency Flattener Presets	Xuất thiết lập sẵn làm phẳng độ trong suốt
+Export for Screens	Xuất cho màn hình
+Export for Screens Settings	Cài đặt xuất cho màn hình
+Export for Screens…	Xuất cho màn hình…
+Export…	Xuất…
+Extend Path	Kéo dài đường dẫn
+Eyedropper	Ống hút màu
+Eyedropper Options	Tùy chọn Ống hút màu
+File	Tệp
+File Formats	Định dạng tệp
+File Info Dialog	Hộp thoại thông tin tệp
+File Info…	Thông tin tệp…
+Fill	Tô
+Fill & Stroke	Tô & Nét
+Fill Color	Màu tô
+Fill Rule	Quy tắc tô
+Fill and Stroke	Tô và nét
+Fill with Placeholder Text	Tô bằng văn bản giữ chỗ
+Filter Layers Panel Rows	Lọc hàng bảng Lớp
+Find Font Files	Tìm tệp phông chữ
+Find Fonts in Folder…	Tìm phông chữ trong thư mục…
+Find Font…	Tìm phông…
+Find Linked Files	Tìm tệp liên kết
+Find Linked Files in Folder…	Tìm tệp liên kết trong thư mục…
+Find Nearest Swatch	Tìm mẫu màu gần nhất
+Find Next	Tìm tiếp
+Find Objects	Tìm đối tượng
+Find and Replace…	Tìm và thay thế…
+First Artboard	Bảng vẽ đầu tiên
+Fit All in Window	Vừa tất cả trong cửa sổ
+Fit Artboard in Window	Vừa bảng vẽ trong cửa sổ
+Fit Headline	Vừa tiêu đề
+Fit to Artwork Bounds	Vừa theo giới hạn tác phẩm
+Fit to Selected Art	Vừa theo tác phẩm đã chọn
+Fix All Issues	Sửa mọi vấn đề
+Flare	Hào quang
+Flatten Artwork	Làm phẳng tác phẩm
+Flatten Transparency…	Làm phẳng độ trong suốt…
+Flattener Preview	Xem trước làm phẳng
+Float All in Windows	Nổi tất cả trong cửa sổ
+Float Panel	Thả nổi bảng
+Float Tool Group	Thả nổi nhóm công cụ
+Float in Window	Nổi trong cửa sổ
+Font Family	Họ phông
+Font Family & Style	Họ phông & kiểu
+Font Family, Style & Size	Họ phông, kiểu & cỡ
+Font List	Danh sách phông
+Font Size	Cỡ chữ
+Fonts in Document	Phông trong tài liệu
+Forget Import Matches	Quên cặp ghép khi nhập
+Format Options	Tùy chọn định dạng
+Fractional Widths	Chiều rộng phân số
+Free Distort	Làm méo tự do
+Freeform Gradient	Chuyển sắc tự do
+Gamut Warning	Cảnh báo ngoài dải màu
+Gap Options	Tùy chọn khoảng cách
+Gap Options…	Tùy chọn khoảng cách…
+Generate CSS	Tạo CSS
+Get Preferences	Lấy tùy chọn
+Get Text Range	Lấy phạm vi văn bản
+Global Edit Options	Tùy chọn chỉnh sửa toàn cục
+Glyphs	Glyph
+Go To Link	Đến liên kết
+Go to Artboard	Đến bảng vẽ
+Gradient	Chuyển sắc
+Gradient Vector	Vectơ chuyển sắc
+Graph	Biểu đồ
+Graphic Style	Kiểu đồ họa
+Graphic Style Libraries	Thư viện kiểu đồ họa
+Graphic Style Library	Thư viện kiểu đồ họa
+Graphic Style Options…	Tùy chọn kiểu đồ họa…
+Graphic Styles	Kiểu đồ họa
+Graphic Styles Options	Tùy chọn kiểu đồ họa
+Grid	Lưới
+Grid Repeat	Lặp lại dạng lưới
+Group	Nhóm
+Group Overlapping Objects	Nhóm các đối tượng chồng lên nhau
+Guides	Đường căn
+Health Check	Kiểm tra tình trạng
+Help	Trợ giúp
+Help Bar	Thanh trợ giúp
+Hide	Ẩn
+Hide Artboards	Ẩn bảng vẽ
+Hide Bounding Box	Ẩn hộp giới hạn
+Hide Corner Widget	Ẩn tiện ích góc
+Hide Edges	Ẩn cạnh
+Hide Gradient Annotator	Ẩn chú thích chuyển sắc
+Hide Guides	Ẩn đường căn
+Hide Others	Ẩn các mục khác
+Hide Slices	Ẩn lát cắt
+Hide Template	Ẩn mẫu
+Hide Text Threads	Ẩn luồng văn bản
+Highlight Font Name	Đánh dấu tên phông
+Highlight Kerning	Đánh dấu kerning
+Highlight Rows	Đánh dấu hàng
+Highlight Tracking	Đánh dấu giãn chữ
+Highlight Variable	Đánh dấu biến
+Home	Trang chủ
+Horizontal	Ngang
+Horizontal & Vertical Align Center	Căn chỉnh giữa ngang & dọc
+Horizontal Align Center	Căn giữa theo chiều ngang
+Horizontal Align Left	Căn trái theo chiều ngang
+Horizontal Align Right	Căn phải theo chiều ngang
+Horizontal Distribute Center	Phân bố tâm theo chiều ngang
+Horizontal Distribute Left	Phân bố trái theo chiều ngang
+Horizontal Distribute Right	Phân bố phải theo chiều ngang
+Horizontal Distribute Space	Phân bố đều theo chiều ngang
+Hyphenate	Gạch nối
+Hyphenation…	Gạch nối từ…
+Ignore All	Bỏ qua tất cả
+Image Info	Thông tin hình ảnh
+Image Tools	Công cụ hình ảnh
+Image Trace	Vector hóa ảnh
+Image Trace Presets	Thiết lập sẵn vector hóa ảnh
+Image Trace Preview	Xem trước Vector hóa ảnh
+Image Trace View	Hiển thị vector hóa ảnh
+Import Composite Fonts	Nhập phông chữ tổ hợp
+Import Data Sets…	Nhập tập dữ liệu…
+Import Export Presets	Nhập cài đặt sẵn xuất
+Import Keyboard Shortcuts…	Nhập phím tắt…
+Import Library	Nhập thư viện
+Import Matches	Cặp ghép khi nhập
+Import PDF Presets	Nhập thiết lập sẵn PDF
+Import Perspective Grid Presets	Nhập thiết lập sẵn lưới phối cảnh
+Import Preferences	Nhập tùy chọn
+Import Print Presets	Nhập thiết lập sẵn in
+Import Shortcut Set…	Nhập bộ phím tắt…
+Import Transparency Flattener Presets	Nhập thiết lập sẵn làm phẳng trong suốt
+Include Action Steps	Đưa các bước hành động vào
+Increase Font Size	Tăng cỡ chữ
+Increase Font Size by Five Steps	Tăng cỡ chữ năm bước
+Insert Character	Chèn ký tự
+Insert Inline Symbol	Chèn ký hiệu nội tuyến
+Insert Menu Item	Chèn mục menu
+Insert Stop	Chèn điểm dừng
+Inspect Document	Kiểm tra tài liệu
+Inspect Object	Kiểm tra đối tượng
+Inspect Plug-in	Kiểm tra plug-in
+Install Plug-in	Cài đặt plug-in
+Install Plug-in…	Cài đặt plug-in…
+Interface Language	Ngôn ngữ giao diện
+Intersect	Giao nhau
+Intertwine	Đan xen
+Inverse	Đảo ngược
+Invert	Đảo ngược
+Invert Colors	Đảo màu
+Italic	Nghiêng
+Join	Nối
+Join Point Text	Nối chữ điểm
+Justification…	Căn đều…
+Justify all lines	Căn đều tất cả dòng
+Justify with last line aligned left	Căn đều, dòng cuối trái
+Keep Shared Points Together	Giữ các điểm chung đi cùng nhau
+Keep Tools Beside the Canvas	Công cụ cạnh vùng vẽ
+Keyboard Shortcut Conflicts	Xung đột phím tắt
+Keyboard Shortcut Set	Bộ phím tắt
+Keyboard Shortcuts…	Phím tắt…
+Knife	Dao
+Last Artboard	Bảng vẽ cuối cùng
+Last Effect…	Hiệu ứng vừa dùng…
+Layer Options…	Tùy chọn lớp…
+Layers	Các lớp
+Learn	Học
+Leave Out of Global Edit	Loại khỏi chỉnh sửa toàn cục
+Libraries	Thư viện
+Library	Thư viện
+Library Panel Options	Tùy chọn bảng thư viện
+Limit Color Guide to Library	Giới hạn hướng dẫn màu theo thư viện
+Line Cut	Cắt đường
+Line Segment	Đoạn thẳng
+Link Block Series	Chuỗi khối liên kết
+Link Info	Thông tin liên kết
+Link JavaScript Files…	Liên kết tệp JavaScript…
+Link Opacity Mask	Liên kết mặt nạ độ mờ
+Links	Liên kết
+Liquify	Lỏng hóa
+List Data Sets	Liệt kê tập dữ liệu
+List Folder	Liệt kê thư mục
+List Graphic Styles	Liệt kê kiểu đồ họa
+List Keyboard Shortcuts	Liệt kê phím tắt
+List Patterns	Liệt kê họa tiết
+List Plug-ins	Liệt kê plug-in
+List Preferences	Liệt kê tùy chọn
+List Slices	Liệt kê lát cắt
+List Toolbars	Danh sách thanh công cụ
+List Tutorials	Liệt kê hướng dẫn
+List Variables	Liệt kê biến số
+List Workspaces	Liệt kê không gian làm việc
+Live Paint	Tô trực tiếp
+Live Paint Bucket	Xô Tô trực tiếp
+Live Paint Bucket (Stroke)	Xô Tô trực tiếp (Nét)
+Live Paint Info	Thông tin Tô trực tiếp
+Live Shape Properties	Thuộc tính hình dạng trực tiếp
+Load Actions…	Tải hành động…
+Load All Styles…	Tải tất cả kiểu…
+Load Character Styles…	Tải kiểu ký tự…
+Load Color Profile…	Tải hồ sơ màu…
+Load EPS into Clipboard	Tải EPS vào bảng tạm
+Load Image into Clipboard	Tải ảnh vào bảng tạm
+Load Metafile into Clipboard	Tải metafile vào bảng tạm
+Load PDF into Clipboard	Tải PDF vào bảng tạm
+Load Paragraph Styles…	Tải kiểu đoạn văn…
+Load Place Cursor	Tải con trỏ đặt
+Load SVG into Clipboard	Tải SVG vào bảng tạm
+Load Text into Clipboard	Tải văn bản vào bảng tạm
+Load Variable Library…	Tải thư viện biến số…
+Locate Library…	Xác định vị trí thư viện…
+Locate Object	Xác định vị trí đối tượng
+Lock	Khóa
+Lock Grid	Khóa lưới
+Lock Guides	Khóa đường căn
+Lock Others	Khóa các mục khác
+Lock Slices	Khóa lát cắt
+Lock Station Point	Khóa điểm trạm
+Lock Variables	Khóa biến số
+Magic Wand	Đũa thần
+Magic Wand Options	Tùy chọn Đũa thần
+Magic Wand Settings	Cài đặt Đũa thần
+Make	Tạo
+Make Compound Shape	Tạo hình phức hợp
+Make Corner	Chuyển thành góc
+Make Graph Dynamic	Tạo biểu đồ động
+Make Guides	Tạo đường căn
+Make Image Dynamic	Tạo hình ảnh động
+Make Opacity Mask	Tạo mặt nạ độ mờ
+Make Pixel Perfect	Căn pixel hoàn hảo
+Make Smooth	Làm mượt
+Make Text Dynamic	Tạo văn bản động
+Make Visibility Dynamic	Tạo hiển thị động
+Make and Expand	Tạo và mở rộng
+Make with Mesh…	Tạo với lưới…
+Make with Top Object	Tạo với đối tượng trên cùng
+Make with Warp…	Tạo với biến dạng…
+Make/Release Clipping Mask	Tạo/Giải phóng mặt nạ cắt
+Manage Toolbars…	Quản lý thanh công cụ…
+Manage Workspaces…	Quản lý không gian làm việc…
+Marker…	Ký hiệu đánh dấu…
+Mask	Mặt nạ
+Measure & Inspect	Đo và kiểm tra
+Menu Dialog	Hộp thoại menu
+Merge	Hợp nhất
+Merge Graphic Styles	Hợp nhất kiểu đồ họa
+Merge Graphic Styles…	Hợp nhất kiểu đồ họa…
+Merge Selected	Hợp nhất mục đã chọn
+Merge Shared Edge	Hợp nhất cạnh chung
+Merge Swatches	Hợp nhất mẫu màu
+Minus Back	Trừ phía sau
+Minus Front	Trừ phía trước
+Mirror	Gương
+Mirror & Cut	Gương & Cắt
+Mirror Repeat	Lặp lại đối xứng
+Missing Fonts	Phông chữ thiếu
+Missing Fonts Dialog	Hộp thoại Phông chữ thiếu
+More Options	Thêm tùy chọn
+Move Anchor Point	Di chuyển điểm neo
+Move Anchors	Di chuyển điểm neo
+Move Appearance	Di chuyển diện mạo
+Move Artboard	Di chuyển bảng vẽ
+Move Artboard Up/Down	Di chuyển bảng vẽ lên/xuống
+Move Brush	Di chuyển cọ
+Move Direction Handle	Di chuyển tay nắm hướng
+Move Effect	Di chuyển hiệu ứng
+Move Envelope Mesh Point	Di chuyển điểm lưới Envelope
+Move Graphic Style	Di chuyển kiểu đồ họa
+Move Guide	Di chuyển đường căn
+Move Guide to Layer	Di chuyển đường căn vào lớp
+Move Library Group	Di chuyển nhóm thư viện
+Move Library Item to Group	Di chuyển mục thư viện vào nhóm
+Move Mesh Point	Di chuyển điểm lưới
+Move Mesh Points	Di chuyển các điểm lưới
+Move Panel	Di chuyển bảng
+Move Plane	Di chuyển mặt phẳng
+Move Plane to Match Object	Di chuyển mặt phẳng khớp với đối tượng
+Move Rows	Di chuyển hàng
+Move Slices	Di chuyển lát cắt
+Move Spine Point	Di chuyển điểm trục
+Move Swatch	Di chuyển mẫu màu
+Move in Perspective	Di chuyển theo phối cảnh
+Move…	Di chuyển…
+New Action	Hành động mới
+New Art Appearance	Diện mạo bản vẽ mới
+New Art Has Basic Appearance	Bản vẽ mới có diện mạo cơ bản
+New Artboard	Bảng vẽ mới
+New Artboard Options…	Tùy chọn bảng vẽ mới…
+New Brush…	Cọ mới…
+New Character Style	Kiểu ký tự mới
+New Character Style…	Kiểu ký tự mới…
+New Color Group	Nhóm màu mới
+New Color Group…	Nhóm màu mới…
+New Data Set…	Tập dữ liệu mới…
+New Document Presets	Thiết lập sẵn tài liệu mới
+New Document from State	Tài liệu mới từ trạng thái
+New Graphic Style	Kiểu đồ họa mới
+New Layer Options…	Tùy chọn lớp mới…
+New Layer…	Lớp mới…
+New Library Group	Nhóm thư viện mới
+New Opacity Masks Are Clipping	Mặt nạ độ mờ mới là cắt
+New Opacity Masks Are Inverted	Mặt nạ độ mờ mới bị đảo ngược
+New Paragraph Style	Kiểu đoạn văn mới
+New Paragraph Style…	Kiểu đoạn văn mới…
+New Sublayer…	Lớp con mới…
+New Swatch	Mẫu màu mới
+New Swatch…	Mẫu màu mới…
+New Symbols from Layers	Ký hiệu mới từ các lớp
+New Symbol…	Ký hiệu mới…
+New Toolbar…	Thanh công cụ mới…
+New Variable…	Biến số mới…
+New View…	Chế độ xem mới…
+New Window	Cửa sổ mới
+New Without Dialog	Mới không qua hộp thoại
+New Workspace…	Không gian làm việc mới…
+New from Template…	Mới từ mẫu…
+New…	Mới…
+Next Artboard	Bảng vẽ tiếp theo
+Next Data Set	Tập dữ liệu tiếp
+Next Document	Tài liệu tiếp theo
+Next Object Above	Đối tượng tiếp theo phía trên
+Next Object Below	Đối tượng tiếp theo phía dưới
+Next Segment	Đoạn tiếp theo
+None	Không có
+Not Aligned to Pixel Grid	Chưa căn theo lưới pixel
+Nudge	Đẩy nhẹ
+Nudge in Perspective	Đẩy nhẹ theo phối cảnh
+Object	Đối tượng
+Object Properties	Thuộc tính đối tượng
+Objects on Path	Đối tượng trên đường dẫn
+Objects on Path Options	Tùy chọn đối tượng trên đường dẫn
+Offset Path…	Đường dẫn lệch…
+One Point Perspective Preset 1	Thiết lập sẵn phối cảnh một điểm 1
+One Point Perspective Preset 2	Thiết lập sẵn phối cảnh một điểm 2
+One Point Perspective Preset 3	Thiết lập sẵn phối cảnh một điểm 3
+One Point Perspective Preset 4	Thiết lập sẵn phối cảnh một điểm 4
+One Point Perspective Preset 5	Thiết lập sẵn phối cảnh một điểm 5
+Opacity	Độ mờ
+Opacity Mask Info	Thông tin mặt nạ độ mờ
+Opacity Mask Options	Tùy chọn mặt nạ độ mờ
+Open Document	Mở tài liệu
+Open Paths	Đường dẫn mở
+Open Recent File 1	Mở tệp gần đây 1
+Open Recent File 10	Mở tệp gần đây 10
+Open Recent File 11	Mở tệp gần đây 11
+Open Recent File 12	Mở tệp gần đây 12
+Open Recent File 13	Mở tệp gần đây 13
+Open Recent File 14	Mở tệp gần đây 14
+Open Recent File 15	Mở tệp gần đây 15
+Open Recent File 16	Mở tệp gần đây 16
+Open Recent File 17	Mở tệp gần đây 17
+Open Recent File 18	Mở tệp gần đây 18
+Open Recent File 19	Mở tệp gần đây 19
+Open Recent File 2	Mở tệp gần đây 2
+Open Recent File 20	Mở tệp gần đây 20
+Open Recent File 21	Mở tệp gần đây 21
+Open Recent File 22	Mở tệp gần đây 22
+Open Recent File 23	Mở tệp gần đây 23
+Open Recent File 24	Mở tệp gần đây 24
+Open Recent File 25	Mở tệp gần đây 25
+Open Recent File 26	Mở tệp gần đây 26
+Open Recent File 27	Mở tệp gần đây 27
+Open Recent File 28	Mở tệp gần đây 28
+Open Recent File 29	Mở tệp gần đây 29
+Open Recent File 3	Mở tệp gần đây 3
+Open Recent File 30	Mở tệp gần đây 30
+Open Recent File 4	Mở tệp gần đây 4
+Open Recent File 5	Mở tệp gần đây 5
+Open Recent File 6	Mở tệp gần đây 6
+Open Recent File 7	Mở tệp gần đây 7
+Open Recent File 8	Mở tệp gần đây 8
+Open Recent File 9	Mở tệp gần đây 9
+Open With	Mở bằng
+Open…	Mở…
+Optical Margin Alignment	Căn lề quang học
+Options for Selection…	Tùy chọn cho vùng chọn…
+Options…	Tùy chọn…
+Orientation	Hướng
+Other Layers	Các lớp khác
+Other Library…	Thư viện khác…
+Other Script…	Script khác…
+Outline	Đường bao
+Outline Others	Đường bao các mục khác
+Outline Stroke	Đường bao nét
+Overprint	In chồng
+Overprint Black…	In chồng đen…
+Overprint Preview	Xem trước in chồng
+PDF Info	Thông tin PDF
+PDF Preset	Thiết lập sẵn PDF
+PDF Presets	Thiết lập sẵn PDF
+PDF Presets…	Thiết lập sẵn PDF…
+PDF Settings	Cài đặt PDF
+Package	Gói
+Package…	Gói…
+Page Isolated Blending	Trang hòa trộn cách ly
+Page Knockout Group	Trang nhóm Knockout
+Paintbrush	Cọ vẽ
+Panel Options…	Tùy chọn bảng…
+Panels	Bảng
+Panels Except Tools and Control	Bảng trừ Công cụ và Điều khiển
+Paragraph	Đoạn văn
+Paragraph Style	Kiểu đoạn văn
+Paragraph Style Options	Tùy chọn kiểu đoạn văn
+Paragraph Styles	Kiểu đoạn văn
+Parametric Shape	Hình tham số
+Paste	Dán
+Paste Remembers Layers	Dán nhớ các lớp
+Paste in Back	Dán ra sau
+Paste in Front	Dán ra trước
+Paste in Place	Dán tại chỗ
+Paste on All Artboards	Dán trên tất cả bảng vẽ
+Paste without Formatting	Dán không định dạng
+Path	Đường dẫn
+Path Eraser	Tẩy đường dẫn
+Path Precision Tools	Công cụ chính xác cho đường dẫn
+Pathfinder	Pathfinder
+Pathfinder Options…	Tùy chọn Pathfinder…
+Pattern	Họa tiết
+Pattern Options	Tùy chọn họa tiết
+Pencil	Bút chì
+Perspective Grid	Lưới phối cảnh
+Perspective Grid Options	Tùy chọn lưới phối cảnh
+Perspective Grid Preset	Thiết lập sẵn lưới phối cảnh
+Perspective Grid Presets	Thiết lập sẵn lưới phối cảnh
+Perspective Grid Presets…	Thiết lập sẵn lưới phối cảnh…
+Perspective Plane Options…	Tùy chọn mặt phẳng phối cảnh…
+Pin Bar Position	Ghim vị trí thanh
+Pixel Preview	Xem trước pixel
+Place Brush Art	Đặt đối tượng của cọ
+Place Symbol Instance	Đặt thực thể ký hiệu
+Placed File Info	Thông tin tệp đã đặt
+Placement Options	Tùy chọn vị trí đặt
+Placement Options…	Tùy chọn vị trí đặt…
+Place…	Đặt…
+Plates	Bản in
+Play Action	Phát hành động
+Playback Options	Tùy chọn phát lại
+Plug-in Info	Thông tin plug-in
+Plug-ins	Plug-in
+Plug-in…	Phần bổ trợ…
+Point Text Objects	Đối tượng văn bản điểm
+Polar Grid	Lưới cực
+Polygon	Đa giác
+Preferences…	Tùy chọn…
+Presentation Mode	Chế độ trình bày
+Preview All Layers	Xem trước tất cả lớp
+Preview in Browser	Xem trước trong trình duyệt
+Previous Artboard	Bảng vẽ trước
+Previous Data Set	Tập dữ liệu trước
+Previous Document	Tài liệu trước
+Print	In
+Print Ink Fixes	Sửa mực in
+Print Preset	Thiết lập sẵn in
+Print Presets	Thiết lập sẵn in
+Print Presets…	Thiết lập sẵn in…
+Print Preview	Xem trước in
+Print Setup	Thiết lập in
+Print Tiling	Ghép trang in
+Print Tiling Pages	Các trang ghép in
+Printer Setup…	Thiết lập máy in…
+Printers	Máy in
+Print…	In…
+Proof Colors	Thử nghiệm màu
+Proof Setup	Thiết lập thử nghiệm
+Puppet Warp	Biến dạng con rối
+Puppet Warp Pins	Ghim biến dạng con rối
+Quit VansonCraft	Thoát VansonCraft
+Radial	Hướng tâm
+Randomize Colors	Ngẫu nhiên hóa màu
+Randomize Opacity	Độ mờ ngẫu nhiên
+Rasterize…	Raster hóa…
+Read Action Set File	Đọc tệp bộ hành động
+Read Shortcut Set File	Đọc tệp bộ phím tắt
+Rearrange All Artboards…	Sắp xếp lại tất cả bảng vẽ…
+Recall Selection	Khôi phục vùng chọn
+Recent Colors	Màu gần đây
+Recent Files	Các tệp gần đây
+Recent Font 1	Phông chữ gần đây 1
+Recent Font 10	Phông chữ gần đây 10
+Recent Font 11	Phông chữ gần đây 11
+Recent Font 12	Phông chữ gần đây 12
+Recent Font 13	Phông chữ gần đây 13
+Recent Font 14	Phông chữ gần đây 14
+Recent Font 15	Phông chữ gần đây 15
+Recent Font 2	Phông chữ gần đây 2
+Recent Font 3	Phông chữ gần đây 3
+Recent Font 4	Phông chữ gần đây 4
+Recent Font 5	Phông chữ gần đây 5
+Recent Font 6	Phông chữ gần đây 6
+Recent Font 7	Phông chữ gần đây 7
+Recent Font 8	Phông chữ gần đây 8
+Recent Font 9	Phông chữ gần đây 9
+Recolor Artwork	Tô màu lại tác phẩm
+Recolor Artwork…	Tô màu lại tác phẩm…
+Recovery Data	Dữ liệu khôi phục
+Rectangle	Hình chữ nhật
+Rectangle Cut	Cắt hình chữ nhật
+Rectangular Grid	Lưới chữ nhật
+Redefine Character Style	Xác định lại kiểu ký tự
+Redefine Graphic Style	Xác định lại kiểu đồ họa
+Redefine Paragraph Style	Xác định lại kiểu đoạn văn
+Redefine Symbol	Xác định lại ký hiệu
+Redefine {name}	Xác định lại kiểu “{name}”
+Redo	Làm lại
+Reduce Colors	Giảm màu
+Reduce to Basic Appearance	Rút gọn về diện mạo cơ bản
+Reflect…	Phản chiếu…
+Refresh Deferred Effects	Làm mới hiệu ứng bị hoãn
+Refresh Font List	Làm mới danh sách phông chữ
+Rejoin Path Pieces…	Nối lại các mảnh đường dẫn…
+Release	Giải phóng
+Release Compound Shape	Giải phóng hình dạng phức hợp
+Release Guides	Giải phóng đường căn
+Release Opacity Mask	Giải phóng mặt nạ độ mờ
+Release Selection	Giải phóng vùng chọn
+Release Shaper Group	Giải phóng nhóm Shaper
+Release Type on a Path…	Giải phóng chữ trên đường dẫn…
+Release to Layers (Build)	Giải phóng ra các lớp (Xây dựng)
+Release to Layers (Sequence)	Giải phóng ra các lớp (Chuỗi)
+Release with Perspective	Giải phóng với phối cảnh
+Relink	Liên kết lại
+Relink…	Liên kết lại…
+Reload Document	Nạp lại tài liệu
+Reload Plug-ins	Tải lại plug-in
+Remember Import Matches	Ghi nhớ cặp ghép khi nhập
+Remove Anchor Points	Gỡ điểm neo
+Remove Asset	Gỡ asset
+Remove Background…	Xóa nền…
+Remove Breaks	Xóa ngắt
+Remove Brush Stroke	Gỡ nét cọ
+Remove Color Profile…	Xóa hồ sơ màu…
+Remove Corners	Gỡ góc
+Remove Effect	Gỡ hiệu ứng
+Remove Guide	Gỡ đường căn
+Remove Item	Gỡ mục
+Remove JavaScript File	Gỡ tệp JavaScript
+Remove Plug-in	Gỡ plug-in
+Remove Points, Keep Shape	Gỡ điểm, giữ hình dạng
+Remove Selected Entry	Gỡ mục đã chọn
+Remove Threading	Gỡ liên kết chuỗi văn bản
+Remove from Shaper Group	Xóa khỏi nhóm Shaper
+Rename	Đổi tên
+Rename Action	Đổi tên hành động
+Rename Artboards	Đổi tên các bảng vẽ
+Rename Asset	Đổi tên asset
+Rename Character Style	Đổi tên kiểu ký tự
+Rename Data Set	Đổi tên tập dữ liệu
+Rename Graphic Style	Đổi tên kiểu đồ họa
+Rename Library	Đổi tên thư viện
+Rename Library Group	Đổi tên nhóm thư viện
+Rename Paragraph Style	Đổi tên kiểu đoạn văn
+Rename Style	Đổi tên kiểu
+Rename Toolbar	Đổi tên thanh công cụ
+Rename Variable	Đổi tên biến
+Rename Workspace	Đổi tên không gian làm việc
+Reorder	Sắp xếp lại
+Reorder Appearance Item	Sắp xếp lại mục diện mạo
+Repeat	Lặp lại
+Repeat Pathfinder	Lặp lại Pathfinder
+Replace Brush Art	Thay đối tượng của cọ
+Replace Font	Thay thế phông chữ
+Replace Missing Fonts…	Thay thế phông chữ thiếu…
+Replace Spine	Thay thế trục
+Replace Symbol	Thay thế ký hiệu
+Replace with Top Object	Thay bằng đối tượng trên cùng
+Reselect	Chọn lại
+Reset	Đặt lại
+Reset Bar Position	Đặt lại vị trí thanh
+Reset Bounding Box	Đặt lại hộp bao
+Reset Essentials	Đặt lại Essentials
+Reset Horizontal Scale	Đặt lại tỷ lệ ngang
+Reset Keyboard Shortcuts	Đặt lại phím tắt
+Reset Panel	Đặt lại bảng
+Reset Preferences	Đặt lại tùy chọn
+Reset Profiles	Đặt lại hồ sơ màu
+Reset Rotate View	Đặt lại xoay chế độ xem
+Reset Ruler Origin	Đặt lại gốc thước
+Reset Symbol Instance	Đặt lại đối tượng ký hiệu
+Reset Text Transform	Đặt lại biến đổi văn bản
+Reset Tracking and Kerning	Đặt lại giãn chữ và kerning
+Reset Transformation	Đặt lại biến đổi
+Reset with Mesh…	Đặt lại với lưới…
+Reset with Warp…	Đặt lại với biến dạng…
+Reshape	Định hình lại
+Reshape Segment	Định hình lại đoạn
+Reshape Spine Segment	Định hình lại đoạn trục
+Reshape Type Area	Định hình lại vùng chữ
+Restore Recovered Documents	Khôi phục tài liệu đã phục hồi
+Reverse Front to Back	Đảo ngược từ trước ra sau
+Reverse Order	Đảo ngược thứ tự
+Reverse Path Direction	Đảo ngược hướng đường dẫn
+Reverse Spine	Đảo ngược trục
+Revert	Hoàn về
+Rotate View	Xoay chế độ xem
+Rotate View to Selection	Xoay chế độ xem theo vùng chọn
+Rotate…	Xoay…
+Ruby…	Ruby…
+Ruler Origin	Gốc thước
+Rulers	Thước
+Run Plug-in	Chạy plug-in
+Run Script	Chạy tập lệnh
+SVG Filters	Bộ lọc SVG
+SVG Interactivity	Tương tác SVG
+Safe Mode	Chế độ an toàn
+Safe Mode…	Chế độ an toàn…
+Same	Giống nhau
+Sample Color	Lấy mẫu màu
+Sample Color from Screen	Lấy mẫu màu từ màn hình
+Saturate	Tăng độ bão hòa
+Saturate…	Tăng độ bão hòa…
+Save	Lưu
+Save Actions…	Lưu hành động…
+Save As…	Lưu thành…
+Save Brush Library…	Lưu thư viện cọ…
+Save Brushes…	Lưu cọ…
+Save Document	Lưu tài liệu
+Save Document Info…	Lưu thông tin tài liệu…
+Save Export Preset	Lưu cài đặt sẵn xuất
+Save Graphic Style Library…	Lưu thư viện kiểu đồ họa…
+Save Grid as Preset…	Lưu lưới thành thiết lập sẵn…
+Save Image Trace Preset	Lưu thiết lập sẵn vector hóa ảnh
+Save PDF Dialog	Hộp thoại Lưu PDF
+Save PDF Preset	Lưu thiết lập sẵn PDF
+Save Perspective Grid Preset	Lưu thiết lập sẵn lưới phối cảnh
+Save Preset	Lưu thiết lập sẵn
+Save Print Preset	Lưu thiết lập sẵn in
+Save Recovery Data	Lưu dữ liệu khôi phục
+Save Save for Web Preset	Lưu thiết lập sẵn Lưu cho Web
+Save Selection…	Lưu vùng chọn…
+Save Swatch Library…	Lưu thư viện mẫu màu…
+Save Symbol Library…	Lưu thư viện ký hiệu…
+Save Symbols…	Lưu ký hiệu…
+Save Theme	Lưu bộ màu
+Save Transparency Flattener Preset	Lưu thiết lập sẵn làm phẳng độ trong suốt
+Save Variable Library…	Lưu thư viện biến số…
+Save a Copy	Lưu bản sao
+Save a Copy…	Lưu bản sao…
+Save a Timestamped Copy	Lưu bản sao có ngày giờ
+Save as New Preset…	Lưu thành thiết lập sẵn mới…
+Save as PDF…	Lưu thành PDF…
+Save as Template…	Lưu thành mẫu…
+Save for Office Documents…	Lưu cho tài liệu Office…
+Save for Web	Lưu cho Web
+Save for Web (Legacy)…	Lưu cho Web (Kế thừa)…
+Save for Web Presets	Thiết lập sẵn Lưu cho Web
+Save for Web Preview	Xem trước Lưu cho Web
+Save for Web Settings	Cài đặt Lưu cho Web
+Saved Selection 1	Vùng chọn đã lưu 1
+Saved Selection 10	Vùng chọn đã lưu 10
+Saved Selection 11	Vùng chọn đã lưu 11
+Saved Selection 12	Vùng chọn đã lưu 12
+Saved Selection 13	Vùng chọn đã lưu 13
+Saved Selection 14	Vùng chọn đã lưu 14
+Saved Selection 15	Vùng chọn đã lưu 15
+Saved Selection 16	Vùng chọn đã lưu 16
+Saved Selection 17	Vùng chọn đã lưu 17
+Saved Selection 18	Vùng chọn đã lưu 18
+Saved Selection 19	Vùng chọn đã lưu 19
+Saved Selection 2	Vùng chọn đã lưu 2
+Saved Selection 20	Vùng chọn đã lưu 20
+Saved Selection 21	Vùng chọn đã lưu 21
+Saved Selection 22	Vùng chọn đã lưu 22
+Saved Selection 23	Vùng chọn đã lưu 23
+Saved Selection 24	Vùng chọn đã lưu 24
+Saved Selection 25	Vùng chọn đã lưu 25
+Saved Selection 3	Vùng chọn đã lưu 3
+Saved Selection 4	Vùng chọn đã lưu 4
+Saved Selection 5	Vùng chọn đã lưu 5
+Saved Selection 6	Vùng chọn đã lưu 6
+Saved Selection 7	Vùng chọn đã lưu 7
+Saved Selection 8	Vùng chọn đã lưu 8
+Saved Selection 9	Vùng chọn đã lưu 9
+Saved Selections	Vùng chọn đã lưu
+Saved View 1	Chế độ xem đã lưu 1
+Saved View 10	Chế độ xem đã lưu 10
+Saved View 11	Chế độ xem đã lưu 11
+Saved View 12	Chế độ xem đã lưu 12
+Saved View 13	Chế độ xem đã lưu 13
+Saved View 14	Chế độ xem đã lưu 14
+Saved View 15	Chế độ xem đã lưu 15
+Saved View 16	Chế độ xem đã lưu 16
+Saved View 17	Chế độ xem đã lưu 17
+Saved View 18	Chế độ xem đã lưu 18
+Saved View 19	Chế độ xem đã lưu 19
+Saved View 2	Chế độ xem đã lưu 2
+Saved View 20	Chế độ xem đã lưu 20
+Saved View 21	Chế độ xem đã lưu 21
+Saved View 22	Chế độ xem đã lưu 22
+Saved View 23	Chế độ xem đã lưu 23
+Saved View 24	Chế độ xem đã lưu 24
+Saved View 25	Chế độ xem đã lưu 25
+Saved View 3	Chế độ xem đã lưu 3
+Saved View 4	Chế độ xem đã lưu 4
+Saved View 5	Chế độ xem đã lưu 5
+Saved View 6	Chế độ xem đã lưu 6
+Saved View 7	Chế độ xem đã lưu 7
+Saved View 8	Chế độ xem đã lưu 8
+Saved View 9	Chế độ xem đã lưu 9
+Saved Views	Chế độ xem đã lưu
+Scale Text Attributes	Tỷ lệ thuộc tính văn bản
+Scale…	Tỷ lệ…
+Screen Mode	Chế độ màn hình
+Script Console	Bảng điều khiển tập lệnh
+Search Commands…	Tìm kiếm lệnh…
+Select	Chọn
+Select All Artboards	Chọn tất cả các bảng vẽ
+Select All Instances	Chọn tất cả thực thể
+Select All Unused	Chọn tất cả không dùng
+Select Anchors	Chọn điểm neo
+Select Appearance Item	Chọn mục diện mạo
+Select Art	Chọn đối tượng
+Select Data Set	Chọn tập dữ liệu
+Select Freeform Point	Chọn điểm tự do
+Select Gradient Stop	Chọn điểm dừng chuyển sắc
+Select Guides	Chọn đường căn
+Select Objects	Chọn đối tượng
+Select Segments	Chọn đoạn
+Select Shaper Face	Chọn mặt Shaper
+Select Slices	Chọn lát cắt
+Select Text by Font	Chọn văn bản theo phông chữ
+Select Tool	Công cụ Chọn
+Select by Artboards	Chọn theo bảng vẽ
+Select by Color	Chọn theo màu
+Select by Color Kind	Chọn theo loại màu
+Select by Link Status	Chọn theo trạng thái liên kết
+Selection	Vùng chọn
+Selection Tools	Công cụ chọn
+Send Backward	Đưa ra sau
+Send to Back	Đưa xuống dưới cùng
+Send to Current Layer	Đưa vào lớp hiện tại
+Separations Preview	Xem trước phân tách
+Serialize Document	Tuần tự hóa tài liệu
+Set Alignment, Keep Position	Đặt căn lề, giữ vị trí
+Set Anchor	Đặt điểm neo
+Set Anchors	Đặt điểm neo
+Set Bounds	Đặt vùng giới hạn
+Set Corners	Đặt góc
+Set Current Layer	Đặt lớp hiện tại
+Set Keyboard Shortcut	Đặt phím tắt
+Set Mesh Point Color	Đặt màu điểm lưới
+Set Preference	Đặt tùy chọn
+Set Size of Each	Đặt kích thước từng cái
+Set Slice Rectangle	Đặt hình chữ nhật lát cắt
+Set Tab Stops	Đặt vị trí tab
+Set Text	Đặt văn bản
+Set Zoom	Đặt thu phóng
+Shape	Hình dạng
+Shape Builder	Tạo hình dạng
+Shape Builder Regions	Vùng Tạo hình dạng
+Shape Mode	Chế độ hình dạng
+Shape Mode Buttons Make Compound Shapes	Nút chế độ hình dạng tạo hình phức hợp
+Shaper	Tạo hình
+Shared Edge Merge Tool	Công cụ Hợp nhất cạnh chung
+Shear…	Nghiêng…
+Show All	Hiện tất cả
+Show All Hidden Attributes	Hiện tất cả thuộc tính ẩn
+Show All Layers	Hiện tất cả lớp
+Show Grid	Hiện lưới
+Show Hidden Characters	Hiện ký tự ẩn
+Show Issue	Hiện vấn đề
+Show Library	Hiện thư viện
+Show Live Paint Gaps	Hiện khoảng cách tô trực tiếp
+Show Package	Hiện gói
+Show Panel	Hiện bảng
+Show Perspective Grid	Hiện lưới phối cảnh
+Show Print Tiling	Hiện xếp gạch in
+Show Rulers	Hiện thước
+Show Toolbar	Hiện thanh công cụ
+Show Transparency Grid	Hiện lưới trong suốt
+Show Tutorial	Hiện hướng dẫn
+Show Video Rulers	Hiện thước video
+Show in Folder	Hiện trong thư mục
+Simplify Anchors (Keep Shape)…	Đơn giản hóa điểm neo (giữ hình dạng)…
+Simplify…	Đơn giản hóa…
+Slice	Lát cắt
+Slice Options…	Tùy chọn lát cắt…
+Slices	Lát cắt
+Slide Anchor Along Path	Trượt điểm neo dọc đường dẫn
+Smart Guides	Đường căn thông minh
+Smart Pen	Bút thông minh
+Smart Punctuation…	Dấu câu thông minh…
+Smooth	Mượt
+Smooth…	Làm mượt…
+Snap to Glyph	Hút vào glyph
+Snap to Glyph Options	Tùy chọn hút vào glyph
+Snap to Grid	Hút vào lưới
+Snap to Pixel	Hút vào pixel
+Snap to Point	Hút vào điểm
+Sort Objects	Sắp xếp đối tượng
+Sort by Kind	Sắp xếp theo loại
+Sort by Name	Sắp xếp theo tên
+Spiral	Xoắn ốc
+Split Freeform Line	Tách đường tự do
+Split Into Grid…	Tách thành lưới…
+Split Path	Tách đường dẫn
+Split Text at Cursor	Tách văn bản tại con trỏ
+Spot Color	Màu đặc biệt
+Spot Colors	Màu đặc biệt
+Spot Colors…	Màu đặc biệt…
+Star	Ngôi sao
+Start Global Edit	Bắt đầu chỉnh sửa toàn cục
+Stencil Bridges…	Cầu nối khuôn tô…
+Step Type	Loại bước
+Stop Editing Opacity Mask	Dừng chỉnh sửa mặt nạ độ mờ
+Stop Playing/Recording	Dừng phát/ghi
+Stop Script	Dừng tập lệnh
+Straight or Curved Segment	Đoạn thẳng hoặc cong
+Stray Points	Điểm lạc
+Stroke	Nét
+Stroke Color	Màu nét
+Stroke Options	Tùy chọn nét
+Stroke Weight	Độ dày nét
+Swap Fill and Stroke	Đổi màu tô và nét
+Swap Objects	Hoán đổi đối tượng
+Swatch Conflicts	Xung đột mẫu màu
+Swatch Libraries	Thư viện mẫu màu
+Swatch Library	Thư viện mẫu màu
+Swatch Options	Tùy chọn mẫu màu
+Swatch Options…	Tùy chọn mẫu màu…
+Swatches	Mẫu màu
+Switch Orientation	Chuyển hướng
+Switch Units	Chuyển đơn vị
+Symbol Instance	Thực thể ký hiệu
+Symbol Instance Appearance	Diện mạo của đối tượng ký hiệu
+Symbol Libraries	Thư viện ký hiệu
+Symbol Library	Thư viện ký hiệu
+Symbol Options…	Tùy chọn ký hiệu…
+Symbol Sprayer	Phun ký hiệu
+Symbolism Tool	Công cụ Ký hiệu
+Symbols	Ký hiệu
+System Layout	Bố cục hệ thống
+Tab Stops	Vị trí tab
+Tabs	Tab
+Target	Mục tiêu
+Target Contents	Nội dung mục tiêu
+Tate-chu-yoko Settings…	Cài đặt Tate-chu-yoko…
+Template	Mẫu
+Text Fill & Stroke Color	Màu tô & nét văn bản
+Text Fill Color	Màu tô văn bản
+Text Stroke Color	Màu nét văn bản
+Text Tweaker	Tinh chỉnh văn bản
+Text Wrap	Bao văn bản
+Text Wrap Options…	Tùy chọn bao văn bản…
+Thread Text	Xâu chuỗi văn bản
+Threaded Text	Văn bản chuỗi
+Threads	Chuỗi văn bản
+Three Point Perspective Preset 1	Thiết lập sẵn phối cảnh ba điểm 1
+Three Point Perspective Preset 2	Thiết lập sẵn phối cảnh ba điểm 2
+Three Point Perspective Preset 3	Thiết lập sẵn phối cảnh ba điểm 3
+Three Point Perspective Preset 4	Thiết lập sẵn phối cảnh ba điểm 4
+Three Point Perspective Preset 5	Thiết lập sẵn phối cảnh ba điểm 5
+Tile	Ô
+Tile Edge Color…	Màu cạnh ô…
+Toggle Fill/Stroke Focus	Chuyển đổi tiêu điểm Tô/Nét
+Toggle Line Composer	Chuyển đổi cách soạn dòng
+Toggle Selection	Chuyển đổi vùng chọn
+Tool Option	Tùy chọn công cụ
+Tool Options…	Tùy chọn công cụ…
+Toolbar: Add Tool	Thanh công cụ: Thêm công cụ
+Toolbar: Advanced / Basic	Thanh công cụ: Nâng cao / Cơ bản
+Toolbar: Remove Tool	Thanh công cụ: Gỡ công cụ
+Toolbar: Reset	Thanh công cụ: Đặt lại
+Toolbar: Show Controls	Thanh công cụ: Hiện điều khiển
+Toolbar: Single/Double Column	Thanh công cụ: Một/Hai cột
+Tools	Công cụ
+Touch Type	Chạm để nhập chữ
+Transform	Biến đổi
+Transform Again	Biến đổi lại
+Transform Each…	Biến đổi từng cái…
+Transform Patterns	Biến đổi họa tiết
+Transform in Perspective	Biến đổi trong phối cảnh
+Transparency	Độ trong suốt
+Transparency Flattener Presets	Thiết lập sẵn làm phẳng độ trong suốt
+Transparency Flattener Presets…	Thiết lập sẵn làm phẳng độ trong suốt…
+Transparency Info	Thông tin độ trong suốt
+Trap…	Chồng màu…
+Trim	Cắt xén
+Trim View	Chế độ xem cắt xén
+Two Point Perspective Preset 1	Thiết lập sẵn phối cảnh hai điểm 1
+Two Point Perspective Preset 2	Thiết lập sẵn phối cảnh hai điểm 2
+Two Point Perspective Preset 3	Thiết lập sẵn phối cảnh hai điểm 3
+Two Point Perspective Preset 4	Thiết lập sẵn phối cảnh hai điểm 4
+Two Point Perspective Preset 5	Thiết lập sẵn phối cảnh hai điểm 5
+Type	Chữ
+Type Tools	Công cụ văn bản
+Type on a Path	Chữ trên đường dẫn
+Type on a Path Options…	Tùy chọn chữ trên đường dẫn…
+Type…	Chữ…
+UI Brightness	Độ sáng giao diện
+Unbind Variable	Hủy gắn biến số
+Underline	Gạch chân
+Undo	Hoàn tác
+Unembed	Bỏ nhúng
+Ungroup	Bỏ nhóm
+Ungroup Color Group	Bỏ nhóm màu
+Unite	Hợp nhất
+Units	Đơn vị
+Unlink Opacity Mask	Hủy liên kết mặt nạ độ mờ
+Unlock All	Mở khóa tất cả
+Unlock All Layers	Mở khóa tất cả lớp
+Unselected Artwork	Tác phẩm không được chọn
+Update Changed Links	Cập nhật liên kết đã thay đổi
+Update Data Set	Cập nhật tập dữ liệu
+Update Dimensions	Cập nhật kích thước
+Update Links	Cập nhật các liên kết
+Update Selection	Cập nhật vùng chọn
+Use Library Item	Dùng mục thư viện
+Use Precise Cursors	Dùng con trỏ chính xác
+User Brush Library 1	Thư viện cọ người dùng 1
+User Brush Library 10	Thư viện cọ người dùng 10
+User Brush Library 2	Thư viện cọ người dùng 2
+User Brush Library 3	Thư viện cọ người dùng 3
+User Brush Library 4	Thư viện cọ người dùng 4
+User Brush Library 5	Thư viện cọ người dùng 5
+User Brush Library 6	Thư viện cọ người dùng 6
+User Brush Library 7	Thư viện cọ người dùng 7
+User Brush Library 8	Thư viện cọ người dùng 8
+User Brush Library 9	Thư viện cọ người dùng 9
+User Graphic Style Library 1	Thư viện kiểu đồ họa người dùng 1
+User Graphic Style Library 10	Thư viện kiểu đồ họa người dùng 10
+User Graphic Style Library 2	Thư viện kiểu đồ họa người dùng 2
+User Graphic Style Library 3	Thư viện kiểu đồ họa người dùng 3
+User Graphic Style Library 4	Thư viện kiểu đồ họa người dùng 4
+User Graphic Style Library 5	Thư viện kiểu đồ họa người dùng 5
+User Graphic Style Library 6	Thư viện kiểu đồ họa người dùng 6
+User Graphic Style Library 7	Thư viện kiểu đồ họa người dùng 7
+User Graphic Style Library 8	Thư viện kiểu đồ họa người dùng 8
+User Graphic Style Library 9	Thư viện kiểu đồ họa người dùng 9
+User Swatch Library 1	Thư viện mẫu màu người dùng 1
+User Swatch Library 10	Thư viện mẫu màu người dùng 10
+User Swatch Library 2	Thư viện mẫu màu người dùng 2
+User Swatch Library 3	Thư viện mẫu màu người dùng 3
+User Swatch Library 4	Thư viện mẫu màu người dùng 4
+User Swatch Library 5	Thư viện mẫu màu người dùng 5
+User Swatch Library 6	Thư viện mẫu màu người dùng 6
+User Swatch Library 7	Thư viện mẫu màu người dùng 7
+User Swatch Library 8	Thư viện mẫu màu người dùng 8
+User Swatch Library 9	Thư viện mẫu màu người dùng 9
+User Symbol Library 1	Thư viện ký hiệu người dùng 1
+User Symbol Library 10	Thư viện ký hiệu người dùng 10
+User Symbol Library 2	Thư viện ký hiệu người dùng 2
+User Symbol Library 3	Thư viện ký hiệu người dùng 3
+User Symbol Library 4	Thư viện ký hiệu người dùng 4
+User Symbol Library 5	Thư viện ký hiệu người dùng 5
+User Symbol Library 6	Thư viện ký hiệu người dùng 6
+User Symbol Library 7	Thư viện ký hiệu người dùng 7
+User Symbol Library 8	Thư viện ký hiệu người dùng 8
+User Symbol Library 9	Thư viện ký hiệu người dùng 9
+VansonCraft on GitHub	VansonCraft trên GitHub
+Variables	Biến số
+Vector Halftone…	Halftone vector…
+Vertical	Dọc
+Vertical Align Bottom	Căn chỉnh đáy theo chiều dọc
+Vertical Align Center	Căn chỉnh giữa theo chiều dọc
+Vertical Align Top	Căn chỉnh đỉnh theo chiều dọc
+Vertical Distribute Bottom	Phân bố đáy theo chiều dọc
+Vertical Distribute Center	Phân bố giữa theo chiều dọc
+Vertical Distribute Space	Phân bố khoảng cách theo chiều dọc
+Vertical Distribute Top	Phân bố đỉnh theo chiều dọc
+View	Hiển thị
+View Opacity Mask	Hiển thị mặt nạ độ mờ
+Weed Box and Lines…	Khung và đường bóc phần thừa…
+Width Point	Điểm chiều rộng
+Width Point Edit…	Chỉnh sửa điểm chiều rộng…
+Width Profile	Hồ sơ chiều rộng
+Width Profiles	Hồ sơ chiều rộng
+Window	Cửa sổ
+Workspace	Không gian làm việc
+Zoom In	Phóng to
+Zoom Out	Thu nhỏ
+Zoom to Selection	Thu phóng đến vùng chọn
+[Normal Character Style]	[Kiểu ký tự thường]
+[Normal Paragraph Style]	[Kiểu đoạn văn thường]
+to	đến

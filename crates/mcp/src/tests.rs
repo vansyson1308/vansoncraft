@@ -11,6 +11,7 @@ mod distortkeys;
 mod drawopts;
 mod exportas;
 mod fileio;
+mod findcmd;
 mod freeform;
 mod gradient;
 mod inspect;
@@ -225,6 +226,7 @@ fn tool_schemas_are_valid() {
         "undo",
         "redo",
         "command_list",
+        "find_command",
         "command_run",
         "command_batch",
         "doc_inspect",
@@ -242,7 +244,7 @@ fn tool_schemas_are_valid() {
     ] {
         assert!(names.contains(want), "missing tool {want}");
     }
-    assert_eq!(tools.len(), 33, "parity docs and #6460 expect 33 MCP tools");
+    assert_eq!(tools.len(), 34, "parity docs and #6460 expect 34 MCP tools (33, and find_command for VC-14)");
 }
 
 /// Headless `command_list` must expose engine commands that a stale release CLI used to omit (#6460).
