@@ -203,7 +203,8 @@ pub(crate) struct Word {
 
 impl Word {
     fn new(text: &str) -> Word {
-        let plain: String = text.chars().flat_map(char::to_lowercase).collect();
+        let lower: String = text.chars().flat_map(char::to_lowercase).collect();
+        let plain = compose(&lower);
         let folded = fold(&plain);
         Word { chars: folded.chars().collect(), folded, plain, stop: false }
     }
@@ -224,6 +225,102 @@ pub(crate) fn fold(text: &str) -> String {
         out.push(base_letter(c));
     }
     out
+}
+
+/// A character that shows nothing and isn't a letter: a zero-width space, joiner or non-joiner, a
+/// left-to-right or right-to-left mark, a word joiner, a byte-order mark or a soft hyphen. Text
+/// copied from a web page or a chat can carry them inside a word; [`words`] skips them, so the
+/// word stays whole ("gr\u{200b}oup" is "group").
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{00ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
+}
+
+/// The tone marks of Vietnamese as combining characters, in the order of the toned letters of
+/// [`VIETNAMESE_ROWS`]: grave, acute, hook above, tilde, dot below.
+const TONES: [char; 5] = ['\u{0300}', '\u{0301}', '\u{0309}', '\u{0303}', '\u{0323}'];
+
+/// The marks that make a Vietnamese letter of a Latin one: breve (ă), circumflex (â, ê, ô) and
+/// horn (ơ, ư).
+const BREVE: char = '\u{0306}';
+const CIRCUMFLEX: char = '\u{0302}';
+const HORN: char = '\u{031b}';
+
+/// Each Vietnamese vowel: its Latin letter, the mark that makes it of that letter, the vowel, and
+/// the vowel with each tone of [`TONES`].
+const VIETNAMESE_ROWS: &[(char, Option<char>, char, &str)] = &[
+    ('a', None, 'a', "àáảãạ"),
+    ('a', Some(BREVE), 'ă', "ằắẳẵặ"),
+    ('a', Some(CIRCUMFLEX), 'â', "ầấẩẫậ"),
+    ('e', None, 'e', "èéẻẽẹ"),
+    ('e', Some(CIRCUMFLEX), 'ê', "ềếểễệ"),
+    ('i', None, 'i', "ìíỉĩị"),
+    ('o', None, 'o', "òóỏõọ"),
+    ('o', Some(CIRCUMFLEX), 'ô', "ồốổỗộ"),
+    ('o', Some(HORN), 'ơ', "ờớởỡợ"),
+    ('u', None, 'u', "ùúủũụ"),
+    ('u', Some(HORN), 'ư', "ừứửữự"),
+    ('y', None, 'y', "ỳýỷỹỵ"),
+];
+
+/// `text` (lower case) with each Vietnamese vowel written as one character. Some keyboards and
+/// systems write a vowel as its letter followed by combining marks (decomposed, in any order),
+/// which [`fold`] reads but which, compared as written, would be a word with other diacritics:
+/// "mờ" typed decomposed would no longer be told from "mở". A letter with marks that make no
+/// Vietnamese vowel is left as written.
+fn compose(text: &str) -> String {
+    if !text.chars().any(is_combining) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let mut marks = vec![];
+        while let Some(&m) = chars.peek().filter(|m| is_combining(**m)) {
+            marks.push(m);
+            chars.next();
+        }
+        match compose_vowel(c, &marks) {
+            Some(vowel) => out.push(vowel),
+            None => {
+                out.push(c);
+                out.extend(marks);
+            }
+        }
+    }
+    out
+}
+
+/// The Vietnamese vowel that `c` (itself a vowel, toned or not) with `marks` writes, if it writes
+/// one: at most one mark of [`BREVE`], [`CIRCUMFLEX`] or [`HORN`] and one tone in all.
+fn compose_vowel(c: char, marks: &[char]) -> Option<char> {
+    if marks.is_empty() {
+        return Some(c);
+    }
+    // The letter, the mark and the tone `c` already has.
+    let (letter, mut mark, mut tone) = VIETNAMESE_ROWS.iter().find_map(|&(letter, mark, vowel, toned)| {
+        if c == vowel {
+            return Some((letter, mark, None));
+        }
+        toned.chars().position(|t| t == c).map(|tone| (letter, mark, Some(tone)))
+    })?;
+    for &m in marks {
+        if let Some(t) = TONES.iter().position(|&t| t == m) {
+            if tone.replace(t).is_some() {
+                return None;
+            }
+        } else if matches!(m, BREVE | CIRCUMFLEX | HORN) {
+            if mark.replace(m).is_some() {
+                return None;
+            }
+        } else {
+            return None;
+        }
+    }
+    let &(_, _, vowel, toned) = VIETNAMESE_ROWS.iter().find(|&&(l, m, ..)| l == letter && m == mark)?;
+    match tone {
+        None => Some(vowel),
+        Some(t) => toned.chars().nth(t),
+    }
 }
 
 /// A combining diacritical mark (the blocks a decomposed Latin letter uses).
@@ -272,6 +369,9 @@ fn words(text: &str) -> Vec<(Vec<Word>, Option<Word>)> {
     let mut out = vec![];
     let mut run = String::new();
     for c in text.chars().chain(std::iter::once(' ')) {
+        if is_invisible(c) {
+            continue;
+        }
         if c.is_alphanumeric() || is_combining(c) {
             run.push(c);
         } else if !run.is_empty() {
@@ -530,9 +630,20 @@ impl Builder {
 fn build(list: &[Value], key: u64) -> Index {
     let mut b = Builder { terms: vec![], by_plain: HashMap::new() };
     let mut docs = vec![];
+    // An id listed twice is one command, so a search never returns it twice. The listing kept is
+    // the one that runs: the desktop app's menu command (`ui: true`, listed after the engine's), as
+    // the app runs its menu handler for an id before the engine's; otherwise the first.
+    let mut kept: HashMap<&str, (usize, bool)> = HashMap::new();
+    for (pos, c) in list.iter().enumerate().take(MAX_COMMANDS) {
+        let ui = c.get("ui").and_then(Value::as_bool) == Some(true);
+        let entry = kept.entry(text_of(c, "id")).or_insert((pos, ui));
+        if ui && !entry.1 {
+            *entry = (pos, true);
+        }
+    }
     for (pos, c) in list.iter().enumerate().take(MAX_COMMANDS) {
         let id = text_of(c, "id");
-        if id.is_empty() {
+        if id.is_empty() || kept.get(id).map(|k| k.0) != Some(pos) {
             continue;
         }
         let label = text_of(c, "label");
@@ -656,6 +767,60 @@ mod tests {
                 assert_eq!(fold(&c.to_uppercase().to_string()), base.to_string(), "{c} upper");
             }
         }
+    }
+
+    /// Every Vietnamese vowel decomposed, as a keyboard or system that writes letters and marks
+    /// apart writes it (canonical order: horn, then dot below, then the other marks).
+    const DECOMPOSED_VOWELS: &str = "a\u{0300}a\u{0301}a\u{0309}a\u{0303}a\u{0323}a\u{0306}a\u{0306}\u{0300}a\u{0306}\u{0301}a\u{0306}\u{0309}a\u{0306}\u{0303}a\u{0323}\u{0306}a\u{0302}a\u{0302}\u{0300}a\u{0302}\u{0301}a\u{0302}\u{0309}a\u{0302}\u{0303}a\u{0323}\u{0302}e\u{0300}e\u{0301}e\u{0309}e\u{0303}e\u{0323}e\u{0302}e\u{0302}\u{0300}e\u{0302}\u{0301}e\u{0302}\u{0309}e\u{0302}\u{0303}e\u{0323}\u{0302}i\u{0300}i\u{0301}i\u{0309}i\u{0303}i\u{0323}o\u{0300}o\u{0301}o\u{0309}o\u{0303}o\u{0323}o\u{0302}o\u{0302}\u{0300}o\u{0302}\u{0301}o\u{0302}\u{0309}o\u{0302}\u{0303}o\u{0323}\u{0302}o\u{031b}o\u{031b}\u{0300}o\u{031b}\u{0301}o\u{031b}\u{0309}o\u{031b}\u{0303}o\u{031b}\u{0323}u\u{0300}u\u{0301}u\u{0309}u\u{0303}u\u{0323}u\u{031b}u\u{031b}\u{0300}u\u{031b}\u{0301}u\u{031b}\u{0309}u\u{031b}\u{0303}u\u{031b}\u{0323}y\u{0300}y\u{0301}y\u{0309}y\u{0303}y\u{0323}";
+
+    #[test]
+    fn a_decomposed_vowel_is_the_vowel() {
+        let composed = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ";
+        assert_eq!(compose(DECOMPOSED_VOWELS), composed);
+        assert_eq!(compose(composed), composed);
+        // Marks in another order, and a vowel written half composed.
+        assert_eq!(compose("a\u{0302}\u{0323} o\u{0300}\u{031b} \u{01a1}\u{0300} \u{1ea1}\u{0302}"), "ậ ờ ờ ậ");
+        // "mờ" (blur) and "mở" (open) stay apart, written either way.
+        assert_eq!(Word::new("mo\u{031b}\u{0300}").plain, "mờ");
+        assert_eq!(Word::new("MO\u{031b}\u{0309}").plain, "mở");
+        // Marks that make no Vietnamese vowel are kept as written; folding drops them.
+        assert_eq!(compose("u\u{0308}"), "u\u{0308}");
+        assert_eq!(compose("a\u{0300}\u{0301}"), "a\u{0300}\u{0301}");
+        assert_eq!(compose("n\u{0303}"), "n\u{0303}");
+        assert_eq!(fold(&compose("u\u{0308}")), "u");
+    }
+
+    #[test]
+    fn an_invisible_character_leaves_a_word_whole() {
+        for intent in ["gr\u{200b}oup", "gro\u{200d}up", "g\u{feff}roup", "gro\u{00ad}u\u{2060}p", "gr\u{200c}oup", "gr\u{200e}ou\u{200f}p"] {
+            let got: Vec<String> = query_words(intent).into_iter().map(|w| w.plain).collect();
+            assert_eq!(got, ["group"], "{intent:?}");
+        }
+        let got: Vec<String> = query_words("làm\u{200b} mờ").into_iter().map(|w| w.plain).collect();
+        assert_eq!(got, ["làm", "mờ"]);
+    }
+
+    #[test]
+    fn an_id_listed_twice_is_found_once() {
+        let catalogue = json!([
+            {"id": "object.group", "label": "Group", "menu": ["Object", "Group"]},
+            {"id": "object.ungroup", "label": "Ungroup", "menu": ["Object", "Ungroup"]},
+            {"id": "object.group", "label": "Group", "ui": true},
+        ]);
+        let found = search(&catalogue, "group", 5, false).unwrap();
+        let ids: Vec<&str> = found["results"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.iter().filter(|id| **id == "object.group").count(), 1, "{found}");
+        // The menu's listing is kept, as the app runs its menu handler first.
+        let group = found["results"].as_array().unwrap().iter().find(|r| r["id"] == "object.group").unwrap();
+        assert_eq!(group["ui"], true, "{group}");
+        // Two engine listings: the first.
+        let catalogue = json!([
+            {"id": "object.group", "label": "Group", "params": "{first}"},
+            {"id": "object.group", "label": "Group", "params": "{second}"},
+        ]);
+        let found = search(&catalogue, "group", 5, false).unwrap();
+        assert_eq!(found["results"].as_array().unwrap().len(), 1, "{found}");
+        assert_eq!(found["results"][0]["params"], "{first}", "{found}");
     }
 
     #[test]

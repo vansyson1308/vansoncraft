@@ -1,6 +1,6 @@
 # VansonCraft for AI agents
 
-> **Last updated:** 2026-11-29 (0.26.0) · The MCP server also serves this guide as `vansoncraft://guide`.
+> **Last updated:** 2026-11-29 (after 0.26.0: the errors' `hint` and `related`) · The MCP server also serves this guide as `vansoncraft://guide`.
 
 This guide is for an AI agent that draws in VansonCraft through its MCP server, and for the person who sets it up.
 The full reference is `docs/mcp.md`
@@ -50,6 +50,9 @@ habits that keep the work safe.
   params. `apply_effect` without `effect` lists the effects and their params.
 - An unknown key in `params` is an error that names the nearest key the command takes, or lists the keys it takes:
   read it, don't drop it.
+- **A failed call can carry a JSON text block `{hint, related}`** after the error and its notes: what to do next, and
+  the commands (`{id, label, labelVi}`) or tools (`{tool}`) you may have meant. An unknown command id names the nearest
+  ones; a command id given as a tool's name says to use `run_command`.
 
 ## 4. Draw
 

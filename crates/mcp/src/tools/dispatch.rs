@@ -353,7 +353,10 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
     };
     // The defaults the tools give agents (VC-08), then the keys of `request_id` (VC-15) around them.
     let mut defaults = crate::backend::AgentDefaults { inner: b };
-    let b: &mut dyn Backend = &mut defaults;
+    // The backend without the pin and the key: what an error's help asks of it ([`help`]) is a
+    // read, made after the call.
+    let base: &mut dyn Backend = &mut defaults;
+    let b: &mut dyn Backend = &mut *base;
     // `request_id` (VC-15) is the server's, never the command's: taken out before the tool reads
     // its arguments, and used to key the requests a tool that changes something makes.
     let mut a = a.clone();
@@ -399,15 +402,26 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
         _ => b,
     };
     let started = std::time::Instant::now();
+    let mut failure = None;
     let mut result = match vansoncraft_engine::guard::catch_panic(|| dispatch(b, name, a)) {
         Ok(Ok(r)) => r,
-        Ok(Err(e)) => ToolResult::error(format!("{name}: {e}")),
+        Ok(Err(e)) => {
+            let r = ToolResult::error(format!("{name}: {e}"));
+            failure = Some(e);
+            r
+        }
         Err(e) => ToolResult::error(format!("internal error in `{name}`: {e} (please report this bug)")),
     };
     note_elapsed(&mut result, name, started.elapsed());
     // A call that ran before: the agent learns it got the first reply.
     if keyed.as_ref().is_some_and(|k| k.replayed) {
         result.mark_replayed();
+    }
+    // What the agent can do about a failure, and what it may have meant: the last block, after the
+    // error and the notes above, so it never changes them (`mark_replayed` marks the first JSON
+    // block it finds). Asked of the backend without the call's key or pin, and not timed with it.
+    if let Some(help) = failure.and_then(|e| vansoncraft_engine::guard::catch_panic(|| super::help::error_help(base, name, &e)).ok().flatten()) {
+        result.content.push(json!({"type": "text", "text": help.to_string()}));
     }
     result
 }

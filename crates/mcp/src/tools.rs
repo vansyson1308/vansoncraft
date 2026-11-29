@@ -9,6 +9,7 @@ use crate::backend::Backend;
 mod definitions;
 mod dispatch;
 mod handlers;
+mod help;
 
 #[cfg(test)]
 pub(crate) use definitions::PINNED_TOOLS;

@@ -4,6 +4,31 @@ What changed in each VansonCraft release, newest first. Releases and their files
 [release page](https://github.com/vansyson1308/vansoncraft/releases); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+### Added
+
+- **What to do about an error: `hint` and `related`.** A failed MCP call keeps its error text and its notes, and gains a
+  last text block, a JSON object `{hint, related?}`, when there is something to add (`docs/mcp.md` › What to do about
+  an error):
+  - an unknown command names the nearest commands with their labels: the engine's "did you mean", then what
+    `find_command` finds for the words of the id (`object.flipHorizontal` → `object.reflect`);
+  - a command id given as an MCP tool's name says to run it with `run_command`; a misspelt MCP tool names the nearest
+    tools;
+  - bad params point to `vansoncraft://command/{id}`; a command that can't run now, no document open and a stale id
+    each say where to look.
+
+### Fixed
+
+- **`find_command` and Vietnamese typed decomposed.** A vowel typed as its letter followed by combining marks, as some
+  keyboards and systems write it, was compared as a word with other diacritics, so "mờ" (blur) and "mở" (open) were
+  no longer told apart. It is now the vowel.
+- **`find_command` and invisible characters.** A zero-width space, joiner or non-joiner, a left-to-right or right-to-left
+  mark, a word joiner, a byte-order mark or a soft hyphen inside a word split it in two; it is skipped.
+- `find_command` returns each command once, should a catalogue list an id twice: the desktop menu's listing, which the
+  app runs first, or else the first.
+- `docs/mcp.md` gives `doc_lint`'s hints as the lint writes them, with `scope: "document"`.
+
 ## 0.26.0 (2026-11-29)
 
 Agents drawing over MCP make fewer guesses and fewer silent mistakes. The defects come from an agent's trial of 0.25.0,

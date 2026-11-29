@@ -239,6 +239,30 @@ fn a_command_carries_what_is_needed_to_run_it() {
     assert_eq!(zoom["ui"], true, "{zoom}");
 }
 
+/// Vietnamese typed with its marks apart from the letters (decomposed) or with invisible
+/// characters inside a word finds what it finds typed whole, and "mờ" (blur) is still not "mở"
+/// (open).
+#[test]
+fn decomposed_or_invisible_characters_find_the_same_commands() {
+    let mut s = server();
+    let pairs = [
+        ("làm mờ", "la\u{0300}m mo\u{031b}\u{0300}"),
+        ("mở tệp", "mo\u{031b}\u{0309} te\u{0323}\u{0302}p"),
+        ("đổ bóng", "\u{0111}o\u{0302}\u{0309} bo\u{0301}ng"),
+        ("group", "gr\u{200b}oup"),
+        ("nhân bản", "nh\u{00e2}\u{200d}n ba\u{0309}n"),
+    ];
+    for (whole, apart) in pairs {
+        let want = find(&mut s, json!({"intent": whole, "limit": 5}));
+        let got = find(&mut s, json!({"intent": apart, "limit": 5}));
+        assert_eq!(got["results"], want["results"], "{whole:?} written {apart:?}");
+    }
+    let blur = ids(&find(&mut s, json!({"intent": "la\u{0300}m mo\u{031b}\u{0300}", "limit": 3})));
+    let open = ids(&find(&mut s, json!({"intent": "mo\u{031b}\u{0309}", "limit": 3})));
+    assert!(blur.iter().any(|id| id == "effect.apply"), "{blur:?}");
+    assert_ne!(blur, open);
+}
+
 #[test]
 fn enabled_only_leaves_out_what_cannot_run_now() {
     // Nothing is selected: Group can't run.
