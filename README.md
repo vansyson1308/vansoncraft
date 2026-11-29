@@ -182,7 +182,8 @@ files are not code-signed. They are listed on the
 
 **What was checked:**
 - **Before publishing:** these exact files, on fresh Windows Server 2025 and Ubuntu 24.04 runners: the MCP server, `setup` and `doctor`, the desktop app with the bridge, and the MSI's install and uninstall ([run 46242020234](https://github.com/vansyson1308/vansoncraft/actions/runs/46242020234)).
-- **After publishing:** the workflow downloaded them again from the public links, without a token, on fresh Ubuntu 24.04 and Windows Server 2025 runners. The Linux tar.gz, downloaded once more, matches `SHA256SUMS.txt`, and its MCP server drew the five drawings of the 0.26.0 benchmark (`PLAN.md` › Bộ bài vẽ chuẩn) with no failed call.
+- **After publishing:** the workflow downloaded them again from the public links, without a token, on fresh Ubuntu 24.04 and Windows Server 2025 runners, checked them against `SHA256SUMS.txt`, and ran `vansoncraft-cli --version` and the scripted MCP client on both.
+- **By hand, in a Linux development environment:** the Linux tar.gz, downloaded once more, matches `SHA256SUMS.txt`, and its MCP server drew the five drawings of the 0.26.0 benchmark (`PLAN.md` › Bộ bài vẽ chuẩn) with no failed call.
 
 Nobody has tried them on a Windows 10 or 11 desktop, or on another Linux distribution, yet.
 
@@ -207,9 +208,10 @@ Nobody has tried them on a Windows 10 or 11 desktop, or on another Linux distrib
    For the portable ZIP, set `$cli` to `vansoncraft-cli.exe` in the unpacked folder. On Linux, the
    same commands run `bin/vansoncraft-cli` from the unpacked folder.
 4. **Draw.** Restart the client, then ask it to draw. The entry `setup` writes starts VansonCraft
-   when the agent first needs it (`--launch`), its files confined to `Documents/VansonCraft`. When
-   VansonCraft is already open without its control port, its window asks whether the agent may
-   control it. To start it yourself with the port:
+   when the agent first needs it (`--launch`, on Windows and Linux), its files confined to
+   `Documents/VansonCraft`. When VansonCraft is already open, its window asks whether the agent may
+   control it. With `setup … --no-launch`, and always on macOS, start the app with its control port
+   yourself first:
 
    ```powershell
    & "$env:LOCALAPPDATA\Programs\VansonCraft\vansoncraft.exe" --control 7979
