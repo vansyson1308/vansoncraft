@@ -464,3 +464,17 @@ fn the_linux_desktop_entry_opens_every_readable_format() {
         }
     }
 }
+
+/// VC-18: `vansoncraft --help` says which program is the MCP server (an AI app configured with the
+/// desktop app's path gets a window instead), and how to connect one.
+#[test]
+fn the_help_names_the_mcp_server() {
+    assert!(USAGE.contains("the MCP server is vansoncraft-cli (vansoncraft-cli.exe on Windows)"), "{USAGE}");
+    assert!(USAGE.contains("vansoncraft-cli setup claude-desktop|claude-code|codex --apply"), "{USAGE}");
+    let help = help();
+    #[cfg(not(target_os = "macos"))]
+    assert!(help.contains("vansoncraft-cli mcp --connect 127.0.0.1:7979 --launch"), "{help}");
+    // macOS has no --launch (VC-17): the help says to start the app first.
+    #[cfg(target_os = "macos")]
+    assert!(help.contains("start this app with\n`--control 7979` first"), "{help}");
+}

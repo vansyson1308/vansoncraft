@@ -66,6 +66,8 @@ mod window;
 mod window_frame;
 mod windows_alt_codes;
 #[cfg(windows)]
+mod windows_console;
+#[cfg(windows)]
 mod windows_cores;
 mod windows_stylus;
 mod xwayland;
@@ -161,7 +163,43 @@ Any other argument starting with '-' is an error.
 
 Without a window (converting, scripting, the MCP server), use vansoncraft-cli:
   vansoncraft-cli --help
+
+AI apps: the MCP server is vansoncraft-cli (vansoncraft-cli.exe on Windows), not this
+program. Connect an AI app to it with
+  vansoncraft-cli setup claude-desktop|claude-code|codex --apply
 ";
+
+/// The rest of the help about AI apps: what the AI app's entry runs, which differs on macOS, where
+/// the server can't start the app (VC-17).
+#[cfg(not(target_os = "macos"))]
+const AI_APPS: &str = "\
+The AI app then runs `vansoncraft-cli mcp --connect 127.0.0.1:7979 --launch`, which starts
+this app with --control 7979 when an agent needs it, the agent's files confined to
+Documents/VansonCraft.
+";
+#[cfg(target_os = "macos")]
+const AI_APPS: &str = "\
+The AI app then runs `vansoncraft-cli mcp --connect 127.0.0.1:7979`: start this app with
+`--control 7979` first.
+";
+
+/// `vansoncraft --help`: the options, how AI apps connect, and where `vansoncraft-cli` is, since the
+/// installer doesn't put it on PATH.
+fn help() -> String {
+    let name = if cfg!(windows) { "vansoncraft-cli.exe" } else { "vansoncraft-cli" };
+    let cli = std::env::current_exe().ok().map(|exe| exe.with_file_name(name));
+    // Quoted: the install folder may have spaces ("C:\Program Files\VansonCraft").
+    let at = cli.filter(|p| p.is_file()).map(|p| format!("vansoncraft-cli is at \"{}\"\n", p.display())).unwrap_or_default();
+    format!("{USAGE}{AI_APPS}{at}")
+}
+
+/// Where `--help`, `--version` and the errors of the command line print: on Windows, the console of
+/// the terminal the app was typed in ([`windows_console`], VC-18); elsewhere standard output already
+/// is.
+fn console_for_output() {
+    #[cfg(windows)]
+    windows_console::attach_parent();
+}
 
 /// The command line's options other than the automation roots and the control port.
 struct CommandLine {
@@ -198,6 +236,7 @@ fn read_command_line(
             Ok(true) => continue,
             Ok(false) => {}
             Err(e) => {
+                console_for_output();
                 eprintln!("vansoncraft: {e}");
                 return Err(std::process::ExitCode::FAILURE);
             }
@@ -208,15 +247,18 @@ fn read_command_line(
             "--agent-launch" => agent_launch = true,
             "--safe-mode" => safe_mode = true,
             "--version" => {
-                println!("vansoncraft {}", env!("CARGO_PKG_VERSION"));
+                console_for_output();
+                // Not `println!`, which panics when standard output is closed.
+                let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("vansoncraft {}\n", env!("CARGO_PKG_VERSION")).as_bytes());
                 return Err(std::process::ExitCode::SUCCESS);
             }
             // Before anything starts, like `--version`: from a terminal or an agent's shell the app
             // used to open (or hang without a display) instead (#2110).
             "--help" | "-h" => {
+                console_for_output();
                 // Not `print!`, which panics when standard output is closed (`| head -0`):
                 // there is nothing left to tell then.
-                let _ = std::io::Write::write_all(&mut std::io::stdout(), USAGE.as_bytes());
+                let _ = std::io::Write::write_all(&mut std::io::stdout(), help().as_bytes());
                 return Err(std::process::ExitCode::SUCCESS);
             }
             // The process serial number older macOS versions pass to an app the Finder starts.
@@ -231,6 +273,7 @@ fn read_command_line(
         }
     }
     if let Some(a) = unknown {
+        console_for_output();
         eprintln!("vansoncraft: unknown option {a}; see vansoncraft --help, or put -- before a file whose name starts with '-'");
         return Err(std::process::ExitCode::FAILURE);
     }
@@ -294,6 +337,7 @@ fn main() -> std::process::ExitCode {
         None => match automation_args::env_control_port(std::env::var_os("VANSONCRAFT_CONTROL_PORT")) {
             Ok(port) => port,
             Err(e) => {
+                console_for_output();
                 eprintln!("vansoncraft: {e}");
                 return std::process::ExitCode::FAILURE;
             }
@@ -363,6 +407,7 @@ fn main() -> std::process::ExitCode {
             Ok(roots) => roots,
             Err(e) => {
                 log::error!("{e}");
+                console_for_output();
                 eprintln!("vansoncraft: {e}");
                 return std::process::ExitCode::FAILURE;
             }

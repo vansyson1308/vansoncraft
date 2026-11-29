@@ -11,6 +11,12 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 ### Changed
 
+- **`vansoncraft --help` typed in a Windows terminal prints there (VC-18).** The desktop app is a GUI program, so
+  `--help` and `--version` printed nothing in cmd, PowerShell or Windows Terminal; they now attach to that console. The
+  help says the MCP server for AI apps is `vansoncraft-cli` (`vansoncraft-cli.exe`), not the desktop app, and how to
+  connect one (`vansoncraft-cli setup <client> --apply`), with the CLI's full path; the command line's errors print in
+  the terminal too. cmd doesn't wait for a GUI program, so the text comes after its next prompt: `start /wait vansoncraft
+  --help` keeps the order.
 - **Radial gradients from agents fit their object (VC-08).** Through the MCP tools, a radial gradient without
   `start`/`end` fits the ellipse of each object's bounds: its last stop reaches the edge all round, so a glow that
   fades to opacity 0 has no hard rim on an ellipse. It is the new `fit: "ellipse"` of `paint.setFill`,
