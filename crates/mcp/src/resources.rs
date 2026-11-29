@@ -25,6 +25,9 @@ pub const REFERENCE_URI: &str = "vansoncraft://commands/reference";
 pub const METHOD_URI: &str = "vansoncraft://method";
 /// One drawing-method topic.
 const METHOD_PREFIX: &str = "vansoncraft://method/";
+/// The agent guide (`AGENT_GUIDE.md` at the top of the repository): how to work with this server.
+pub const GUIDE_URI: &str = "vansoncraft://guide";
+const GUIDE: &str = include_str!("../../../AGENT_GUIDE.md");
 
 /// The drawing-method topics, compiled in: short notes an agent reads one at a time instead of
 /// the whole book (`docs/speed/traceability.md` traces each line to the reading ledger).
@@ -140,6 +143,7 @@ pub fn list() -> Value {
         {"uri": DOC_JSON_URI, "name": "document-json", "title": "Active document (full model)", "description": "The complete document model as JSON (document.json)", "mimeType": "application/json"},
         {"uri": COMMANDS_URI, "name": "commands", "title": "Command catalog", "description": "Command ids, labels, parameter descriptions and current enabled state", "mimeType": "application/json"},
         {"uri": REFERENCE_URI, "name": "command-reference", "title": "Command API reference", "description": "Markdown reference of the commands that have a parameter schema: types, ranges, units, defaults, API levels, what each writes and returns (engine.apiReference)", "mimeType": MARKDOWN},
+        {"uri": GUIDE_URI, "name": "guide", "title": "Agent guide", "description": "How to work with this server: which program is which, the order to work in (doc_inspect summary, find_command, howto, atomic batches and dry runs, checkpoints, render_preview, doc_lint), files, request_id and expect_document, and what errors mean. Read it first", "mimeType": MARKDOWN},
         {"uri": METHOD_URI, "name": "method", "title": "Drawing method (Harold Speed)", "description": "Index of short drawing-method notes from a full reading of Speed's The Practice and Science of Drawing, and the study commands that measure tone, balance, line and proportion; read one topic with vansoncraft://method/{topic}", "mimeType": MARKDOWN},
     ]})
 }
@@ -149,6 +153,9 @@ pub fn list() -> Value {
 pub fn read_contents(b: &mut dyn Backend, uri: &str) -> Result<Contents, ReadError> {
     if let Some(text) = method_text(uri) {
         return text.map(|t| Contents { mime: MARKDOWN, text: t.to_string() });
+    }
+    if uri == GUIDE_URI {
+        return Ok(Contents { mime: MARKDOWN, text: GUIDE.to_string() });
     }
     if uri == REFERENCE_URI {
         let mut reply = exec(b, "engine.apiReference").map_err(ReadError::Backend)?;
@@ -321,7 +328,7 @@ mod tests {
     #[test]
     fn lists_are_well_formed() {
         let l = list();
-        assert_eq!(l["resources"].as_array().map(Vec::len), Some(5));
+        assert_eq!(l["resources"].as_array().map(Vec::len), Some(6));
         let t = templates();
         let items = t["resourceTemplates"].as_array().expect("templates");
         assert_eq!(items.len(), TEMPLATES.len());
@@ -329,6 +336,53 @@ mod tests {
             assert_eq!(entry["uriTemplate"], t.uri);
             assert!(t.uri.contains('{'), "{} has no variable", t.uri);
             assert!(t.description.len() > 20, "{} needs a description", t.name);
+        }
+    }
+
+    /// The agent guide is listed, read without a backend call, and names the tools it tells agents
+    /// to use first. Every command id it names in backticks (`path.create`) is an engine command, and
+    /// every snake_case name (`find_command`) is one of the server's tools or one of the few
+    /// arguments the guide names: a guide that names what the server doesn't have fails here.
+    #[test]
+    fn the_agent_guide_is_served_and_names_real_tools() {
+        let l = list();
+        assert!(l["resources"].as_array().unwrap().iter().any(|r| r["uri"] == GUIDE_URI && r["mimeType"] == MARKDOWN));
+        let c = read_contents(&mut Fixed(Err("no backend".into())), GUIDE_URI).unwrap();
+        assert_eq!(c.mime, MARKDOWN);
+        for first in [
+            "doc_inspect {mode: \"summary\"}",
+            "find_command",
+            "howto",
+            "command_batch",
+            "dry_run",
+            "checkpoint",
+            "render_preview",
+            "doc_lint",
+            "request_id",
+            "expect_document",
+        ] {
+            assert!(c.text.contains(first), "the guide names {first}");
+        }
+        let tools: Vec<String> = crate::tools::tool_definitions().iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect();
+        // Arguments, not tools, that the guide names.
+        const ARGUMENTS: [&str; 2] = ["request_id", "expect_document"];
+        let (mut commands, mut snake) = (0, 0);
+        for span in c.text.split('`').skip(1).step_by(2) {
+            let word = span.split(|ch: char| ch.is_whitespace() || ch == '{' || ch == '(').next().unwrap_or_default();
+            let lower = |w: &str| w.chars().next().is_some_and(|ch| ch.is_ascii_lowercase());
+            // File names (`vansoncraft.exe`) aren't commands.
+            let file = [".exe", ".md", ".json", ".svg", ".png", ".pdf"].iter().any(|e| word.ends_with(e));
+            if lower(word) && !file && word.contains('.') && word.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.') {
+                assert!(vansoncraft_engine::find_command(word).is_some(), "the guide names `{word}`, which is no command");
+                commands += 1;
+            } else if lower(word) && word.contains('_') && word.chars().all(|ch| ch.is_ascii_lowercase() || ch == '_') {
+                assert!(tools.iter().any(|t| t == word) || ARGUMENTS.contains(&word), "the guide names `{word}`, which is no tool");
+                snake += 1;
+            }
+        }
+        assert!(commands >= 10 && snake >= 15, "{commands} command ids and {snake} tool names checked");
+        for t in ["undo", "redo", "export", "howto", "checkpoint", "command_list"] {
+            assert!(tools.iter().any(|n| n == t), "the guide names the tool {t}, which the server must have");
         }
     }
 

@@ -108,7 +108,9 @@ enum Kind {
 }
 
 fn kind_of(path: &str) -> Option<Kind> {
-    if (path.starts_with("docs/") && !path.ends_with(".md")) || path.starts_with("packaging/") || path == CURSOR_MANIFEST {
+    // The agent guide is served to agents over MCP (`vansoncraft://guide`): what they read.
+    if (path.starts_with("docs/") && !path.ends_with(".md")) || path.starts_with("packaging/") || path == CURSOR_MANIFEST || path == "AGENT_GUIDE.md"
+    {
         Some(Kind::Text)
     } else if path == "Cargo.toml" || path.ends_with("/Cargo.toml") {
         Some(Kind::Manifest)
@@ -381,6 +383,7 @@ line Pantone"; }
         assert_eq!(kind_of("docs/images/README.txt"), Some(Kind::Text));
         assert_eq!(kind_of("packaging/linux/nfpm.yaml"), Some(Kind::Text));
         assert_eq!(kind_of(CURSOR_MANIFEST), Some(Kind::Text));
+        assert_eq!(kind_of("AGENT_GUIDE.md"), Some(Kind::Text), "served to agents over MCP");
         for skipped in ["README.md", "ROADMAP.md", "CLAUDE.md", "AGENTS.md", ".github/workflows/release.yml", "ASSETS.md", "docs/mcp.md"] {
             assert_eq!(kind_of(skipped), None, "{skipped}");
         }
