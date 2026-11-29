@@ -2,6 +2,7 @@
 
 pub mod actionset;
 mod addons;
+pub(crate) mod agentdraw;
 mod apiref;
 pub(crate) mod appearance;
 mod assets;
@@ -392,6 +393,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(importmatches::specs());
         v.extend(addons::specs());
         v.extend(study::specs());
+        v.extend(agentdraw::specs());
         // Last, so the reference it writes ends with its own section.
         v.extend(apiref::specs());
         v

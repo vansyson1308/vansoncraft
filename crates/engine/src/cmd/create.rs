@@ -91,7 +91,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Create Path",
             [],
             None,
-            "{anchors: [{x, y, in?: [x,y], out?: [x,y], smooth?: bool}], closed?: bool, d?: SVG path data} → {id}",
+            "{anchors: [{x, y, in?: [x,y], out?: [x,y], smooth?: bool}], closed?: bool, d?: SVG path data, through?: [[x, y]…] (instead of anchors and d: a smooth path through 2–10000 points, each an anchor, joined by a centripetal Catmull-Rom spline drawn as cubic Béziers, with both handles of each anchor on one line; repeated points next to each other count once, and so does a closed path's last point repeating its first; a closed path needs 3 different points), tension?: 0–1 (with through only; default 0.5, the Catmull-Rom curve: 0 draws straight lines, 1 doubles the handles for a rounder curve)} → {id}",
             has_doc,
             path_create
         ),
@@ -703,7 +703,18 @@ pub(crate) fn anchor_from_json(v: &Value, cmd: &str) -> Result<Anchor> {
 fn path_create(s: &mut Session, p: &Value) -> Result<Value> {
     // Checked with `d` too, where the path data alone decides whether the path is closed.
     let closed = switch_or(p, "closed", false, "path.create")?;
-    let path = if let Some(d) = str_param(p, "d") {
+    let through = p.get("through").is_some_and(|v| !v.is_null());
+    // `through` draws the path from its points alone: anchors or path data beside it would be
+    // left out, and `tension` without it would change nothing.
+    if through && let Some(other) = ["anchors", "d"].into_iter().find(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
+        return Err(bad("path.create", format!("give `through` or `{other}`, not both")));
+    }
+    if !through && p.get("tension").is_some_and(|v| !v.is_null()) {
+        return Err(bad("path.create", "`tension` goes with `through`"));
+    }
+    let path = if through {
+        PathData::single(super::agentdraw::through::through_path(p, closed, "path.create")?)
+    } else if let Some(d) = str_param(p, "d") {
         let bp = vansoncraft_geom::BezPath::from_svg(d).map_err(|e| bad("path.create", format!("bad path data: {e}")))?;
         PathData::from_bezpath(&bp)
     } else {

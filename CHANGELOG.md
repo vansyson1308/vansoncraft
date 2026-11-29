@@ -37,6 +37,23 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 ### Added
 
+- **Drawing helpers for agents (C1).** Four commands put a construction in place in one call and one
+  undo step (`docs/mcp.md` › Drawing helpers for agents):
+  - `path.create {through: [[x, y]…], closed?, tension?}` draws a smooth path through 2–10000 points,
+    one anchor at each: a centripetal Catmull-Rom spline as cubic Béziers, both handles of each anchor
+    on one line; `tension` 0–1 (default 0.5, the Catmull-Rom curve). `through` beside `anchors` or `d`
+    is refused.
+  - `guide.layout {kind: thirds|golden|circles|ratio, artboard?, margin?, ratio?, count?}` lays out
+    ruler guides at thirds or at the golden section of an artboard (default the active one), concentric
+    circles at its centre, or the largest centred rectangle of a ratio (`"16:9"`); circles and
+    rectangles are guide paths, since ruler guides are straight lines.
+  - `artboard.preset {preset, x?, y?, name?}` adds an artboard of a common size (logo, icon, favicon,
+    social square, story and landscape, A4, A3, a 90 × 54 mm business card); `artboard.presets` lists
+    them. The business card gives the document a 3 mm bleed when it has none, and keeps a bleed already
+    set: bleed is one setting of the whole document.
+  - `effect.preset {preset: glow|softShadow|rimLight, ids?, color?, strength?}` adds tuned Outer Glow,
+    Drop Shadow or Inner Glow effects to the selection or `ids`.
+
 - **Worked recipes for agents (`howto`).** The MCP tool `howto {topic?}` lists ten recipes (a soft glow, a drop
   shadow, centring type on the artboard, uniting shapes, clipping art, a radial repeat, an atomic batch, checking before
   an export…), each a series of tool calls with why each step is there. Every recipe runs as a test.
