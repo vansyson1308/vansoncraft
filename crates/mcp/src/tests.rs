@@ -11,6 +11,7 @@ mod conventions;
 mod distortkeys;
 mod drawhelpers;
 mod drawopts;
+mod errhelp;
 mod exportas;
 mod fileio;
 mod findcmd;
