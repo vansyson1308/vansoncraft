@@ -11,7 +11,7 @@
 <p align="center">
   A fast, open-source vector illustration workflow. It runs natively on macOS, Windows, Linux and
   FreeBSD, and in the browser via WebAssembly, and agents such as Claude and Codex can draw with it
-  over MCP.
+  over MCP (<a href="AGENT_GUIDE.md">agent guide</a>).
 </p>
 
 <p align="center">

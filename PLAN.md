@@ -139,7 +139,7 @@ Làm mới:
 ### Đợt D: đánh bóng và phát hành
 
 - VC-18.
-- `AGENT_GUIDE.md`, cũng phục vụ qua MCP dưới dạng `vansoncraft://guide`.
+- `AGENT_GUIDE.md`, cũng phục vụ qua MCP dưới dạng `vansoncraft://guide`. ☑ (D2: [`mcp/src/resources.rs`](crates/mcp/src/resources.rs) `the_agent_guide_is_served_and_names_real_tools`)
 - `CHANGELOG.md`, `docs/mcp.md`, `docs/gaps.md`, `docs/roadmap.md` và các tài liệu tiến độ.
 - Một PR CI riêng: smoke MSI trên `windows-2022` (gần Windows 10 nhất), có ghi thời gian runner phải trả.
 - `cargo xtask version set 0.26.0`, workflow Release, bộ bài vẽ chuẩn, báo cáo cuối.
@@ -224,6 +224,7 @@ Các rủi ro khác:
 | Ngày | Thay đổi |
 |---|---|
 | 2026-11-28 | Bản 1: trinh sát, bảng trạng thái (thêm VC-16…VC-19), đợt A–D, câu hỏi Q1–Q6 |
+| 2026-11-29 | D2: `AGENT_GUIDE.md` (cả `vansoncraft://guide`; `instructions` của server bảo đọc trước): chương trình nào là gì, thứ tự làm việc, giữ an toàn cho tài liệu của người dùng, lỗi nghĩa là gì. Test kiểm mọi tool nó nêu đều có |
 | 2026-11-29 | C1: bốn lệnh vẽ mới cho agent, mỗi lệnh một bước undo. `path.create {through, tension}` vẽ đường cong trơn qua các điểm (Catmull-Rom hướng tâm → Bézier bậc ba; mỗi điểm là một anchor, hai tay cầm thẳng hàng). `guide.layout {thirds\|golden\|circles\|ratio}` dựng guide trên artboard hiện hành (hoặc artboard được chỉ định); vòng tròn và khung tỉ lệ là guide path, vì ruler guide chỉ là đường thẳng. `artboard.preset` và `artboard.presets` (logo, icon, favicon, social, A4/A3, danh thiếp 90×54 mm); bleed là thiết lập của cả tài liệu, nên danh thiếp chỉ đặt 3 mm khi tài liệu chưa có bleed. `effect.preset {glow\|softShadow\|rimLight}` |
 | 2026-11-29 | D1: VC-18 ◐. `vansoncraft --help` và `--version` gõ trong cmd, PowerShell hay Windows Terminal gắn vào console cha để in chữ ở đó (job Windows của CI dịch mã này; chưa ai chạy thử trên Windows); trên macOS lời trợ giúp nói phải mở app với `--control` trước; lời trợ giúp nói server MCP là `vansoncraft-cli.exe` và lệnh `setup … --apply`. Mục Start menu để sau |
 | 2026-11-29 | C2: VC-07 ☑. `text.fontList {family}` thêm `variable` và `source` (bundled, system, added); `font.coverage` (mặc định 93 chữ tiếng Việt cả hai kiểu chữ, hoặc `text`) |
