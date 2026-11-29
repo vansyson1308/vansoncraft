@@ -50,7 +50,7 @@ habits that keep the work safe.
   params. `apply_effect` without `effect` lists the effects and their params.
 - An unknown key in `params` is an error that names the nearest key the command takes, or lists the keys it takes:
   read it, don't drop it.
-- **A failed call can carry a JSON text block `{hint, related}`**, its last, after the error: what to do next, and
+- **A failed call can carry a JSON text block `{hint, related}`** after the error and its notes: what to do next, and
   the commands (`{id, label, labelVi}`) or tools (`{tool}`) you may have meant. An unknown command id names the nearest
   ones; a command id given as a tool's name says to use `run_command`.
 

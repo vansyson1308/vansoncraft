@@ -38,7 +38,7 @@ pub(super) fn error_help(b: &mut dyn Backend, tool: &str, error: &str) -> Option
     // An MCP tool that doesn't exist: the dispatcher's error names the tool called. A drawing tool
     // that doesn't exist (`select_tool {tool}`, `tool.select`) says "unknown tool" too, and points
     // to `ui.tool.list` itself: that error gets no help of this kind.
-    if let Some(name) = quoted_after(error, "unknown tool `").filter(|name| *name == tool) {
+    if let Some(name) = quoted_after(error, "unknown tool `").filter(|name| *name == tool && !is_mcp_tool(name)) {
         let is_command = b
             .call("engine.commands", json!({}))
             .ok()
@@ -79,6 +79,11 @@ pub(super) fn error_help(b: &mut dyn Backend, tool: &str, error: &str) -> Option
         }));
     }
     None
+}
+
+/// Is `name` one of the server's MCP tools?
+fn is_mcp_tool(name: &str) -> bool {
+    super::tool_definitions().iter().any(|t| t.get("name").and_then(Value::as_str) == Some(name))
 }
 
 fn with_related(hint: String, related: Vec<Value>) -> Value {
@@ -216,8 +221,9 @@ mod tests {
         for error in ["save_file: the disk is full", "unknown command ``", ""] {
             assert!(error_help(&mut b, "save_file", error).is_none(), "{error:?}");
         }
-        // A drawing tool's own "unknown tool" is not an MCP tool's.
+        // A drawing tool's own "unknown tool" is not an MCP tool's, even named as one.
         assert!(error_help(&mut b, "select_tool", "select_tool: unknown tool `select` (see ui.tool.list)").is_none());
+        assert!(error_help(&mut b, "pointer_gesture", "pointer_gesture: unknown tool `pointer_gesture` (see ui.tool.list)").is_none());
     }
 
     #[test]

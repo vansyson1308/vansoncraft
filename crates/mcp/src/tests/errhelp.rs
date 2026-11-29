@@ -161,10 +161,11 @@ fn a_replayed_call_that_fails_keeps_its_replayed_note() {
     assert!(help.get("replayed").is_none(), "{again}");
 }
 
-/// The help's own request (the catalogue) carries neither the call's key nor its pin, and the
-/// failed keyed call isn't listed as ran.
+/// The help's own request (the catalogue) carries no key of the call's `request_id`, so the
+/// session counts only the call's own request under it. (`run_command` pins its own requests
+/// inside the tool, and a pin never reaches `engine.commands`.)
 #[test]
-fn the_help_asks_without_the_call_s_key_or_pin() {
+fn the_help_asks_without_the_call_s_key() {
     let seen = Arc::new(Mutex::new(vec![]));
     let mut s = Server::new(Box::new(Recording { inner: Headless::with_document(), seen: seen.clone() }));
     let r = call(&mut s, 1, "doc_inspect", json!({"mode": "summary"}));
@@ -177,6 +178,12 @@ fn the_help_asks_without_the_call_s_key_or_pin() {
     assert!(!catalogue.is_empty(), "{seen:?}");
     for p in catalogue {
         assert!(p.get(vansoncraft_engine::replies::KEY).is_none(), "keyed: {p}");
-        assert!(p.get("expectDocument").is_none() && p.get("expect_document").is_none(), "pinned: {p}");
+        assert!(p.get("expectDocument").is_none(), "pinned: {p}");
     }
+    drop(seen);
+    let r = call(&mut s, 2, "doc_inspect", json!({"mode": "summary"}));
+    let recent = serde_json::from_str::<Value>(&super::text_of(&r)).unwrap()["recentRequests"].clone();
+    let ours = recent.as_array().unwrap().iter().find(|e| e["requestId"] == "help-key").cloned().unwrap_or(Value::Null);
+    // The command's own `engine.execute`, which failed, and nothing the help asked.
+    assert_eq!(ours["calls"], 1, "{recent}");
 }

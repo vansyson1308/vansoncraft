@@ -1011,8 +1011,8 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
     `filledOpenPaths`, `needlessClipGroups`, `needlessCompounds`, `needlessGroups`,
     `emptyArtboards`. The hint names the `addon.cleanup.fix {scope: "document", kinds}` that fixes
     the kind and what it does, and `addon.cleanup.show {scope: "document", kind}`, which selects its
-    objects. Give the
-    fix its `scope: "document"`: without it, a fix with objects selected fixes only the selection.
+    objects. Give the fix its `scope: "document"`: without it, a fix with objects selected fixes
+    only the selection.
   - Two rules of its own: `overflow`, area or path type that doesn't fit, and `hairline`, a visible
     stroke under 0.25 pt.
   - Hidden and locked objects, guides, clipping paths and the members of compound paths (which the
@@ -1066,22 +1066,23 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
 ### What to do about an error: `hint` and `related`
 
 A tool call that fails is an `isError` result whose first text block is the error, as before. When
-there is something to add, the last text block holds a JSON object `{hint, related?}`: what to do
-next, and the commands or tools the agent may have meant (at most three). It comes after the notes a
-call can carry (a slow call's `elapsedMs`, `replayed`), which stay as they were.
+there is something to add, a text block after the error and its notes (a slow call's `elapsedMs`,
+`replayed`), which stay as they were, holds a JSON object `{hint, related?}`: what to do next, and
+the commands or tools the agent may have meant (at most three). Only the notice of a fallback to
+headless, on the first call after one, comes after it.
 
 | The error | `hint` | `related` |
 |---|---|---|
-| ``unknown command `X` `` | `X` is not a command id; `find_command {intent}` finds one by what it does | The nearest commands, `{id, label, labelVi?}`: the engine's own "did you mean" first, then what `find_command` finds for the words of `X` (`object.flipHorizontal` → `object.reflect`) |
-| ``unknown tool `X` `` for an MCP tool, where `X` is a command id | Run it with `run_command {command: "X", params}` | `[{tool: "run_command"}]` |
-| ``unknown tool `X` `` for an MCP tool | `tools/list` lists the tools | The nearest tools, `{tool}`: sharing a word (`draw_rect` → `draw_shape`) or a few letters off (`doc_inspekt` → `doc_inspect`) |
-| ``invalid parameters for `X` `` | `vansoncraft://command/X` lists the params `X` takes | — |
-| ``command `X` is not available right now: …`` | `doc_inspect {mode: "summary"}` shows the active document and the selection; `find_command {intent, enabled_only: true}` lists what can run now | — |
+| `` unknown command `X` `` | `X` is not a command id; `find_command {intent}` finds one by what it does | The nearest commands, `{id, label, labelVi?}`: the engine's own "did you mean" first, then what `find_command` finds for the words of `X` (`object.flipHorizontal` → `object.reflect`) |
+| `` unknown tool `X` `` for an MCP tool, where `X` is a command id | Run it with `run_command {command: "X", params}` | `[{tool: "run_command"}]` |
+| `` unknown tool `X` `` for an MCP tool | `tools/list` lists the tools | The nearest tools, `{tool}`: sharing a word (`draw_rect` → `draw_shape`) or a few letters off (`doc_inspekt` → `doc_inspect`) |
+| `` invalid parameters for `X` `` | `vansoncraft://command/X` lists the params `X` takes | — |
+| `` command `X` is not available right now: … `` | `doc_inspect {mode: "summary"}` shows the active document and the selection; `find_command {intent, enabled_only: true}` lists what can run now | — |
 | `no active document`, or a command not available with `no document open` | `open_file {path}`, or `run_command {command: "file.new"}` | — |
 | `no such object N`, alone or in bad params | Ids go when objects are deleted or undone, and may name others after a restart: `doc_inspect` gives the ids there are now | — |
 
 Other errors have no help block, and neither has a drawing tool's own "unknown tool" (`select_tool
-{tool}`), which points to `ui.tool.list`. The help asks the backend for nothing but the command
+{tool}`), which points to `ui.tool.list`; one inside bad params gets the bad-params hint. The help asks the backend for nothing but the command
 catalogue, and only for an unknown command or tool; that request carries neither the call's
 `request_id` key nor its `expect_document` pin, and isn't counted in `_meta.elapsedMs`.
 
@@ -1115,12 +1116,15 @@ words (VC-14, [ADR 0006](adr/0006-find-command.md)):
     effect ("blur", "đổ bóng");
   - with no match, `results` is empty and `hint` says what to try.
 - Words are compared without case or diacritics ("lam mo" is "làm mờ"; with diacritics, the same
-  ones match best). A Vietnamese vowel typed as its letter followed by combining marks (decomposed,
-  as some keyboards and systems write it) is the vowel, so "mờ" (blur) and "mở" (open) stay apart
-  either way. Zero-width characters, left-to-right and right-to-left marks, word joiners, byte-order
-  marks and soft hyphens inside a word are skipped. Should the catalogue list an id twice, it comes back once: the desktop menu's listing
-  (`ui: true`), which the app runs before the engine's, or else the first. A word may also be the start of a longer one ("rect"), a longer form of one
+  ones match best). A word may also be the start of a longer one ("rect"), a longer form of one
   ("corners"), or, when no command has it, one letter off ("gruop").
+  - A Vietnamese vowel typed as its letter followed by combining marks (decomposed, as some
+    keyboards and systems write it) is the vowel, so "mờ" (blur) and "mở" (open) stay apart either
+    way.
+  - Zero-width characters, left-to-right and right-to-left marks, word joiners, byte-order marks
+    and soft hyphens inside a word are skipped.
+  - Should the catalogue list an id twice, it comes back once: the desktop menu's listing
+    (`ui: true`), which the app runs before the engine's, or else the first.
 - Each command is found by its id (split at `.` and camel case), English label, menu path,
   Vietnamese label and menu names, and a short list of everyday synonyms
   (`crates/mcp/src/find/synonyms.rs`). The Vietnamese labels are the app's own
