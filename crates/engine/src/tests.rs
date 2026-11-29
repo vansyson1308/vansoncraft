@@ -65,6 +65,7 @@ mod flatpreview;
 mod flatten;
 mod focal;
 mod fontfiles;
+mod fontinfo;
 mod fontlist;
 mod freeform;
 mod globaledit;

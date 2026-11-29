@@ -166,6 +166,9 @@ pub struct FontFace {
     /// The file the face was read from (cataloged system fonts); `None` for the bundled fonts and
     /// fonts added as bytes.
     pub(super) path: Option<std::path::PathBuf>,
+    /// A font VansonCraft ships, loaded at run time ([`super::FontDb::add_bundled_font`]: the font
+    /// collection the web build downloads).
+    pub(super) shipped: bool,
     pub(crate) upem: f64,
     /// Ascender in font units (positive = up).
     pub(crate) ascent: f64,
@@ -677,6 +680,18 @@ impl FontFace {
     /// The file the face was read from (cataloged system fonts).
     pub fn path(&self) -> Option<&std::path::Path> {
         self.path.as_deref()
+    }
+    /// Where the face comes from (VC-07): `"bundled"`, a font VansonCraft ships (built in, or the
+    /// font collection, which the web build downloads); `"system"`, a font file on this computer
+    /// (installed, or in a folder of fonts VansonCraft reads); `"added"`, any other font given as
+    /// bytes while it runs (by a program that embeds VansonCraft's engine, or a test).
+    pub fn source(&self) -> &'static str {
+        match (&self.bytes, &self.path) {
+            (FontBytes::Static(_), _) => "bundled",
+            _ if self.shipped => "bundled",
+            (_, Some(_)) => "system",
+            _ => "added",
+        }
     }
     /// The bytes of the face's font file (a collection holds several faces).
     pub fn file_data(&self) -> &[u8] {

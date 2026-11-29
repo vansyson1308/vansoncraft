@@ -1059,10 +1059,13 @@ fn shapes_alike(a: &CharStyle, b: &CharStyle) -> bool {
 /// `digits`: not what the layout handles itself (tab, line and paragraph breaks), joiners or
 /// variation selectors.
 fn drawn_chars(cluster: &str, digits: Digits) -> impl Iterator<Item = char> + '_ {
-    cluster
-        .chars()
-        .map(move |c| digits.map(c))
-        .filter(|&c| !(c.is_control() || matches!(c, '\u{200C}' | '\u{200D}' | '\u{2028}' | '\u{FE00}'..='\u{FE0F}' | '\u{E0100}'..='\u{E01EF}')))
+    cluster.chars().map(move |c| digits.map(c)).filter(|&c| needs_glyph(c))
+}
+
+/// Does `c` need a glyph of its own in a font? Not what the layout handles itself (tab, line and
+/// paragraph breaks and other control characters), joiners or variation selectors.
+pub fn needs_glyph(c: char) -> bool {
+    !(c.is_control() || matches!(c, '\u{200C}' | '\u{200D}' | '\u{2028}' | '\u{FE00}'..='\u{FE0F}' | '\u{E0100}'..='\u{E01EF}'))
 }
 
 /// Does the face with charmap `map` have a glyph for `c` (any face does when it has no charmap)?

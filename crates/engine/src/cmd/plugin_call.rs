@@ -68,6 +68,8 @@ const DENIED_PREFIXES: &[&str] = &[
     "artboard.cut",
     "text.rescanFonts",
     "text.fontList",
+    // Like the font list, it says which fonts are installed: any family name can be asked.
+    "font.coverage",
     "text.spelling.",
     "colorTheme.",
     "magicWand.",

@@ -68,7 +68,8 @@ async fn load(f: &WebFont, timeout_ms: i32) -> bool {
             return false;
         }
     };
-    if FontDb::global().add_font(bytes) == 0 {
+    // A face of the font collection VansonCraft ships: `text.fontList` reports it `bundled`.
+    if FontDb::global().add_bundled_font(bytes) == 0 {
         log::warn!("web font {} {}: not a font, or already loaded", f.family, f.style);
         return false;
     }
