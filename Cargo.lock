@@ -6315,7 +6315,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -6363,7 +6363,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-affinity"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "craft-affinity",
  "crc32fast",
@@ -6373,7 +6373,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-agents"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "chrono",
  "proptest",
@@ -6387,14 +6387,14 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-apischema"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "vansoncraft-brush"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "kurbo 0.13.1",
  "serde",
@@ -6406,7 +6406,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-cad"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "image",
  "kurbo 0.13.1",
@@ -6422,7 +6422,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-cli"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "log",
  "objc2-core-foundation",
@@ -6447,7 +6447,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-color"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "kurbo 0.13.1",
  "moxcms",
@@ -6459,7 +6459,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-doc"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "chrono",
  "hayro-ccitt",
@@ -6478,7 +6478,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-effects"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "image",
  "kurbo 0.13.1",
@@ -6496,7 +6496,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-engine"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "cfb",
  "chrono",
@@ -6550,7 +6550,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-eps"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "craft-pdf",
  "encoding_rs",
@@ -6578,7 +6578,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-format"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "craft-vectorcraft-format",
  "flate2",
@@ -6594,7 +6594,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-geom"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "kurbo 0.13.1",
  "proptest",
@@ -6606,7 +6606,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-js"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "chrono",
  "getrandom 0.4.3",
@@ -6616,7 +6616,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-mcp"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "image",
  "log",
@@ -6635,7 +6635,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-metafile"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "image",
  "kurbo 0.13.1",
@@ -6649,7 +6649,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-pathops"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "kurbo 0.13.1",
  "linesweeper",
@@ -6661,7 +6661,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-pdf"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "aes",
  "chrono",
@@ -6695,7 +6695,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-plugins"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "craft-vectorcraft-format",
  "image",
@@ -6714,7 +6714,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-render"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "flate2",
  "gif 0.14.2",
@@ -6744,7 +6744,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-scriptcheck"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "proptest",
  "unicode-properties",
@@ -6752,7 +6752,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-svg"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "craft-docpath",
  "flate2",
@@ -6779,7 +6779,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-testkit"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "fax",
  "image",
@@ -6797,7 +6797,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-text"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "harfrust 0.13.3",
  "icu_segmenter",
@@ -6818,7 +6818,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-three-d"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "vansoncraft-geom",
  "vansoncraft-pathops",
@@ -6826,7 +6826,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-tools"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "image",
  "kurbo 0.13.1",
@@ -6843,7 +6843,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-trace"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "image",
  "kurbo 0.13.1",
@@ -6855,7 +6855,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-ui-egui"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "bytemuck",
  "craft-keymap",
@@ -6893,7 +6893,7 @@ dependencies = [
 
 [[package]]
 name = "vansoncraft-web"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "craft-web-api",
  "eframe",
@@ -8025,7 +8025,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "serde_json",
 ]

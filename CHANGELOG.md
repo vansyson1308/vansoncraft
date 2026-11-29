@@ -4,7 +4,7 @@ What changed in each VansonCraft release, newest first. Releases and their files
 [release page](https://github.com/vansyson1308/vansoncraft/releases); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## 0.26.0 (unreleased)
+## 0.26.0 (2026-11-29)
 
 Agents drawing over MCP make fewer guesses and fewer silent mistakes. The defects come from an agent's trial of 0.25.0,
 in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its test.
