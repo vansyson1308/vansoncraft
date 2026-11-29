@@ -115,7 +115,7 @@ Mỗi đợt kết thúc bằng một lượt chạy bộ bài vẽ chuẩn (m�
 ### Đợt B: công cụ cho agent
 
 VC-09, VC-12, VC-13, VC-14, VC-19, VC-07 (thông tin font), phần còn lại của VC-16 (dò các lệnh còn trong `UNCHECKED`), cộng:
-- `howto(topic)`: mỗi công thức là một test chạy thật.
+- `howto(topic)`: mỗi công thức là một test chạy thật. ☑ (B4: 10 công thức, `crates/mcp/src/tests/howto.rs`)
 - `hint` và `related` trong lỗi.
 - `command_batch {dry_run: true}`.
 - `doc_diff(revA, revB)` và `checkpoint.create` / `checkpoint.restore`: chỉ sống trong phiên làm việc, không lưu vào tài liệu, nên không đổi định dạng file.
