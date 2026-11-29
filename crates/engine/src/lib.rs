@@ -339,6 +339,9 @@ pub struct Session {
     /// The Global Edit Options Start Global Edit matches with (`select.globalEditOptions`); not
     /// saved.
     pub global_edit_options: cmd::globaledit::Options,
+    /// The checkpoints of the open documents (`checkpoint.*`): kept while a document is open,
+    /// never saved, never in the undo history.
+    pub(crate) checkpoints: cmd::checkpoint::Checkpoints,
     /// Set while [`Session::tool_typed_text`] passes keyboard input to the active tool
     /// ([`vansoncraft_tools::ToolContext::typed_from_keyboard`]).
     keyboard_text: bool,

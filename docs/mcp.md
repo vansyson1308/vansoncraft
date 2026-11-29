@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-29 · **Change:** `text.fontList` `variable` and `source`, `font.coverage`; previously: `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-29 · **Change:** `checkpoint`, `doc_diff`, `doc_lint`, `command_batch {dry_run}` (`engine.check`); previously: `text.fontList` `variable` and `source`, `font.coverage`; previously: `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -960,7 +960,7 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
   more than 5 s is logged, and its reply gets a text block of its own after the data: `elapsedMs: N
   (`tool` took over 5 s)`.
 - **`expect_document` on every tool that changes a document or writes it (VC-12).** `add_text`,
-  `answer_dialog`, `apply_effect`, `create_graph`, `draw_path`, `draw_shape`, `export`, `pathfinder`,
+  `answer_dialog`, `apply_effect`, `checkpoint`, `create_graph`, `draw_path`, `draw_shape`, `export`, `pathfinder`,
   `pointer_gesture`, `press_key`, `redo`, `save_file`, `set_paint`, `text_wrap`, `transform`,
   `type_text` and `undo` take it, as `run_command`, `command_run`, `invoke_menu` and `command_batch`
   already did. With the uid of a document that isn't active, the call is refused with nothing run or
@@ -973,6 +973,61 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
     a tab switched in that moment can still slip through. That look isn't the agent's own: after a
     restart of the app, the call is refused until the agent calls `doc_inspect`, as any call is.
   - `expect_document` goes on `command_batch` itself, not on its `draw_path` / `draw_shape` steps.
+
+### Checkpoints, differences, a lint and dry runs
+
+- **`checkpoint {action, name?}`.** `create` keeps a copy of the active document (`name`, default
+  `checkpoint N`; the same name is replaced); `list` lists them with their revision and object count;
+  `restore` brings the document back as it was; `delete` drops one.
+  - A restore is one undo step, which Undo takes back, made as Undo makes its own: no edit pass runs
+    on the restored document (Global Edit doesn't spread a change again), and editing modes,
+    isolation and the selection follow it (the selection is cleared). A new object never takes the
+    id of one made since the checkpoint. Typing or a drag in progress is kept as its own step first.
+  - Checkpoints live while the document is open: never saved with the file, never undo steps, gone
+    when it closes, and not recorded in an Action. At most 16 a document; the oldest goes. A revert
+    keeps them, so a restore brings back the work a revert discarded.
+  - A copy shares with the document everything that hasn't changed since, so one costs little; the
+    copies are outside the undo history's memory budget.
+  - Engine commands: `checkpoint.create`, `checkpoint.list`, `checkpoint.restore`,
+    `checkpoint.delete`.
+- **`doc_diff {from, to?}`** (`document.diff`): what changed between checkpoint `from` and checkpoint
+  `to`, or the document now: `added`, `removed` and `changed` (each `{id, kind, name}`), at most 200
+  entries each, `counts`, and `document`.
+  - A changed object's `fields` are its own properties that differ, compared whole: `shape` (its path,
+    type, image or other content: an anchor or handle moved, a path reversed), `appearance` (its fills,
+    strokes and effects), `opacity`, `name`, `visible`, `locked`, `blend`… A group's or layer's members
+    are reported themselves, not as a change of the group.
+  - `place`: it moved into another group or layer, or out of its order among the siblings that
+    stayed. Only the fewest objects that explain the new order count, so deleting, adding or sending
+    one object to the back moves no other.
+  - `document`: the document's own properties that differ (`artboards`, `swatches`, `symbols`,
+    `graphicStyles`…).
+- **`doc_lint`** (`document.lint`): `{findings: [{rule, label, count, ids, artboards?, hint}], counts,
+  total}`, one finding a rule, at most 200 ids each.
+  - The rules are what Health Check (`addon.cleanup.check`) finds in the whole document, by its kind:
+    `emptyText`, `strayPoints`, `unpainted`, `zeroOpacity`, `duplicateObjects`, `offArtboard`,
+    `duplicateAnchors`, `tinyHandles`, `collinearAnchors`, `nearPoints`, `nearlyClosed`,
+    `filledOpenPaths`, `needlessClipGroups`, `needlessCompounds`, `needlessGroups`,
+    `emptyArtboards`. The hint names the `addon.cleanup.fix {kinds}` that fixes the kind and what it
+    does, and `addon.cleanup.show {kind}`, which selects its objects.
+  - Two rules of its own: `overflow`, area or path type that doesn't fit, and `hairline`, a visible
+    stroke under 0.25 pt.
+  - Hidden and locked objects, guides, clipping paths and the members of compound paths (which the
+    compound paints) are left out, as Health Check leaves them out.
+- **`command_batch {dry_run: true}`** checks the batch as the run checks it and runs no step: the
+  reply is `{dryRun, steps, refused, results: [{step, ok, error?, note?}], note}`, an error when a
+  step would be refused.
+  - The batch's options: `stop_on_error`, `atomic` and `keep_on_error` are booleans, and `label` and
+    `keep_on_error` need `atomic`.
+  - A command step: the command exists, and it takes the keys of its params (the app's
+    `engine.check`; an app without that feature checks only that the command exists, and the reply
+    says so). A desktop UI command is refused by the headless server, which can't run it.
+  - A drawing step (`draw_path`, `draw_shape`): its arguments are the tool's, without `request_id`.
+  - A reference to an earlier step's result (`$N…`, `$last…`) must name an earlier step.
+  - The values of params, and what they mean (an id that names no object, a selection the command
+    needs), are checked only when a step runs.
+  - A dry run changes nothing, so a `request_id` on it doesn't key it: it is never replayed, and
+    `recentRequests` doesn't list it.
 
 ### A lost reply, a file already open, no document
 
@@ -10434,6 +10489,7 @@ the error text. The interactive fallback applies only to ordinary File > Save, n
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | Batch B part 3: `checkpoint {action}` (copies of the document kept while it is open; a restore is one undo step made as Undo makes its own), `doc_diff` (whole objects compared, moves by relative order, the document's own properties), `doc_lint` (Health Check over the document plus overflow and hairline), `command_batch {dry_run}` (`engine.check`: keys only; options, drawing steps and references checked; never keyed). `checkpoint` takes `expect_document`. 37 tools. |
 | 2026-11-28 | VC-15: `request_id` on every tool; a retried call runs once (`replayed`); `recentRequests`/`lastRequestId`. VC-10: `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`), `document.reload`. VC-06: `doc_inspect` with no document open; `documents`. `radialFit` in `app.identity` gates `fit`. |
 | 2026-11-28 | VC-08: a radial gradient from the MCP tools without a vector fits the ellipse of its object (`fit: "ellipse"`); the engine's default stays `circle`. VC-16: the keys of the objects inside params that `NESTED_CHECKED` lists are checked, named by their path, with synonyms suggested; `paint.setFill` and `paint.setStroke` are checked. |
 | 2026-11-12 | Drawing-method resources (`vansoncraft://method`, `vansoncraft://method/{topic}`) and prompts (`speed-drawing`, `composition-variants`, `revise-locally`, `memory-exercise`); `render_preview` regions, grey and value views, small artboards drawn larger; `doc_inspect` reports `backend`; the headless fallback is announced; a failed atomic `command_batch` rolls back (`rolledBack`, `keep_on_error`); stale resource and prompt counts corrected. |

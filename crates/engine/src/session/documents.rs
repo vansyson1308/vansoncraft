@@ -135,6 +135,7 @@ impl Session {
             link_stamps: Default::default(),
             link_scan: None,
             global_edit_options: Default::default(),
+            checkpoints: Default::default(),
             keyboard_text: false,
             script_key: None,
             script_engines: crate::script::EnginesKey::new(),
@@ -403,6 +404,7 @@ impl Session {
         // Closed (saved or discarded): nothing left to recover.
         let uid = self.docs[index].uid;
         cmd::recovery::forget(self, uid);
+        self.checkpoints.forget(uid);
         let old = self.docs.remove(index);
         if let Some(stash) = &mut self.batch_stash {
             stash.push(old);

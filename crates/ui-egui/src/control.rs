@@ -527,8 +527,8 @@ pub fn identity() -> Value {
 /// The features [`identity`] names: `idempotencyKey` on any request (VC-15) and `app.requests`;
 /// `reload` and `discardChanges` on `app.open` (VC-10); `fit` on radial gradients (VC-08);
 /// `automationRoots` in `app.identity` (VC-17); `expectDocument` on `app.save` and `app.export`
-/// (VC-12).
-pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit", "automationRoots", "expectDocumentFiles"];
+/// (VC-12); `engine.check` (a command and its params checked, nothing run).
+pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit", "automationRoots", "expectDocumentFiles", "engineCheck"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object
@@ -652,6 +652,20 @@ fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Valu
             wrap(app.run(id, params))
         }
         "engine.commands" => ok(all_commands(app)),
+        // Would `engine.execute` take `command` with `params` (their keys)? Nothing runs (MCP
+        // `command_batch {dry_run}`).
+        "engine.check" => {
+            let Some(id) = s("command") else { return err("missing `command`") };
+            let known = vansoncraft_engine::find_command(id).is_some() || crate::menus::UI_COMMANDS.iter().any(|(cid, ..)| *cid == id);
+            if !known {
+                return err(format!("unknown command `{id}` (see command_list)"));
+            }
+            let params = p.get("params").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!({}));
+            match crate::menus::check_params(&app.session, id, &params) {
+                Ok(()) => ok(json!({"ok": true})),
+                Err(e) => err(e),
+            }
+        }
         "document.inspect" => wrap(app.run("document.inspect", p.clone())),
         "ui.inspect" => ok(inspect(app, ctx)),
         "ui.docking" => {

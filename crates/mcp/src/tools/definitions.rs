@@ -107,10 +107,11 @@ fn tool(name: &str, title: &str, desc: &str, mut schema: Value, read_only: bool)
 /// besides `command_batch`, `command_run`, `run_command` and `invoke_menu`, which read it
 /// themselves: `call_tool` takes it out of their arguments and pins every request they make to
 /// that document ([`crate::backend::Pinned`]).
-pub(crate) const PINNED_TOOLS: [&str; 17] = [
+pub(crate) const PINNED_TOOLS: [&str; 18] = [
     "add_text",
     "answer_dialog",
     "apply_effect",
+    "checkpoint",
     "create_graph",
     "draw_path",
     "draw_shape",
@@ -182,7 +183,7 @@ fn all_tools() -> Vec<Value> {
             "Run several commands",
             "Run steps in order; each edit is its own undo step, or with atomic:true the whole batch is one (named `label`, else after its first edit; `atomic` says which documents). A step's id is a command id, or draw_path / draw_shape with that tool's arguments as params (its result is the tool's: the new object's `id`). A param string that is exactly \"$N.path\" (N: 0-based step index) or \"$last.path\" takes that value from an earlier step's result, e.g. {\"id\":\"$1.id\"}; \"$$\" starts a literal \"$\". Returns completed, failed, results and created (the ids draw_path / draw_shape steps made, in order). Stops on the first error by default. At most 256 steps; kept step results total at most 8 MiB, past which the batch stops with the reason.",
             obj(
-                json!({"steps": {"type":"array", "maxItems": 256, "items":obj(json!({"id":string("Command id, or draw_path / draw_shape"),"params":{"type":"object"}}), &["id"])}, "stop_on_error":{"type":"boolean", "default":true}, "atomic":{"type":"boolean", "default":false, "description":"Make the batch's edits one undo step in the active document and in each document a step opens or creates; in a document open before the batch that a step switches to, each edit stays its own undo step. When a step fails, the edits of the steps before it are undone and the reply says rolledBack: true (files written and documents opened are not taken back); keep_on_error keeps them instead"}, "keep_on_error":{"type":"boolean", "default":false, "description":"With atomic: keep the edits of the steps that ran when one fails (as one undo step)"}, "label":string("The undo step's name with atomic"), "expect_document": {"type":"integer","minimum":0,"description":"The uid (doc_inspect) of the document this call is meant for: each command it runs checks it as it runs and is refused, with nothing run, while another document is active (a tab switched in the desktop app, or a document an earlier step opened)"}}),
+                json!({"steps": {"type":"array", "maxItems": 256, "items":obj(json!({"id":string("Command id, or draw_path / draw_shape"),"params":{"type":"object"}}), &["id"])}, "stop_on_error":{"type":"boolean", "default":true}, "atomic":{"type":"boolean", "default":false, "description":"Make the batch's edits one undo step in the active document and in each document a step opens or creates; in a document open before the batch that a step switches to, each edit stays its own undo step. When a step fails, the edits of the steps before it are undone and the reply says rolledBack: true (files written and documents opened are not taken back); keep_on_error keeps them instead"}, "keep_on_error":{"type":"boolean", "default":false, "description":"With atomic: keep the edits of the steps that ran when one fails (as one undo step)"}, "dry_run":{"type":"boolean", "default":false, "description":"Check the batch without running any step, as the run checks it: its options, each command exists (a desktop UI command needs the desktop app) and takes the keys of its params, each drawing step's arguments are the tool's, and each \"$N.path\" reference names an earlier step. Values are checked when a step runs. Nothing changes, and a dry run is never keyed by request_id; the reply says which steps would be refused"}, "label":string("The undo step's name with atomic"), "expect_document": {"type":"integer","minimum":0,"description":"The uid (doc_inspect) of the document this call is meant for: each command it runs checks it as it runs and is refused, with nothing run, while another document is active (a tab switched in the desktop app, or a document an earlier step opened)"}}),
                 &["steps"],
             ),
             false,
@@ -594,6 +595,30 @@ fn all_tools() -> Vec<Value> {
                 &[],
             ),
             false,
+        ),
+        tool(
+            "checkpoint",
+            "Checkpoint the document",
+            "Keep a copy of the active document to compare with or go back to: action create (name optional; the same name is replaced), list, restore (the document as it was, as one undo step; the checkpoint stays) or delete. Checkpoints live while the document is open: never saved with the file, never undo steps, at most 16 (the oldest goes). doc_diff compares one with another or with the document now.",
+            obj(
+                json!({"action": {"type": "string", "enum": ["create", "list", "restore", "delete"]}, "name": {"type": "string", "maxLength": 64, "description": "The checkpoint's name (create: default `checkpoint N`)"}}),
+                &["action"],
+            ),
+            false,
+        ),
+        tool(
+            "doc_diff",
+            "Compare with a checkpoint",
+            "What changed between a checkpoint and another one, or the document now: objects added, removed and changed, each {id, kind, name}; a changed one's fields are its own properties that differ (shape: its path, type or other content; appearance: fills, strokes and effects; opacity, name, visible, locked…; place: moved to another parent or out of its order among the siblings that stayed); document lists the document's own properties that differ (artboards, swatches, symbols…). At most 200 entries a list, with their counts.",
+            obj(json!({"from": string("A checkpoint's name"), "to": string("Another checkpoint's name; default: the document now")}), &["from"]),
+            true,
+        ),
+        tool(
+            "doc_lint",
+            "Check the document",
+            "Find what an agent can't see on the canvas, each kind with how to fix it: Health Check over the whole document (rules emptyText, strayPoints, unpainted, zeroOpacity, duplicateObjects, offArtboard, duplicateAnchors, tinyHandles, collinearAnchors, nearPoints, nearlyClosed, filledOpenPaths, needlessClipGroups, needlessCompounds, needlessGroups, emptyArtboards), plus area or path type that overflows (overflow) and visible strokes under 0.25 pt (hairline). Findings are {rule, label, count, ids (at most 200), hint}, with counts by rule; hidden and locked objects, guides, clipping paths and compound members are left out.",
+            empty(),
+            true,
         ),
         tool("undo", "Undo", "Undo the last change (Edit → Undo). redo reapplies it.", empty(), false),
         tool("redo", "Redo", "Redo the last undone change (Edit → Redo): the change the last undo took back.", empty(), false),

@@ -513,6 +513,23 @@ impl Headless {
                 self.exec(&id, &params)
             }
             "engine.commands" => Ok(self.commands()),
+            // Would `engine.execute` take `command` with `params` (their keys)? What `exec` checks
+            // before it runs one, and nothing runs (MCP `command_batch {dry_run}`).
+            "engine.check" => {
+                let id = s(p, "command").ok_or("missing `command`")?;
+                let params = p.get("params").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!({}));
+                match HOST_COMMANDS.iter().find(|c| c.0 == id) {
+                    Some((_, _, doc)) => vansoncraft_engine::check_keys(id, doc, &params).map_err(|e| e.to_string())?,
+                    None if vansoncraft_engine::find_command(id).is_some() => self.session.check_params(id, &params).map_err(|e| e.to_string())?,
+                    None if crate::ui_catalog::UI_COMMANDS.iter().any(|(cid, ..)| *cid == id) => {
+                        return Err(format!(
+                            "`{id}` is a desktop UI command (`ui: true`); start `vansoncraft --control 7979` and use `vansoncraft-cli mcp --connect`"
+                        ));
+                    }
+                    None => return Err(format!("unknown command `{id}` (see command_list)")),
+                }
+                Ok(json!({"ok": true}))
+            }
             "document.inspect" => self.exec("document.inspect", p),
             "document.node" => self.exec("document.node", p),
             "document.json" => self.exec("document.json", &json!({})),

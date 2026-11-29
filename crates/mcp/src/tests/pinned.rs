@@ -17,6 +17,7 @@ fn args(name: &str, dir: &std::path::Path) -> Value {
         "add_text" => json!({"text": "Hi", "x": 10, "y": 10}),
         "answer_dialog" => json!({"action": "cancel"}),
         "apply_effect" => json!({"effect": "stylize.dropShadow"}),
+        "checkpoint" => json!({"action": "create", "name": "pinned"}),
         "create_graph" => json!({"x": 10, "y": 10, "width": 100, "height": 80, "rows": [[1, 2]]}),
         "draw_path" => json!({"d": "M0 0 L10 10"}),
         "draw_shape" => json!({"shape": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10}),
