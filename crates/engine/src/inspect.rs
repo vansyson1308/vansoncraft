@@ -65,10 +65,15 @@ pub fn node_summary_opts(n: &Node, opts: SummaryOpts, symbols: &SymbolBoxes) -> 
         let style = t.runs.first().map_or(&default, |r| &r.style);
         v["fill"] = json!(style.fill.label());
         v["stroke"] = json!(style.stroke.label());
+        // The same paints as `paint.setFill` / `paint.setStroke` params, to pass back (VC-09).
+        v["fillPaint"] = vansoncraft_tools::params::paint_params(&style.fill);
+        v["strokePaint"] = vansoncraft_tools::params::paint_params(&style.stroke);
         v["strokeWidth"] = json!(if style.stroke.is_none() { 0.0 } else { style.stroke_width });
         if n.appearance.fill().is_some() || n.appearance.stroke().is_some() {
             v["objectFill"] = json!(n.appearance.fill_paint().label());
             v["objectStroke"] = json!(n.appearance.stroke_paint().label());
+            v["objectFillPaint"] = vansoncraft_tools::params::paint_params(&n.appearance.fill_paint());
+            v["objectStrokePaint"] = vansoncraft_tools::params::paint_params(&n.appearance.stroke_paint());
             v["objectStrokeWidth"] = json!(n.appearance.stroke_width());
         }
     } else if opts.compound_member {
@@ -77,6 +82,10 @@ pub fn node_summary_opts(n: &Node, opts: SummaryOpts, symbols: &SymbolBoxes) -> 
         // A compound path is a container, but its fill and stroke live on it, not on its members.
         v["fill"] = json!(n.appearance.fill_paint().label());
         v["stroke"] = json!(n.appearance.stroke_paint().label());
+        // `fill` and `stroke` are labels to read; these are the paints as `paint.setFill` /
+        // `paint.setStroke` params, which give the object the same paint again (VC-09).
+        v["fillPaint"] = vansoncraft_tools::params::paint_params(&n.appearance.fill_paint());
+        v["strokePaint"] = vansoncraft_tools::params::paint_params(&n.appearance.stroke_paint());
         v["strokeWidth"] = json!(n.appearance.stroke_width());
     }
     if let Some(st) = node_stroke(n).filter(|_| !opts.compound_member) {

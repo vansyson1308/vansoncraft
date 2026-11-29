@@ -502,6 +502,7 @@ pub(super) fn image_result(png: &[u8], info: Value) -> ToolResult {
             json!({"type": "text", "text": info.to_string()}),
         ],
         is_error: false,
+        meta: Map::new(),
     }
 }
 

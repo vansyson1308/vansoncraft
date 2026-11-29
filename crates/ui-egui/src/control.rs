@@ -46,6 +46,8 @@
 //!   the host; the document keeps its path. No path → `{dataBase64, format, bytes}` (as headless)
 //! - `wait: true` on `app.save` and `app.export`: the file is written before the reply, even with
 //!   Background Save or Background Export on. A `wait` other than true, false or null is refused
+//! - `expectDocument` on `app.save` and `app.export` (VC-12): checked in the frame that saves, so
+//!   with another document active nothing is written (`features` names `expectDocumentFiles`)
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
@@ -524,8 +526,9 @@ pub fn identity() -> Value {
 
 /// The features [`identity`] names: `idempotencyKey` on any request (VC-15) and `app.requests`;
 /// `reload` and `discardChanges` on `app.open` (VC-10); `fit` on radial gradients (VC-08);
-/// `automationRoots` in `app.identity` (VC-17).
-pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit", "automationRoots"];
+/// `automationRoots` in `app.identity` (VC-17); `expectDocument` on `app.save` and `app.export`
+/// (VC-12).
+pub const FEATURES: &[&str] = &["idempotencyKey", "openReload", "radialFit", "automationRoots", "expectDocumentFiles"];
 
 /// A token of this launch of the app, random and the same for its whole run: a client that
 /// reconnects and finds another one knows the app was restarted, so the document uids and object
@@ -884,29 +887,38 @@ fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Valu
                 wrap(app.run("file.open", open))
             }
         },
-        "app.save" | "app.export" => {
-            let mut p = if p.is_object() { p.clone() } else { json!({}) };
-            // `wait: true`: the file is written before the reply, whatever Background Save and
-            // Background Export are set to, so the reply is the written file or the error.
-            let wait = match crate::menus::opt_bool(&p, "wait") {
-                Ok(w) => w == Some(true),
-                Err(e) => return err(e),
-            };
-            if let Some(o) = p.as_object_mut() {
-                o.remove("wait");
-            }
-            // The key check of `document.export` or `document.save` runs before the file is written.
-            let checked = if method == "app.export" { "document.export" } else { "document.save" };
-            if let Err(e) = crate::menus::check_params(&app.session, checked, &p) {
-                return err(e);
-            }
-            wrap(if wait { crate::background::in_foreground(app, |app| save_or_export(app, method, &p)) } else { save_or_export(app, method, &p) })
-        }
+        "app.save" | "app.export" => save_request(app, method, p),
         // As the menu's Quit: `{"pending": "saveChanges"}` while a modified document is asked
         // about; otherwise null, and the host closes the window (#830).
         "app.quit" => wrap(app.run("app.quit", json!({}))),
         other => err(format!("unknown method `{other}`")),
     }
+}
+
+/// `app.save` / `app.export` (`method`) with params `p`: `wait`, the document the client means to
+/// save (`expectDocument`, VC-12, checked in the frame that saves it) and the format's keys are
+/// checked before the file is written.
+fn save_request(app: &mut VansoncraftApp, method: &str, p: &Value) -> Outcome {
+    let mut p = if p.is_object() { p.clone() } else { json!({}) };
+    // `wait: true`: the file is written before the reply, whatever Background Save and
+    // Background Export are set to, so the reply is the written file or the error.
+    let wait = match crate::menus::opt_bool(&p, "wait") {
+        Ok(w) => w == Some(true),
+        Err(e) => return err(e),
+    };
+    if let Err(e) = expected_document(app, &p) {
+        return err(e);
+    }
+    if let Some(o) = p.as_object_mut() {
+        o.remove("wait");
+        o.remove("expectDocument");
+    }
+    // The key check of `document.export` or `document.save` runs before the file is written.
+    let checked = if method == "app.export" { "document.export" } else { "document.save" };
+    if let Err(e) = crate::menus::check_params(&app.session, checked, &p) {
+        return err(e);
+    }
+    wrap(if wait { crate::background::in_foreground(app, |app| save_or_export(app, method, &p)) } else { save_or_export(app, method, &p) })
 }
 
 /// `app.save` (`method`) or `app.export` with params `p`.

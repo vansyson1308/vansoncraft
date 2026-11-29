@@ -26,6 +26,13 @@ pub trait Backend {
     fn prepare(&mut self) -> Result<(), String> {
         Ok(())
     }
+    /// Which document is in front (`document.inspect` at depth 0), asked by the server for a check
+    /// of its own ([`Pinned`]). Unlike an agent's `doc_inspect`, it doesn't count as the agent
+    /// having looked at an app that was restarted: [`Remote`] still refuses what could change
+    /// something until the agent inspects.
+    fn peek_active(&mut self) -> Result<Value, String> {
+        self.call("document.inspect", json!({"depth": 0}))
+    }
 }
 
 /// `inner` with every command it runs pinned to the document `uid` (MCP `expect_document`): each
@@ -37,16 +44,48 @@ pub struct Pinned<'a> {
     pub uid: u64,
 }
 
+impl Pinned<'_> {
+    /// Refuse when the active document isn't the expected one: for a request the app can't check
+    /// itself as it runs (a pointer gesture, a key, a dialog's answer; a save in an app older than
+    /// `expectDocumentFiles`). Checked just before, so a switch in between can still slip through,
+    /// as it can't for commands.
+    fn check_active(&mut self) -> Result<(), String> {
+        let me = self.inner.peek_active()?;
+        match me.get("uid").and_then(Value::as_u64) {
+            Some(uid) if uid == self.uid => Ok(()),
+            Some(uid) => Err(format!(
+                "the active document is uid {uid} ({}), not {}: nothing was run; inspect and activate the right document first",
+                me.get("title").and_then(Value::as_str).unwrap_or("untitled"),
+                self.uid
+            )),
+            None => Err(format!("no document is open (expected uid {}): nothing was run", self.uid)),
+        }
+    }
+}
+
+/// Requests of the UI that change nothing: they need no document check.
+const UI_READS: [&str; 7] = ["ui.inspect", "ui.screenshot", "ui.render", "ui.tool.list", "ui.menu.list", "ui.contextMenu.list", "ui.docking"];
+
 impl Backend for Pinned<'_> {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         // Closing an undo group is never refused: a batch that stopped because another document
         // became active still closes (and rolls back) its group, which reaches every document the
         // batch changed.
         let closes_group = params.get("command").and_then(Value::as_str) == Some("edit.undoGroup.end");
+        let files_checked = matches!(method, "app.save" | "app.export") && supports(self.inner, "expectDocumentFiles");
         let params = match (method, params) {
             ("engine.execute" | "ui.menu.invoke" | "command", Value::Object(mut o)) if !closes_group => {
                 o.insert("expectDocument".into(), json!(self.uid));
                 Value::Object(o)
+            }
+            // The app checks it as it saves or exports (VC-12).
+            ("app.save" | "app.export", Value::Object(mut o)) if files_checked => {
+                o.insert("expectDocument".into(), json!(self.uid));
+                Value::Object(o)
+            }
+            (m, other) if matches!(m, "app.save" | "app.export") || (m.starts_with("ui.") && !UI_READS.contains(&m)) => {
+                self.check_active()?;
+                other
             }
             (_, other) => other,
         };
@@ -63,6 +102,9 @@ impl Backend for Pinned<'_> {
     }
     fn prepare(&mut self) -> Result<(), String> {
         self.inner.prepare()
+    }
+    fn peek_active(&mut self) -> Result<Value, String> {
+        self.inner.peek_active()
     }
 }
 
@@ -104,6 +146,9 @@ impl Backend for AgentDefaults<'_> {
     }
     fn prepare(&mut self) -> Result<(), String> {
         self.inner.prepare()
+    }
+    fn peek_active(&mut self) -> Result<Value, String> {
+        self.inner.peek_active()
     }
 }
 
@@ -197,6 +242,9 @@ impl Backend for Keyed<'_> {
     }
     fn prepare(&mut self) -> Result<(), String> {
         self.inner.prepare()
+    }
+    fn peek_active(&mut self) -> Result<Value, String> {
+        self.inner.peek_active()
     }
 }
 
@@ -548,8 +596,10 @@ fn connect_error(addr: &str, e: &std::io::Error) -> ConnectError {
     }
 }
 
-impl Backend for Remote {
-    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+impl Remote {
+    /// [`Backend::call`]. `peek`: the server's own `document.inspect` ([`Backend::peek_active`]),
+    /// which leaves `stale` as it is, so the agent still has to look itself.
+    fn send(&mut self, method: &str, params: Value, peek: bool) -> Result<Value, String> {
         self.nothing_listens = false;
         self.prepare_connection().map_err(|e| format!("VansonCraft app at {}: {e}; `{method}`: nothing was sent", self.addr))?;
         // After a restart every launch counts document uids and object ids from 1 again, so what
@@ -592,7 +642,7 @@ impl Backend for Remote {
             ));
         }
         if v.get("ok").and_then(Value::as_bool) == Some(true) {
-            if method == "document.inspect" {
+            if method == "document.inspect" && !peek {
                 // The client has seen the new launch's documents.
                 self.stale = false;
             }
@@ -601,6 +651,12 @@ impl Backend for Remote {
             Err(v.get("error").and_then(Value::as_str).unwrap_or("unknown error").to_string())
         }
     }
+}
+
+impl Backend for Remote {
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.send(method, params, false)
+    }
 
     fn has_ui(&self) -> bool {
         true
@@ -608,6 +664,10 @@ impl Backend for Remote {
 
     fn app(&self) -> Option<Value> {
         self.identity().cloned()
+    }
+
+    fn peek_active(&mut self) -> Result<Value, String> {
+        self.send("document.inspect", json!({"depth": 0}), true)
     }
 
     fn describe(&self) -> String {

@@ -59,8 +59,15 @@ impl Mcp {
     }
     fn tool_json(&mut self, name: &str, args: Value) -> Value {
         let r = self.tool(name, args);
-        let text: String =
-            r["content"].as_array().unwrap().iter().filter(|c| c["type"] == "text").map(|c| c["text"].as_str().unwrap().to_string()).collect();
+        // Without the block a slow call adds after its data (`elapsedMs: …`, VC-13).
+        let text: String = r["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["type"] == "text")
+            .filter_map(|c| c["text"].as_str())
+            .filter(|t| !t.starts_with("elapsedMs: "))
+            .collect();
         serde_json::from_str(&text).unwrap_or(Value::String(text))
     }
     fn run(&mut self, command: &str, params: Value) -> Value {

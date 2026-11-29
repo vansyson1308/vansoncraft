@@ -13,12 +13,14 @@ mod exportas;
 mod fileio;
 mod freeform;
 mod gradient;
+mod inspect;
 mod launch;
 mod limits;
 mod links;
 mod liquify;
 mod pen;
 mod persp;
+mod pinned;
 mod place;
 mod protocol;
 mod reliability;
@@ -45,8 +47,17 @@ fn call(s: &mut Server, id: u64, name: &str, args: Value) -> Value {
     v["result"].clone()
 }
 
+/// The reply's text, without the block a slow call adds (`elapsedMs: …`, VC-13), so a test's
+/// reading of it doesn't depend on how fast the machine runs it.
 fn text_of(result: &Value) -> String {
-    result["content"].as_array().unwrap().iter().filter(|c| c["type"] == "text").map(|c| c["text"].as_str().unwrap().to_string()).collect()
+    result["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["type"] == "text")
+        .filter_map(|c| c["text"].as_str())
+        .filter(|t| !t.starts_with("elapsedMs: "))
+        .collect()
 }
 
 fn tmp(name: &str) -> std::path::PathBuf {
