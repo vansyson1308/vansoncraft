@@ -3,8 +3,9 @@
 > **Last updated:** 2026-11-29 (0.26.0) · The MCP server also serves this guide as `vansoncraft://guide`.
 
 This guide is for an AI agent that draws in VansonCraft through its MCP server, and for the person who sets it up.
-The full reference is `docs/mcp.md` (<https://github.com/vansyson1308/vansoncraft/blob/main/docs/mcp.md>); this page is the order to work in and the habits that keep the
-work safe.
+The full reference is `docs/mcp.md`
+(<https://github.com/vansyson1308/vansoncraft/blob/main/docs/mcp.md>); this page is the order to work in and the
+habits that keep the work safe.
 
 ## 1. Which program is which
 
