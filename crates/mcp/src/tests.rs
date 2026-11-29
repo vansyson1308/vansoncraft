@@ -9,6 +9,7 @@ mod checkpoints;
 mod concurrency;
 mod conventions;
 mod distortkeys;
+mod drawhelpers;
 mod drawopts;
 mod exportas;
 mod fileio;
