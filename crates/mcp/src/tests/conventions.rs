@@ -147,7 +147,8 @@ fn conventions_commands_batch_and_bounded_preview() {
     let png = vansoncraft_format::base64_decode(r["content"][0]["data"].as_str().unwrap()).unwrap();
     let img = image::load_from_memory(&png).unwrap();
     assert!(img.width() <= 64 && img.height() <= 64);
-    assert_eq!(before, call(&mut s, "doc_inspect", json!({})));
+    // The document is as it was: the replies' data, not their timing (`_meta.elapsedMs`, VC-13).
+    assert_eq!(before["content"], call(&mut s, "doc_inspect", json!({}))["content"]);
     for max in [json!(0), json!(4097), json!("64")] {
         assert_eq!(call(&mut s, "render_preview", json!({"max_side":max}))["isError"], true);
     }
