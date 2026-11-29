@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-29 · **Change:** `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-29 · **Change:** `text.fontList` `variable` and `source`, `font.coverage`; previously: `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -8813,7 +8813,20 @@ lists every family available, the installed ones included, each by its English (
 Names in English (`fontNamesInEnglish`) only changes the UI menu labels, not this list. With `family` it gives that
 family's styles (upright by weight, then italics) and fails when the family isn't available; `axes` lists a variable
 font's variation axes (`tag`, `name`, `min`, `default`, `max`, `hidden`, and `value`, the setting of `style`, else of the
-first style), empty for a static font. `text.rescanFonts`
+first style), empty for a static font; `variable` says whether the family is a variable font (any of its faces has
+axes, as the font menu's Variable filter counts it), and `source` where the face of `style` comes from: `"bundled"` (a
+font VansonCraft ships: built in, or the font collection, which the web build downloads), `"system"` (a font file on
+this computer) or `"added"` (other bytes given while it runs, by a program that embeds the engine), null when no face
+of the family can be read (VC-07). `font.coverage {family, style?, language?, text?}` says which characters a face has
+no glyph for, so an agent can pick a font before it sets type: with `language: "vi"` (the default) the 93 letters
+Vietnamese is written with, both cases, else the characters of `text` (each once; joiners, variation selectors and
+control characters, which need no glyph, are left out; at most 10000 different characters, and `truncated: true` when
+`text` has more). It replies `{family, style, styleMatched, language, covered, checked, missingCount, missing,
+truncated}` (the first 200 missing). `style` is the face checked: the family's closest style when the one given isn't
+there (`styleMatched: false`). A composite font replies `composite: true` and checks each character in the font of its
+part. A family listed whose font file can't be read is an error. Type in characters a face lacks falls back to another
+font.
+`text.rescanFonts`
 (Character panel menu › Refresh Font List) scans the font folders again, for fonts installed or removed since the app
 started: type set in a font that became available redraws in it, and type set in a family that was removed redraws in
 the fallback font and is listed as missing, without editing the document. The app does so by
@@ -8822,6 +8835,7 @@ itself when its window comes to the front and a font folder changed meanwhile.
 ```json
 {"name":"run_command","arguments":{"command":"text.fontList","params":{}}}
 {"name":"run_command","arguments":{"command":"text.fontList","params":{"family":"Source Serif 4"}}}
+{"name":"run_command","arguments":{"command":"font.coverage","params":{"family":"Source Sans 3","language":"vi"}}}
 {"name":"run_command","arguments":{"command":"text.rescanFonts","params":{}}}
 ```
 

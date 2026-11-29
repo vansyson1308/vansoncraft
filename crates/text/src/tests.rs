@@ -2568,3 +2568,23 @@ fn no_break_keeps_marked_words_on_one_line() {
     assert_eq!(kept.lines.len(), 1, "the marked words stay together");
     assert_eq!(kept.lines[0].end, "hello world".len());
 }
+
+/// Where a face comes from (VC-07): the fonts built in and the font collection loaded at run time
+/// are `bundled`, a font file in a scanned folder is `system`, other bytes are `added`.
+#[test]
+fn a_face_says_where_it_comes_from() {
+    use crate::test_fonts::{TWO_AXIS_FAMILY, VARIABLE_FAMILY, two_axis_font, variable_font};
+    let db = FontDb::with_font_dirs(vec![]);
+    assert_eq!(db.face("Source Sans 3", "Regular").unwrap().source(), "bundled");
+    assert!(db.add_bundled_font(variable_font().unwrap()) > 0);
+    assert_eq!(db.face(VARIABLE_FAMILY, "Regular").unwrap().source(), "bundled", "the collection the web build downloads");
+    assert!(db.add_font(two_axis_font().unwrap()) > 0);
+    assert_eq!(db.face(TWO_AXIS_FAMILY, "Regular").unwrap().source(), "added");
+    let dir = std::env::temp_dir().join(format!("vc-font-source-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("biax.ttf"), two_axis_font().unwrap()).unwrap();
+    let scanned = FontDb::with_font_dirs(vec![dir.clone()]);
+    scanned.load_system_fonts();
+    assert_eq!(scanned.face(TWO_AXIS_FAMILY, "Regular").unwrap().source(), "system");
+    let _ = std::fs::remove_dir_all(dir);
+}

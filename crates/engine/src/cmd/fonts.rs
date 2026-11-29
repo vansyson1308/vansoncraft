@@ -12,7 +12,8 @@ use vansoncraft_geom::Rect;
 
 use super::select::on_artboard;
 use super::typecmd::refresh_bounds;
-use super::{CommandSpec, Result, Session, always, bad, bool_or, cmd, has_doc, index, str_param};
+use super::{CommandSpec, Result, Session, always, bad, bool_or, cmd, has_doc, index, str_param, text_param};
+use vansoncraft_text::FontMatch;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -48,9 +49,18 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font List",
             [],
             None,
-            "{family?, style?} → {families: [names]} sorted: the bundled fonts, fonts added and the fonts installed on the system (none on the web), each the family's English (canonical) name for `text.setStyle` and documents (without the system's hidden families, whose names start with a dot; they still resolve by name). Preferences › Type › Show Font Names in English only changes the UI menu labels, not this list; with family: {family, styles: [names] (upright styles by weight, then italics; an error when the family isn't available), axes: [{tag, name, min, default, max, value, hidden}] (a variable font's variation axes, the Character panel's Variable Font sliders, with `value` the setting of `style`, else of the first style; empty for a static font; `hidden`: the font asks for the axis not to be shown)}",
+            "{family?, style?} → {families: [names]} sorted: the bundled fonts, fonts added and the fonts installed on the system (none on the web), each the family's English (canonical) name for `text.setStyle` and documents (without the system's hidden families, whose names start with a dot; they still resolve by name). Preferences › Type › Show Font Names in English only changes the UI menu labels, not this list; with family: {family, styles: [names] (upright styles by weight, then italics; an error when the family isn't available), variable (a face of the family has variation axes, as the font menu's Variable filter counts it), source (where the face of `style` comes from: \"bundled\", a font VansonCraft ships; \"system\", a font file on this computer; \"added\", other bytes given while it runs, by a program embedding the engine; null when no face of the family can be read), axes: [{tag, name, min, default, max, value, hidden}] (a variable font's variation axes, the Character panel's Variable Font sliders, with `value` the setting of `style`, else of the first style; empty for a static font; `hidden`: the font asks for the axis not to be shown)}",
             always,
             font_list
+        ),
+        cmd!(
+            query "font.coverage",
+            "Font Coverage",
+            [],
+            None,
+            "{family, style? (default the family's first), language?: \"vi\" (default: the 93 letters Vietnamese is written with, both cases), text?: characters to check instead (each once; at most 10000 different ones)} → {family, style (the face checked: the closest style when `style` isn't there, with styleMatched false; null for a composite font, each character checked in its part's font), language, covered, checked, missingCount, missing: [characters] (at most 200), truncated (text has more different characters than are checked)}: which characters the face has no glyph for (text that uses them falls back to another font); a family listed whose file can't be read is an error",
+            always,
+            font_coverage
         ),
         cmd!(
             "text.rescanFonts",
@@ -849,17 +859,20 @@ impl FontScope {
 
 fn font_list(_: &mut Session, p: &Value) -> Result<Value> {
     let db = vansoncraft_text::FontDb::global();
+    // As before 0.26.0, a `family` or `style` that isn't a string is left out, not an error.
     match str_param(p, "family") {
         Some(family) => {
             if !db.has_family(family) {
                 return Err(bad("text.fontList", format!("font family `{family}` is not available")));
             }
-            // The name as the font spells it.
-            let name = db.family_list().iter().find(|f| f.eq_ignore_ascii_case(family)).cloned().unwrap_or_else(|| family.to_string());
+            let name = spelling(family);
             let styles = db.styles(family);
             let style = str_param(p, "style").map(str::to_string).or_else(|| styles.first().cloned()).unwrap_or_else(|| "Regular".into());
-            let axes: Vec<Value> = db
-                .face(family, &style)
+            // The face of `style`, or the family's closest one; none when no face of it can be read
+            // (the fallback family would stand in).
+            let face = db.resolve(family, &style).filter(|(_, m)| *m != FontMatch::Missing).map(|(f, _)| f);
+            let source = face.as_ref().map(|f| f.source());
+            let axes: Vec<Value> = face
                 .map(|face| {
                     let axes = face.axes();
                     axes.iter()
@@ -872,10 +885,92 @@ fn font_list(_: &mut Session, p: &Value) -> Result<Value> {
                         .collect()
                 })
                 .unwrap_or_default();
-            Ok(json!({ "family": name, "styles": styles, "axes": axes }))
+            // VC-07: whether the family is a variable font, as the font menu's filter counts it (a
+            // family may install static files beside a variable one), and where it comes from.
+            let variable = db.family_traits(family).variable || !axes.is_empty();
+            Ok(json!({ "family": name, "styles": styles, "variable": variable, "source": source, "axes": axes }))
         }
         None => Ok(json!({ "families": *db.menu_family_list() })),
     }
+}
+
+/// The letters Vietnamese is written with (the Latin alphabet with its diacritics, precomposed),
+/// lower case; their capitals are checked too.
+const VIETNAMESE: &str = "aàáảãạăằắẳẵặâầấẩẫậbcdđeèéẻẽẹêềếểễệfghiìíỉĩịjklmnoòóỏõọôồốổỗộơờớởỡợpqrstuùúủũụưừứửữựvwxyỳýỷỹỵz";
+
+/// Most different characters `font.coverage` checks (`text`), and most missing ones it lists.
+const MAX_COVERAGE_CHARS: usize = 10_000;
+const MAX_MISSING_LISTED: usize = 200;
+
+/// The family's name as the font spells it.
+fn spelling(family: &str) -> String {
+    let db = vansoncraft_text::FontDb::global();
+    db.family_list().iter().find(|f| f.eq_ignore_ascii_case(family)).cloned().unwrap_or_else(|| family.to_string())
+}
+
+/// The characters `font.coverage` checks, each once and in order, and whether `text` had more
+/// different ones than it checks: those layout draws with a glyph of their own.
+fn coverage_chars(p: &Value) -> Result<(Value, Vec<char>, bool)> {
+    const C: &str = "font.coverage";
+    match (text_param(p, "language", C)?, text_param(p, "text", C)?) {
+        (Some(_), Some(_)) => Err(bad(C, "give `language` or `text`, not both")),
+        (_, Some(text)) => {
+            let mut seen = std::collections::HashSet::new();
+            let mut chars = Vec::new();
+            let mut truncated = false;
+            for c in text.chars().filter(|c| vansoncraft_text::needs_glyph(*c)) {
+                if seen.contains(&c) {
+                    continue;
+                }
+                if chars.len() == MAX_COVERAGE_CHARS {
+                    truncated = true;
+                    break;
+                }
+                seen.insert(c);
+                chars.push(c);
+            }
+            Ok((Value::Null, chars, truncated))
+        }
+        (None | Some("vi"), None) => Ok((json!("vi"), VIETNAMESE.chars().flat_map(|c| std::iter::once(c).chain(c.to_uppercase())).collect(), false)),
+        (Some(other), None) => Err(bad(C, format!("unknown `language` `{other}` (vi), or check `text`"))),
+    }
+}
+
+fn font_coverage(_: &mut Session, p: &Value) -> Result<Value> {
+    const C: &str = "font.coverage";
+    let db = vansoncraft_text::FontDb::global();
+    let family = text_param(p, "family", C)?.ok_or_else(|| bad(C, "give `family` (text.fontList lists them)"))?;
+    if !db.has_family(family) {
+        return Err(bad(C, format!("font family `{family}` is not available")));
+    }
+    let (label, chars, truncated) = coverage_chars(p)?;
+    let unreadable = || bad(C, format!("no face of `{family}` can be read: its type is drawn in the fallback font"));
+    // A composite font sets each character in its class's part's font.
+    let composite = db.composite_resolve(family, 'a').is_some();
+    let (style, matched, face) = if composite {
+        (Value::Null, Value::Null, None)
+    } else {
+        let styles = db.styles(family);
+        let asked = text_param(p, "style", C)?.map(str::to_string).or_else(|| styles.first().cloned()).unwrap_or_else(|| "Regular".into());
+        let (face, m) = db.resolve(family, &asked).filter(|(_, m)| *m != FontMatch::Missing).ok_or_else(unreadable)?;
+        (json!(face.style), json!(m == FontMatch::Exact), Some(face))
+    };
+    let covers = |c: char| match &face {
+        Some(f) => f.covers(c),
+        None => db.composite_resolve(family, c).is_some_and(|(f, m)| m != FontMatch::Missing && f.covers(c)),
+    };
+    let missing: Vec<String> = chars.iter().filter(|c| !covers(**c)).map(|c| c.to_string()).collect();
+    let mut reply = json!({
+        "family": spelling(family), "style": style, "language": label,
+        "covered": missing.is_empty() && !truncated, "checked": chars.len(), "missingCount": missing.len(),
+        "missing": missing.iter().take(MAX_MISSING_LISTED).collect::<Vec<_>>(), "truncated": truncated,
+    });
+    if composite {
+        reply["composite"] = json!(true);
+    } else {
+        reply["styleMatched"] = matched;
+    }
+    Ok(reply)
 }
 
 pub(crate) fn rescan(s: &mut Session, _: &Value) -> Result<Value> {

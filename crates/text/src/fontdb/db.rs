@@ -264,6 +264,12 @@ impl FontDb {
         self.add_font_from(bytes, None)
     }
 
+    /// [`FontDb::add_font`] for a font VansonCraft ships that is loaded at run time (the font
+    /// collection the web build downloads): its faces report `"bundled"` ([`FontFace::source`]).
+    pub fn add_bundled_font(&self, bytes: Vec<u8>) -> usize {
+        self.add_fonts_as([(bytes, None)], true)
+    }
+
     /// [`FontDb::add_font`] for the bytes of the file at `path` (when known).
     pub(super) fn add_font_from(&self, bytes: Vec<u8>, path: Option<&Path>) -> usize {
         self.add_fonts([(bytes, path.map(Path::to_path_buf))])
@@ -274,6 +280,11 @@ impl FontDb {
     /// loaded, whose nearest style it would take instead (Arial Bold Italic, the first of Arial's
     /// files, for upright Regular text). Returns the number of faces added.
     pub(super) fn add_fonts(&self, files: impl IntoIterator<Item = (Vec<u8>, Option<PathBuf>)>) -> usize {
+        self.add_fonts_as(files, false)
+    }
+
+    /// [`FontDb::add_fonts`], the faces marked as shipped with VansonCraft when `shipped`.
+    fn add_fonts_as(&self, files: impl IntoIterator<Item = (Vec<u8>, Option<PathBuf>)>, shipped: bool) -> usize {
         // Another version of a family and style is kept: a document may name it (the first one
         // loaded stays the one the family and style alone resolve to).
         let same = |f: &FontFace, family: &str, style: &str, version: &str| {
@@ -288,7 +299,8 @@ impl FontDb {
                 if self.read_faces().iter().any(|f| present(f)) || made.iter().any(present) {
                     continue;
                 }
-                if let Some(f) = make_face(FontBytes::Owned(data.clone()), i, spec, path.clone()) {
+                if let Some(mut f) = make_face(FontBytes::Owned(data.clone()), i, spec, path.clone()) {
+                    f.shipped = shipped;
                     made.push(f);
                 }
             }

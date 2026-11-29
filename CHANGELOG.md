@@ -31,6 +31,10 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 ### Added
 
+- **What a font can do, before an agent sets type (VC-07).** `text.fontList {family}` says whether the family is
+  `variable` and its `source` (`bundled`, `system` or `added`); `font.coverage {family, style?, language: "vi" | text}`
+  lists the characters a face has no glyph for (the letters Vietnamese is written with by default), names the face it
+  checked, and says when `text` had more characters than it checks.
 - **The MCP server starts VansonCraft when an agent needs it (VC-17).** `vansoncraft-cli mcp --connect ADDR
   --launch` starts whether or not the app runs. The first tool call starts the desktop app beside it, confined to
   `--folder DIR` (default `Documents/VansonCraft`), and waits up to 20 s.

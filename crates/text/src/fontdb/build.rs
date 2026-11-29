@@ -19,6 +19,8 @@ pub(super) fn instanced(face: &FontFace, variations: Vec<Variation>, id: u32) ->
     };
     let mut f = make_face(face.bytes.clone(), face.index, spec, face.path.clone())?;
     f.id = id;
+    // An instance comes from where its font does (`FontFace::source`).
+    f.shipped = face.shipped;
     Some(f)
 }
 
@@ -72,6 +74,7 @@ pub(super) fn make_face(bytes: FontBytes, index: u32, spec: FaceStyle, path: Opt
         bytes,
         index,
         path,
+        shipped: false,
         plans: std::sync::Mutex::new(Vec::new()),
         ideographic_centre: std::sync::OnceLock::new(),
         icf_margins: std::sync::OnceLock::new(),
