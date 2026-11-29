@@ -18,7 +18,10 @@
 > docs stay in English.
 
 > **Trạng thái:** bản 2 (2026-11-28), đã được người bảo trì (@vansyson1308) duyệt cùng chế độ tự
-> chạy đến 0.26.0. Bản 2 có sửa theo review độc lập của PR #5.
+> chạy đến 0.26.0. Bản 2 có sửa theo review độc lập của PR #5. **0.26.0 đã phát hành** dạng
+> pre-release ngày 2026-11-29 (https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0, run
+> 46242020234): 16 mục ☑, 3 mục ◐ (VC-01, VC-16, VC-18), phần còn lại ghi ⏸ ở mục 9 và mục 1; kết quả
+> bộ bài vẽ chuẩn ở mục 5.
 > **Nguồn:** buổi dùng thử 0.25.0 do người bảo trì thực hiện. Hiện tượng trong bảng được chép
 > nguyên văn từ báo cáo đó. Mọi nguyên nhân đều đã được đối chiếu trong code ở `main` (d6fa94a8);
 > bốn lỗi (VC-08, VC-09, VC-10, VC-16) đã được tái hiện bằng MCP headless trên bản build `main`.
@@ -187,7 +190,49 @@ Bài đạt khi:
 - lint sạch;
 - không phải đoán id lệnh nào.
 
-Ảnh lưu ở `examples/benchmark/`, mỗi ảnh có dòng trong `ASSETS.md`. Bài poster dùng font kèm theo có đủ dấu tiếng Việt (Source Serif 4, Source Sans 3). Font optical-size (như Sitka) được kiểm bằng font tổng hợp trong test và ở bước nghiệm thu trên Windows.
+Ảnh lưu ở `examples/benchmark/`, mỗi ảnh có dòng trong `ASSETS.md` (xem D-14: lần này ảnh không đưa vào repo). Bài poster dùng font kèm theo có đủ dấu tiếng Việt (Source Serif 4, Source Sans 3). Font optical-size (như Sitka) được kiểm bằng font tổng hợp trong test và ở bước nghiệm thu trên Windows.
+
+### Kết quả (2026-11-29, gói Linux phát hành của 0.25.0 và 0.26.0)
+
+Cách chạy: một script gọi MCP headless (`vansoncraft-cli mcp --headless` với thư mục đọc/ghi riêng),
+vẽ 5 bài theo đúng công cụ mỗi bản có, trên máy không tải (load average 0,07). Đây là chuỗi lệnh viết
+sẵn, không phải một agent thật tự dò: số "chỗ phải đoán" đo riêng bằng bài tìm lệnh bên dưới. Gói
+0.26.0 tải từ trang release, khớp `SHA256SUMS.txt`.
+
+| Bài | 0.25.0: lệnh / lỗi / byte trả về / giây | 0.26.0: lệnh / lỗi / byte trả về / giây |
+|---|---|---|
+| Poster | 24 / 0 / 23 285 / 0,44 | 29 / 0 / 31 411 / 0,26 |
+| Logo | 11 / 0 / 15 155 / 0,08 | 10 / 0 / 13 181 / 0,08 |
+| Bộ icon | 9 / 0 / 2 437 / 0,03 | 11 / 0 / 2 970 / 0,04 |
+| Danh thiếp | 12 / 0 / 4 683 / 0,41 | 12 / 0 / 4 732 / 0,09 |
+| Huy hiệu | 7 / 0 / 1 422 / 0,15 | 8 / 0 / 2 124 / 0,12 |
+| **Tổng** | **63 / 0 / 46 982 / 1,11** | **70 / 0 / 54 418 / 0,59** |
+
+0.26.0 gọi thêm 5 lệnh kiểm tra (`doc_lint` ở 4 bài, `font.coverage` ở poster) mà 0.25.0 không có.
+
+Chất lượng (đo trên ảnh và file xuất):
+- **Quầng sáng poster (VC-08):** điểm ảnh cách mép trên của ellipse 3 pt: 0.25.0 là (218, 166, 130), sáng hơn hẳn
+  điểm cách mép bên (162, 86, 106), tức một viền cứng; 0.26.0 là (176, 96, 102), mờ dần đều ra mọi mép.
+- **Đường cong:** trái tim trong bộ icon có 9 lệnh đường cong trong SVG ở 0.26.0 (`path.create {through}`), 2 ở 0.25.0;
+  đồi và chuông cũng trơn thay cho gấp khúc.
+- **Tiếng Việt:** `font.coverage` báo font của tiêu đề poster đủ chữ (0.25.0 không kiểm được).
+- **Lint:** 0 phát hiện ở cả 4 bài kiểm (0.25.0 không có lint).
+- **Danh thiếp PDF:** MediaBox 272,126 × 170,079 pt (96 × 60 mm, tức 90 × 54 mm cộng bleed 3 mm), TrimBox thụt 8,504 pt
+  (3 mm), ở cả hai bản.
+
+Tìm lệnh và đọc tài liệu:
+- 6 ý định ("blur", "làm mờ", "bo tròn góc", "flip horizontally", "lat ngang", "căn giữa"): 0.25.0 tìm ra 0/6 bằng
+  `command_list {filter}`; 0.26.0 tìm ra 6/6 trong 5 kết quả đầu bằng `find_command`.
+- Đọc tài liệu 500 đối tượng: `doc_inspect` đầy đủ 512 332 byte (0.25.0) và 689 747 byte (0.26.0, có thêm
+  `fillPaint`/`strokePaint`); `doc_inspect {mode: "summary"}` mới 2 022 byte.
+
+Chưa đo trong bộ bài lần này:
+- round-trip `.vansoncraft` theo pixel (`crates/format/tests/prop_format.rs` kiểm round-trip theo cấu trúc, không theo
+  pixel);
+- cỡ chữ sau round-trip SVG (`crates/engine/tests/svg_roundtrip.rs` của VC-11 kiểm độ rộng chữ lệch < 0,5 pt);
+- số lệnh vượt 200 ms riêng lẻ (cả bài poster 29 lệnh hết 0,26 s);
+- thời gian `render_preview`;
+- `export.pack` cho logo.
 
 ## 6. Rủi ro lớn nhất
 
@@ -225,6 +270,7 @@ Các rủi ro khác:
 |---|---|
 | 2026-11-28 | Bản 1: trinh sát, bảng trạng thái (thêm VC-16…VC-19), đợt A–D, câu hỏi Q1–Q6 |
 | 2026-11-29 | Sau 0.26.0: lỗi của tool có thêm `hint` và `related` (khối JSON cuối, chữ của lỗi và các ghi chú giữ nguyên): lệnh không có thì gợi ý lệnh gần nhất kèm nhãn, id lệnh đưa nhầm làm tên tool thì bảo dùng `run_command`, tool viết sai thì gợi ý tool gần nhất; params sai, lệnh chưa chạy được, chưa mở tài liệu, id cũ thì chỉ chỗ xem. `find_command` ghép nguyên âm tiếng Việt viết tách dấu (NFD), bỏ qua ký tự không độ rộng, và trả mỗi id một lần. Theo các ghi chú không chặn của review VC-14 |
+| 2026-11-29 | 0.26.0 phát hành dạng pre-release từ `main` 0eb6c57a (run 46242020234: build Windows và Linux, kiểm trên runner mới, cài và gỡ MSI, tải lại từ trang công khai, đều đạt). Kết quả bộ bài vẽ chuẩn ở mục 5 |
 | 2026-11-29 | D2: `AGENT_GUIDE.md` (cả `vansoncraft://guide`; `instructions` của server bảo đọc trước): chương trình nào là gì, thứ tự làm việc, giữ an toàn cho tài liệu của người dùng, lỗi nghĩa là gì. Test kiểm mọi id lệnh (`path.create`…) và tên tool dạng snake_case nó nêu đều có thật; `cargo xtask brands` quét cả file này |
 | 2026-11-29 | C1: bốn lệnh vẽ mới cho agent, mỗi lệnh một bước undo. `path.create {through, tension}` vẽ đường cong trơn qua các điểm (Catmull-Rom hướng tâm → Bézier bậc ba; mỗi điểm là một anchor, hai tay cầm thẳng hàng). `guide.layout {thirds\|golden\|circles\|ratio}` dựng guide trên artboard hiện hành (hoặc artboard được chỉ định); vòng tròn và khung tỉ lệ là guide path, vì ruler guide chỉ là đường thẳng. `artboard.preset` và `artboard.presets` (logo, icon, favicon, social, A4/A3, danh thiếp 90×54 mm); bleed là thiết lập của cả tài liệu, nên danh thiếp chỉ đặt 3 mm khi tài liệu chưa có bleed. `effect.preset {glow\|softShadow\|rimLight}` |
 | 2026-11-29 | D1: VC-18 ◐. `vansoncraft --help` và `--version` gõ trong cmd, PowerShell hay Windows Terminal gắn vào console cha để in chữ ở đó (job Windows của CI dịch mã này; chưa ai chạy thử trên Windows); trên macOS lời trợ giúp nói phải mở app với `--control` trước; lời trợ giúp nói server MCP là `vansoncraft-cli.exe` và lệnh `setup … --apply`. Mục Start menu để sau |
@@ -261,3 +307,4 @@ Các rủi ro khác:
 | D-11 | 2026-11-29 | VC-14: nhãn lấy từ mã nguồn định nghĩa lệnh (bảng `UI_COMMANDS`, chuỗi đứng sau id lệnh và mảng menu sau nó trong `crates/engine/src/cmd*`, có mở `concat!`, lệnh host của server); test so với catalogue thật. Kết quả có thêm `ui` (lệnh menu desktop), `effect` (id effect cho `effect.apply`) và `hint` khi không có gì khớp | Đọc catalogue thật trong xtask sẽ phải build cả engine cho mỗi lần `--check`. Chỉ quét chuỗi literal thì sót nhãn dựng bằng `concat!` và thừa gần 800 dòng. Các trường mới chỉ thêm, giúp agent chạy được ngay lệnh tìm thấy |
 | D-12 | 2026-11-29 | `find_command` ghép nguyên âm viết tách dấu bằng bảng tiếng Việt viết tay (12 nguyên âm × 5 thanh, dấu theo thứ tự bất kỳ), không dùng crate `unicode-normalization` | Giấy phép của crate đó là `(MIT OR Apache-2.0) AND Unicode-3.0`, mà `Unicode-3.0` không có trong danh sách cho phép; chữ có dấu không thành nguyên âm tiếng Việt được để nguyên, và `fold` vẫn bỏ dấu của nó |
 | D-13 | 2026-11-29 | `hint`/`related` là khối text JSON cuối cùng, sau lỗi và các ghi chú của nó (`replayed`, `elapsedMs`), chữ của lỗi giữ nguyên | Client chỉ đọc khối đầu không thấy gì đổi, test và agent đang so chuỗi lỗi vẫn đúng; khối JSON đọc được bằng máy. Chỉ lệnh/tool không có mới hỏi backend thêm (danh mục lệnh), không kèm khoá `request_id` hay ghim `expect_document` |
+| D-14 | 2026-11-29 | Ảnh bộ bài vẽ chuẩn không đưa vào `examples/benchmark/` như mục 5 định | Chữ trong ảnh dựng bằng Source Serif 4 và Source Sans 3, mà nguồn của hai font này trong bản build chưa được kiểm; luật tài sản bảo không thêm thứ chưa rõ nguồn. Số đo ghi ở mục 5; ảnh gửi riêng cho người bảo trì |
