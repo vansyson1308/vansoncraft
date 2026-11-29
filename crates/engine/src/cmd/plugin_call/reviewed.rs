@@ -684,12 +684,17 @@ pub(super) const ALLOWED: &[&str] = &[
 ];
 
 /// Commands a plug-in may not call although no rule refuses them, in order: they change the
-/// preferences, a tool's options, a drag's state or the font names the whole app knows, or run
-/// plug-ins again.
+/// preferences, a tool's options, a drag's state or the font names the whole app knows, run
+/// plug-ins again, or touch the checkpoints an agent keeps (a restore jumps through the undo
+/// history, which plug-ins are refused, and a deleted or evicted checkpoint can't come back).
 pub(super) const DENIED: &[&str] = &[
     "addon.cleanup.splitText",
     "addon.pathtools.movePointsTogether",
     "addon.pen.nextSegment",
+    "checkpoint.create",
+    "checkpoint.delete",
+    "checkpoint.list",
+    "checkpoint.restore",
     "effect.refreshDeferred",
     "graphicStyle.setOptions",
     "object.blend.createSpine",

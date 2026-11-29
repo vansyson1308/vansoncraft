@@ -290,6 +290,25 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             }
             j(exec(b, "object.textWrap.make", p)?)
         }
+        "checkpoint" => {
+            let action = req_str(a, "action")?;
+            if !matches!(action, "create" | "list" | "restore" | "delete") {
+                return Err(format!("unknown action `{action}` (create, list, restore, delete)"));
+            }
+            let mut p = json!({});
+            if let Some(n) = a.get("name").filter(|v| !v.is_null()) {
+                p["name"] = n.clone();
+            }
+            j(exec(b, &format!("checkpoint.{action}"), p)?)
+        }
+        "doc_diff" => {
+            let mut p = json!({"from": req_str(a, "from")?});
+            if let Some(to) = a.get("to").filter(|v| !v.is_null()) {
+                p["to"] = to.clone();
+            }
+            j(exec(b, "document.diff", p)?)
+        }
+        "doc_lint" => j(exec(b, "document.lint", json!({}))?),
         "undo" => j(exec(b, "edit.undo", json!({}))?),
         "redo" => j(exec(b, "edit.redo", json!({}))?),
         other => Err(format!("unknown tool `{other}` (see tools/list)")),
@@ -358,7 +377,8 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
     };
     let mut keyed: Option<crate::backend::Keyed> = None;
     let b: &mut dyn Backend = match request_id {
-        Some(id) if !is_read_only(name) && crate::backend::supports(b, "idempotencyKey") => {
+        // A dry run changes nothing: it isn't keyed, so it is never replayed or listed as ran.
+        Some(id) if !is_read_only(name) && !is_dry_run(name, a) && crate::backend::supports(b, "idempotencyKey") => {
             keyed = Some(crate::backend::Keyed { inner: b, id, next: 0, replayed: false, mismatched: false });
             match keyed.as_mut() {
                 Some(k) => k,
@@ -586,10 +606,156 @@ fn expected_document(a: &Args) -> Result<Option<u64>, String> {
 }
 
 fn command_batch(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
-    match expected_document(a)? {
+    let expected = expected_document(a)?;
+    match a.get("dry_run") {
+        None | Some(Value::Bool(false)) => {}
+        Some(Value::Bool(true)) => return dry_run(b, a),
+        Some(_) => return Err("`dry_run` must be a boolean".into()),
+    }
+    match expected {
         Some(uid) => batch_steps(&mut Pinned { inner: b, uid }, a),
         None => batch_steps(b, a),
     }
+}
+
+/// Is this call a `command_batch {dry_run: true}`?
+fn is_dry_run(name: &str, a: &Args) -> bool {
+    name == "command_batch" && a.get("dry_run") == Some(&Value::Bool(true))
+}
+
+/// `command_batch {dry_run: true}`: the batch's options and each step checked as the real run
+/// checks them, none run. A command step: the command exists, and its params are keys it takes
+/// (`engine.check`; an app without that feature checks only that the command exists). A drawing
+/// step: its arguments are the tool's. The values of params are checked when the step runs, and so
+/// are those that refer to an earlier step's result: those references must name earlier steps.
+fn dry_run(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
+    let steps = a.get("steps").and_then(Value::as_array).ok_or("`steps` must be an array")?;
+    if steps.len() > MAX_COMMAND_BATCH_STEPS {
+        return Err(format!("`steps` holds {} steps; at most {MAX_COMMAND_BATCH_STEPS}", steps.len()));
+    }
+    batch_options(a)?;
+    let checks = crate::backend::supports(b, "engineCheck");
+    let known: Vec<String> = if checks {
+        Vec::new()
+    } else {
+        b.call("engine.commands", json!({}))?
+            .as_array()
+            .map(|l| l.iter().filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string)).collect())
+            .unwrap_or_default()
+    };
+    let mut results = Vec::new();
+    let mut refused = 0;
+    for (i, step) in steps.iter().enumerate() {
+        let checked = dry_step(b, step, i, checks, &known);
+        let mut entry = json!({"step": i});
+        match checked {
+            Ok(note) => {
+                entry["ok"] = json!(true);
+                if let Some(n) = note {
+                    entry["note"] = json!(n);
+                }
+            }
+            Err(e) => {
+                refused += 1;
+                entry["ok"] = json!(false);
+                entry["error"] = json!(e);
+            }
+        }
+        results.push(entry);
+    }
+    let mut reply = json!({"dryRun": true, "steps": steps.len(), "refused": refused, "results": results, "note": "nothing was run"});
+    if !checks {
+        reply["warning"] = json!("this app checks only that each command exists (it is older than the server: update it to check params too)");
+    }
+    let mut r = ToolResult::json(&reply);
+    r.is_error = refused > 0;
+    Ok(r)
+}
+
+/// One step of [`dry_run`]: `Ok` with a note when only part of it could be checked.
+fn dry_step(b: &mut dyn Backend, step: &Value, index: usize, checks: bool, known: &[String]) -> Result<Option<String>, String> {
+    let args = step.as_object().ok_or("each step must be an object")?;
+    if args.keys().any(|k| k != "id" && k != "params") {
+        return Err("unknown step argument (expected id, params)".into());
+    }
+    let id = req_str(args, "id")?;
+    let params = match args.get("params") {
+        None | Some(Value::Null) => json!({}),
+        Some(v @ Value::Object(_)) => v.clone(),
+        Some(_) => return Err("`params` must be an object".into()),
+    };
+    // References to earlier steps' results: each must name a step before this one.
+    let mut refs = Vec::new();
+    collect_refs(&params, &mut refs);
+    for r in &refs {
+        match vansoncraft_engine::steps::referenced_step(r) {
+            Some(Some(n)) if n < index => {}
+            Some(None) if index > 0 => {}
+            _ => return Err(format!("`{r}` must refer to an earlier step (`$N` from 0, or `$last`)")),
+        }
+    }
+    if matches!(id, "draw_path" | "draw_shape") {
+        let args = params.as_object().cloned().unwrap_or_default();
+        check_drawing_step(id, &args)?;
+        return Ok(Some("the tool's arguments are its own; the drawing is checked when it runs".into()));
+    }
+    if checks {
+        // Only the keys of the params are checked, so a reference stands where its value will.
+        b.call("engine.check", json!({"command": id, "params": params}))?;
+        return Ok((!refs.is_empty()).then(|| "its params refer to earlier results: their values are checked when it runs".into()));
+    }
+    if known.iter().any(|k| k == id) {
+        Ok(Some("the command exists; its params are checked when it runs".into()))
+    } else {
+        Err(format!("unknown command `{id}` (see command_list)"))
+    }
+}
+
+/// The strings in `v` that refer to earlier steps' results (`$N…`, `$last…`).
+fn collect_refs(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) if vansoncraft_engine::steps::referenced_step(s).is_some() => out.push(s.clone()),
+        Value::Array(a) => a.iter().for_each(|x| collect_refs(x, out)),
+        Value::Object(o) => o.values().for_each(|x| collect_refs(x, out)),
+        _ => {}
+    }
+}
+
+/// The options of a batch, which [`batch_steps`] and [`dry_run`] check before any step.
+struct BatchOptions {
+    /// Stop at the first step that fails (`stop_on_error`, default true).
+    stop: bool,
+    /// One undo step, taken back when a step fails (`atomic`).
+    atomic: bool,
+    /// An atomic batch that fails keeps what ran (`keep_on_error`, F3).
+    keep: bool,
+}
+
+fn batch_options(a: &Args) -> Result<BatchOptions, String> {
+    let flag = |key: &str, default: bool| match a.get(key) {
+        None => Ok(default),
+        Some(v) => v.as_bool().ok_or(format!("`{key}` must be a boolean")),
+    };
+    let (stop, atomic, keep) = (flag("stop_on_error", true)?, flag("atomic", false)?, flag("keep_on_error", false)?);
+    if keep && !atomic {
+        return Err("`keep_on_error` is for an atomic batch: give atomic:true too".into());
+    }
+    if a.get("label").is_some() && !atomic {
+        return Err("`label` names the undo step of an atomic batch: give atomic:true too".into());
+    }
+    Ok(BatchOptions { stop, atomic, keep })
+}
+
+/// A drawing step's arguments: the tool's own, without what goes on `command_batch` itself
+/// (`request_id`, `expect_document`).
+fn check_drawing_step(id: &str, args: &Args) -> Result<(), String> {
+    check_tool_arguments(id, args)?;
+    for key in ["request_id", "expect_document"] {
+        if args.contains_key(key) {
+            return Err(format!("`{key}` goes on command_batch itself, not on its steps"));
+        }
+    }
+    Ok(())
 }
 
 /// [`command_batch`] on `b`, pinned to the expected document when there is one ([`Pinned`] lets
@@ -599,27 +765,10 @@ fn batch_steps(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
     if steps.len() > MAX_COMMAND_BATCH_STEPS {
         return Err(format!("`steps` holds {} steps; at most {MAX_COMMAND_BATCH_STEPS}", steps.len()));
     }
-    let stop = match a.get("stop_on_error") {
-        None => true,
-        Some(v) => v.as_bool().ok_or("`stop_on_error` must be a boolean")?,
-    };
-    let atomic = match a.get("atomic") {
-        None => false,
-        Some(v) => v.as_bool().ok_or("`atomic` must be a boolean")?,
-    };
-    // An atomic batch that fails is taken back unless the caller keeps what ran (F3).
-    let keep = match a.get("keep_on_error") {
-        None => false,
-        Some(v) => v.as_bool().ok_or("`keep_on_error` must be a boolean")?,
-    };
-    if keep && !atomic {
-        return Err("`keep_on_error` is for an atomic batch: give atomic:true too".into());
-    }
+    let BatchOptions { stop, atomic, keep } = batch_options(a)?;
     if atomic {
         let label = a.get("label").cloned().unwrap_or(Value::Null);
         b.call("engine.execute", json!({"command":"edit.undoGroup.begin","params":{"label":label}}))?;
-    } else if a.get("label").is_some() {
-        return Err("`label` names the undo step of an atomic batch: give atomic:true too".into());
     }
     let (mut completed, mut failed, mut results) = (0, 0, Vec::new());
     // Each step's result (null for a failed one), for later steps' `"$N.path"` references.
@@ -648,13 +797,7 @@ fn batch_steps(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
                 // The drawing tools, with the arguments `tools/call` takes (#2113).
                 "draw_path" | "draw_shape" => {
                     let args = params.as_object().cloned().unwrap_or_default();
-                    check_tool_arguments(id, &args)?;
-                    if args.contains_key("request_id") {
-                        return Err("`request_id` goes on command_batch itself, not on its steps".into());
-                    }
-                    if args.contains_key("expect_document") {
-                        return Err("`expect_document` goes on command_batch itself, not on its steps".into());
-                    }
+                    check_drawing_step(id, &args)?;
                     let made = if id == "draw_path" { draw_path(b, &args)? } else { draw_shape(b, &args)? };
                     if let Some(new) = made.get("id").filter(|v| v.is_u64()) {
                         created.push(new.clone());

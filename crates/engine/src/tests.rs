@@ -22,6 +22,7 @@ mod build;
 mod cancel;
 mod caret_kerning;
 mod charstroke;
+mod checkpoint;
 pub(super) mod clip;
 mod clipboard;
 mod clipflavours;

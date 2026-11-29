@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use crate::{Backend, Headless, PROTOCOL_VERSION, Remote, Server, tool_definitions};
 
 mod batchdraw;
+mod checkpoints;
 mod concurrency;
 mod conventions;
 mod distortkeys;
@@ -241,10 +242,17 @@ fn tool_schemas_are_valid() {
         "transform",
         "create_graph",
         "text_wrap",
+        "checkpoint",
+        "doc_diff",
+        "doc_lint",
     ] {
         assert!(names.contains(want), "missing tool {want}");
     }
-    assert_eq!(tools.len(), 34, "parity docs and #6460 expect 34 MCP tools (33, and find_command for VC-14)");
+    assert_eq!(
+        tools.len(),
+        37,
+        "parity docs (docs/target-app-parity.md) list 37 MCP tools: 33 (#6460), find_command, and checkpoint, doc_diff, doc_lint"
+    );
 }
 
 /// Headless `command_list` must expose engine commands that a stale release CLI used to omit (#6460).

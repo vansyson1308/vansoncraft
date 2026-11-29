@@ -65,6 +65,14 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 - **`expect_document` on every tool that changes a document or writes it (VC-12)**, not only on the four command
   tools: the drawing, paint, transform, effect, undo, save and export tools, and the UI gestures. `app.save` and
   `app.export` check it in the app as they write (`features: expectDocumentFiles`).
+- **Checkpoints, differences and a lint for agents.** `checkpoint {action: create|list|restore|delete}` keeps copies of
+  the document while it is open (never saved, never undo steps; a restore is one undo step, made as Undo makes its
+  own); `doc_diff` lists the objects added, removed and changed since one (any property of their own, or their place in
+  the stack) and the document's own properties that changed; `doc_lint` is Health Check over the whole document, each
+  kind with the fix that removes it, plus overflowing type and hairline strokes.
+- **`command_batch {dry_run: true}`** checks the batch as the run checks it, without running any step: its options,
+  each command exists and takes the keys of its params (the new `engine.check`), each drawing step's arguments, and
+  references name earlier steps.
 
 - **A tool call retried with its `request_id` runs once (VC-15).** Every MCP tool takes `request_id`.
   - After a lost reply, `doc_inspect` lists the ids that ran (`recentRequests`).

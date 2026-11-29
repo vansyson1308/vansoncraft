@@ -89,6 +89,19 @@ enum Seg {
     Index(usize),
 }
 
+/// The step the string `s` refers to: `Some(Some(n))` for `$N…`, `Some(None)` for `$last…` (the
+/// step before), `None` when `s` is no reference (`$$` text included). For a batch checked before
+/// it runs (MCP `command_batch {dry_run}`).
+pub fn referenced_step(s: &str) -> Option<Option<usize>> {
+    if s.starts_with("$$") {
+        return None;
+    }
+    parse(s).map(|(step, _)| match step {
+        Step::Index(n) => Some(n),
+        Step::Last => None,
+    })
+}
+
 /// `$N…` or `$last…` → the step and the path after it; `None` for any other string.
 fn parse(s: &str) -> Option<(Step, Vec<Seg>)> {
     let rest = s.strip_prefix('$')?;
