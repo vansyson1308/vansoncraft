@@ -28,8 +28,9 @@ fn app_on(listener: TcpListener, identity: Value) {
 /// [`app_on`] for every connection made to it.
 fn app_on_every(listener: TcpListener, identity: Value) {
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
+        // As the app does: a connection reset before it was taken (Windows reports it from
+        // `accept`) is skipped, and the stand-in keeps listening.
+        for stream in listener.incoming().flatten() {
             let identity = identity.clone();
             std::thread::spawn(move || serve(stream, &identity));
         }
