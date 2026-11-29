@@ -37,6 +37,10 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 ### Added
 
+- **An agent guide (`AGENT_GUIDE.md`)**, also served by the MCP server as `vansoncraft://guide`, which the server's
+  `instructions` point to: which program is which, the order to work in (a summary first, `find_command`, `howto`,
+  atomic batches and dry runs, checkpoints, a preview and the lint before finishing), files, `request_id` and
+  `expect_document`, and what the errors mean.
 - **Drawing helpers for agents (C1).** Four commands put a construction in place in one call and one
   undo step (`docs/mcp.md` › Drawing helpers for agents):
   - `path.create {through: [[x, y]…], closed?, tension?}` draws a smooth path through 2–10000 points,

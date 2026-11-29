@@ -78,7 +78,8 @@ fn progress_sink(out: SyncSender<String>, msg: &Value) -> Option<cancel::Progres
     }))
 }
 
-const INSTRUCTIONS: &str = "VansonCraft is a professional vector illustration app. Coordinates are \
+const INSTRUCTIONS: &str = "VansonCraft is a professional vector illustration app. Read vansoncraft://guide first: \
+the order to work in and the habits that keep the person's work safe. Coordinates are \
 points in document space (y down, origin at the first artboard's top-left; a new document is 612×792). \
 Draw with draw_shape / draw_path, change colours with set_paint, look with render_preview and doc_inspect. \
 Every menu action is a command: find it with command_list, or with find_command from plain English or Vietnamese words, and run it with command_run (or command_batch for several). New objects become \
