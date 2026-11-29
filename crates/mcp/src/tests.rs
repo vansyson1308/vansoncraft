@@ -15,6 +15,7 @@ mod fileio;
 mod findcmd;
 mod freeform;
 mod gradient;
+mod howto;
 mod inspect;
 mod launch;
 mod limits;
@@ -245,13 +246,14 @@ fn tool_schemas_are_valid() {
         "checkpoint",
         "doc_diff",
         "doc_lint",
+        "howto",
     ] {
         assert!(names.contains(want), "missing tool {want}");
     }
     assert_eq!(
         tools.len(),
-        37,
-        "parity docs (docs/target-app-parity.md) list 37 MCP tools: 33 (#6460), find_command, and checkpoint, doc_diff, doc_lint"
+        38,
+        "parity docs (docs/target-app-parity.md) list 38 MCP tools: 33 (#6460), find_command, checkpoint, doc_diff, doc_lint and howto"
     );
 }
 

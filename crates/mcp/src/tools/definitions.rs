@@ -620,6 +620,13 @@ fn all_tools() -> Vec<Value> {
             empty(),
             true,
         ),
+        tool(
+            "howto",
+            "How to…",
+            "Worked recipes: short series of tool calls, each step with why it is there (a soft glow, a drop shadow, centring type, uniting or clipping shapes, a radial repeat, an atomic batch, checking before an export…). Without topic: the topics. With topic: its steps, to follow or adapt. Every recipe is run by the server's tests, so its calls work as written.",
+            obj(json!({"topic": string("A topic from the list (howto without arguments)")}), &[]),
+            true,
+        ),
         tool("undo", "Undo", "Undo the last change (Edit → Undo). redo reapplies it.", empty(), false),
         tool("redo", "Redo", "Redo the last undone change (Edit → Redo): the change the last undo took back.", empty(), false),
     ]
