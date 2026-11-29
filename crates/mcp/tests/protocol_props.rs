@@ -692,3 +692,65 @@ proptest! {
         check_document(&document(&mut s)).unwrap();
     }
 }
+
+/// Intents for `find_command`: any text, and text made of the pieces folding and word splitting
+/// have to get right (diacritics precomposed and decomposed, `đ`, letters that lower-case to
+/// several, camel case, emoji, punctuation).
+fn arb_intent() -> impl Strategy<Value = String> {
+    let piece = prop::sample::select(vec![
+        "làm",
+        "mờ",
+        "ĐƯỜNG",
+        "đ",
+        "a\u{0300}",
+        "\u{0301}",
+        "e\u{0302}\u{0301}",
+        "İ",
+        "ß",
+        "ǅ",
+        "ﬁ",
+        "groupGroup",
+        "SVGFilter",
+        "3D",
+        "x",
+        " ",
+        ".",
+        "-",
+        "…",
+        "🙂",
+        "\u{200b}",
+        "\t",
+        "tô",
+        "the",
+        "các",
+    ]);
+    prop_oneof![any::<String>(), prop::collection::vec(piece, 0..16).prop_map(|v| v.concat())]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 96, ..ProptestConfig::default() })]
+
+    /// `find_command` (VC-14) answers any intent with results within the limit, best first, or
+    /// with a tool error; it never panics.
+    #[test]
+    fn find_command_takes_any_intent(intent in arb_intent(), limit in 1u64..=20, enabled_only in any::<bool>()) {
+        let mut s = server();
+        let r = catch_quiet(|| call(&mut s, "find_command", json!({"intent": intent, "limit": limit, "enabled_only": enabled_only})));
+        prop_assert!(r.is_ok(), "{intent:?}: panicked");
+        let v = r.unwrap();
+        let result = &v["result"];
+        prop_assert!(result["content"].is_array(), "{v}");
+        if result["isError"] != true {
+            let found: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+            let results = found["results"].as_array().unwrap();
+            prop_assert!(results.len() as u64 <= limit, "{found}");
+            for w in results.windows(2) {
+                prop_assert!(w[0]["score"].as_f64() >= w[1]["score"].as_f64(), "{found}");
+            }
+            prop_assert!(results.iter().all(|c| c["score"].as_f64().is_some_and(|x| x.is_finite() && x > 0.0)), "{found}");
+            if enabled_only {
+                prop_assert!(results.iter().all(|c| c["enabled"] == true), "{found}");
+            }
+        }
+    }
+}

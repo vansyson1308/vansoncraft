@@ -95,6 +95,16 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
   since, or put back the entry it replaced. The code is the new `vansoncraft-agents` crate, which the installer and the app will share.
 - **`doctor` lists Claude Desktop's extensions (VC-05)**, only reading them. It warns when one runs VansonCraft
   beside the settings file's entry: Claude Desktop would then start two servers.
+- **`find_command`: a command from plain words, in English or Vietnamese (VC-14).** `command_list` only matched a
+  substring of the id, label or menu, so "flip horizontally", "round corners", "làm mờ" or "bo goc" found nothing.
+  The new read-only MCP tool `find_command {intent, limit?, enabled_only?}` ranks the catalogue by the words of the
+  intent and returns `{intent, results: [{id, label, labelVi?, menu, score, enabled, params?, ui?, effect?}]}`:
+  - diacritics are optional ("lam mo" is "làm mờ") and a longer word may have one letter wrong ("gruop");
+  - each command is found by its id, label, menu path, its Vietnamese label and menu names (the desktop app's,
+    copied into the server by `cargo xtask ui-commands`, which CI checks) and a short list of everyday words;
+  - an effect intent ("blur", "đổ bóng") finds `effect.apply` with the effect id to give it.
+
+  `command_list` and `list_commands` are unchanged. ([ADR 0006](docs/adr/0006-find-command.md))
 
 - **The Windows installer connects your AI apps (VC-01).** A new "Connect AI apps" page ticks Claude Desktop, and
   Claude Code and Codex when they are found for you. After the files are in place it runs `vansoncraft-cli setup

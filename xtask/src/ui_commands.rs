@@ -1,10 +1,13 @@
-//! `cargo xtask ui-commands`: regenerate or check the MCP mirror of desktop `UI_COMMANDS`.
+//! `cargo xtask ui-commands`: regenerate or check what the MCP server mirrors of the desktop app.
 //!
-//! Source of truth: `crates/ui-egui/src/menus/ui_commands.rs`.
-//! Mirror: `crates/mcp/src/ui_catalog.rs` (mcp must not depend on ui-egui).
+//! - `crates/mcp/src/ui_catalog.rs`: the desktop `UI_COMMANDS` (source of truth:
+//!   `crates/ui-egui/src/menus/ui_commands.rs`).
+//! - `crates/mcp/src/vi_labels.tsv`: the Vietnamese of the command labels and menu names, from
+//!   `crates/ui-egui/src/i18n/vi.tsv`, for `find_command` (VC-14; see [`crate::vi_labels`]).
 //!
-//! `cargo xtask ui-commands` writes the mirror.
-//! `cargo xtask ui-commands --check` fails when the committed file drifts.
+//! mcp must not depend on ui-egui, so these are committed copies.
+//! `cargo xtask ui-commands` writes them.
+//! `cargo xtask ui-commands --check` fails when a committed file drifts.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,30 +17,40 @@ pub const MIRROR: &str = "crates/mcp/src/ui_catalog.rs";
 const UI_EGUI_SRC: &str = "crates/ui-egui/src";
 
 pub fn run(root: &Path, check_only: bool) -> Result<(), String> {
-    let expected = generate(root)?;
-    let mirror_path = root.join(MIRROR);
-    if check_only {
-        let actual = std::fs::read_to_string(&mirror_path).map_err(|e| format!("{MIRROR}: {e}"))?;
-        if actual == expected {
-            println!("ui-commands: {MIRROR} matches {SOURCE}");
-            return Ok(());
-        }
-        return Err(format!("{MIRROR} is out of date with {SOURCE}. Run `cargo xtask ui-commands` and commit the result."));
+    let resolved = ui_entries(root)?;
+    let mirror = rustfmt_source(root, &render_mirror(&resolved))?;
+    let ui_labels: Vec<String> = resolved.iter().map(|(_, label, ..)| label.clone()).collect();
+    let vi = crate::vi_labels::generate(root, &ui_labels)?;
+    for (file, expected, source) in [(MIRROR, mirror, SOURCE), (crate::vi_labels::OUTPUT, vi, crate::vi_labels::SOURCE)] {
+        write_or_check(root, file, &expected, source, check_only)?;
     }
-    if let Some(parent) = mirror_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("{parent:?}: {e}"))?;
-    }
-    std::fs::write(&mirror_path, expected).map_err(|e| format!("{MIRROR}: {e}"))?;
-    println!("ui-commands: wrote {MIRROR}");
     Ok(())
 }
 
-/// Build the mirror file contents from the desktop table (rustfmt'd, same as `cargo fmt`).
-pub fn generate(root: &Path) -> Result<String, String> {
+/// Write `file`, or with `check_only` fail when the committed one differs from `expected`.
+fn write_or_check(root: &Path, file: &str, expected: &str, source: &str, check_only: bool) -> Result<(), String> {
+    let path = root.join(file);
+    if check_only {
+        let actual = std::fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
+        if actual == expected {
+            println!("ui-commands: {file} matches {source}");
+            return Ok(());
+        }
+        return Err(format!("{file} is out of date with {source}. Run `cargo xtask ui-commands` and commit the result."));
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{parent:?}: {e}"))?;
+    }
+    std::fs::write(&path, expected).map_err(|e| format!("{file}: {e}"))?;
+    println!("ui-commands: wrote {file}");
+    Ok(())
+}
+
+/// The desktop table's `(id, label, shortcut, params)` rows, ids resolved.
+fn ui_entries(root: &Path) -> Result<Vec<(String, String, String, String)>, String> {
     let source = std::fs::read_to_string(root.join(SOURCE)).map_err(|e| format!("{SOURCE}: {e}"))?;
     let entries = parse_ui_commands(&source)?;
-    let resolved = resolve_entries(root, &entries)?;
-    rustfmt_source(root, &render_mirror(&resolved))
+    resolve_entries(root, &entries)
 }
 
 /// Format `src` with the workspace `rustfmt` (edition 2024, same as `cargo fmt -p vansoncraft-mcp`).

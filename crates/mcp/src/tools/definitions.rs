@@ -158,6 +158,16 @@ fn all_tools() -> Vec<Value> {
             true,
         ),
         tool(
+            "find_command",
+            "Find a command",
+            "Find the commands for what you want to do, from plain words in English or Vietnamese: {intent: \"flip horizontally\"}, {intent: \"bo tròn góc\"}. Diacritics are optional (\"lam mo\" is \"làm mờ\") and a longer word may have one letter wrong. Words are matched against each command's id, label, menu path, Vietnamese label and a list of everyday synonyms. Returns {intent, results: [{id, label, labelVi?, menu, score, enabled, params?, ui?, effect?}]}, best first: run the id with command_run. params is the start of the command's params text (command_list with the id as filter has all of it); ui: true is a desktop menu command (it needs --connect); effect is the effect id to give effect.apply as `effect`. command_list lists every command.",
+            obj(
+                json!({"intent": string("What you want to do, in a few words (e.g. \"round corners\", \"làm mờ\", \"xuat file png\")"), "limit": {"type": "integer", "minimum": 1, "maximum": crate::find::MAX_LIMIT, "default": 5, "description": "Most results (default 5)"}, "enabled_only": {"type": "boolean", "description": "Only commands that can run right now"}}),
+                &["intent"],
+            ),
+            true,
+        ),
+        tool(
             "command_run",
             "Run a command",
             "Run an engine command by id with its JSON params. Command parameters follow the registry's descriptions. run_command runs it the same way; it takes the id as command instead of id.",

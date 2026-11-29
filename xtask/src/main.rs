@@ -17,6 +17,7 @@ mod stats;
 mod test262;
 mod ui_commands;
 mod version;
+mod vi_labels;
 mod web_fonts;
 
 use std::path::{Path, PathBuf};
@@ -31,7 +32,8 @@ commands:
   cursors         warn about Cursor values with no entry in crates/tools/src/cursors.toml (never fails)
   i18n-report     list the strings each language's catalog lacks, shown in English (fails only on a
                   broken scan; ci runs it too)
-  ui-commands     regenerate crates/mcp/src/ui_catalog.rs from desktop UI_COMMANDS; --check fails on drift
+  ui-commands     regenerate crates/mcp/src/ui_catalog.rs from desktop UI_COMMANDS and crates/mcp/src/vi_labels.tsv
+                  from crates/ui-egui/src/i18n/vi.tsv; --check fails on drift
   pdf-deps        verify immutable shared PDF writer and patched Krilla sources
   layers          enforce the crate dependency layering (plan/architecture.md §3)
   wasm            cargo check --target wasm32-unknown-unknown for the wasm-safe crates and the web app

@@ -95,6 +95,12 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             }
             j(filter_commands(all, &filters))
         }
+        "find_command" => {
+            // The arguments first: a bad one costs no catalogue.
+            let (intent, limit, enabled_only) = crate::find::arguments(a)?;
+            let all = b.call("engine.commands", json!({}))?;
+            j(crate::find::search(&all, &intent, limit, enabled_only)?)
+        }
         "command_batch" => command_batch(b, a),
         "render_preview" => render_preview(b, a),
         "ui_screenshot" => {

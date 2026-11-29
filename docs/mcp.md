@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-28 · **Change:** `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-29 · **Change:** `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -63,6 +63,8 @@ extensions. Step by step, for Windows first: [docs/speed/mcp-clients.md](speed/m
 - **Headless:** engine and plug-in commands, plus the desktop menu catalogue (`UI_COMMANDS`) marked `"ui": true` so agents can discover ids such as `view.fitArtboard`, `file.newDialog` and `window.*`. Running a UI-only command that the headless host does not implement returns an error that points at `--connect`.
   The catalogue is mirrored in `crates/mcp/src/ui_catalog.rs` (mcp does not depend on ui-egui). Regenerate with `cargo xtask ui-commands`; `cargo xtask ci` runs `ui-commands --check` so the mirror cannot drift.
 - **Remote:** the same lists, with each UI entry's `enabled` taken from the live app. Run UI commands with `command_run` / `run_command` or `invoke_menu`.
+
+To find a command from what you want to do rather than its name, use `find_command` (see [Finding a command](#finding-a-command-find_command)): "flip horizontally", "làm mờ" or "bo goc" find `object.reflect`, `effect.apply` and `object.setLiveShape`.
 
 Effect ids from `effect.list` / `apply_effect` / `vansoncraft://effect/{id}` (for example `warp.arc`, `blur.gaussian`, `threeD.revolve`, `adjust.hueSaturation`, `addon.path.dashes`, `addon.color.halftone`) are not command ids. Apply one with `effect.apply` or the `apply_effect` tool; do not pass an effect id to `command_run`. Path Effects keep the `addon.path.*` effect ids; the Path Tools add-on's *commands* are `addon.pathtools.*`.
 
@@ -504,6 +506,7 @@ The older names below remain listed because existing workflows use them.
 | Tool | Arguments and result |
 |---|---|
 | `command_list` | Optional `filter` (or `query`), `menu` (a menu path substring, levels joined with ` > `), `enabled_only`, `brief` (no `params` text, `schema` or `inputSchema`); returns the command array for the backend in use (see [Command catalogue](#command-catalogue-headless-vs-remote)). A command with a parameter schema lists `schema` and `inputSchema` (see [Parameter schemas](#parameter-schemas)). `list_commands` lists the same commands; it takes `enabledOnly` and returns `{count, commands}` |
+| `find_command` | `intent` (what you want to do, in a few English or Vietnamese words), optional `limit` (1–20, default 5) and `enabled_only`; returns `{intent, results: [{id, label, labelVi?, menu, score, enabled, params?, ui?, effect?}]}`, best first. Read-only. See [Finding a command](#finding-a-command-find_command) |
 | `command_run` | `id`, optional `params`; runs the command through the existing backend. An unknown key in `params` is an error that names it and the nearest key the command takes (`invalid parameters for `file.new`: unknown parameter `widht`; did you mean `width`?`), so a misspelt key no longer runs the command with its default (see [Parameter keys](#parameter-keys)). `run_command` runs a command the same way and takes its id as `command` |
 | `command_batch` | `steps: [{id, params?}]` (at most 256), optional `stop_on_error` (default true), `atomic` and `label`; returns `completed`, `failed`, `results: [{ok, result\|error}]` and `created` (the ids the `draw_path` / `draw_shape` steps made, in order). A step's `id` is a command id, or `draw_path` / `draw_shape` with that tool's arguments as `params` (checked as `tools/call` checks them; the step's result is the tool's, so `"$N.id"` is the new object). Each edit has its own undo step, or with `atomic: true` the batch's edits are one undo step named `label` (else after its first edit; `edit.undoGroup.begin`/`end` underneath); when a step of an atomic batch fails, the group is cancelled, so the edits of the steps before it are undone, and the reply adds `rolledBack: true` and an empty `created` (`keep_on_error: true` keeps them as one undo step instead; files written and documents opened by earlier steps are not taken back), and the edits made in a document that a step opens or creates (`document.open`, `file.new`) are one undo step there, named the same, also when no document was open before the batch. In a document that was open before the batch and that a step switches to (`document.activate`), each edit stays its own undo step; failures set `isError`. A param string `"$N.path"` or `"$last.path"` takes a value from an earlier step's result (see `run` below). Kept step results total at most 8 MiB; past that the batch stops with the reason. This is the MCP tool, not the engine command `command.batch` (that one takes `commands: [{command, params}]` and is what the Actions panel plays); use `command_run` with `command.batch` when replaying a recorded action |
 | `doc_inspect` | Optional `depth`, `childLimit`, `ids`, `kind`, `limit`, `offset`; same summary as `inspect_document`, plus `backend` (`{kind: "remote"\|"headless", describe, desktopWindow}`): where the tools act. With no flag and no app on 127.0.0.1:7979 the server runs headless and says so in `initialize` and after its first tool result |
@@ -1001,6 +1004,59 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
 - **No document open (VC-06).** `doc_inspect` always answers. With none open: `documentOpen: false`,
   `documents: []` and `backend`. With documents open, `documents: [{uid, title, path, dirty, active}]`
   lists them in tab order.
+
+
+### Finding a command (`find_command`)
+
+`command_list {filter}` matches a substring of the id, label or menu path, so it finds a command
+only by its name. `find_command` finds it from what you want to do, in plain English or Vietnamese
+words (VC-14, [ADR 0006](adr/0006-find-command.md)):
+
+- `{intent, limit?, enabled_only?}`: `intent` is required (at most 300 characters); `limit` is 1–20
+  (default 5); `enabled_only: true` leaves out the commands that can't run now (as `command_list`
+  `enabled_only`).
+- Returns `{intent, results: [{id, label, labelVi?, menu, score, enabled, params?, ui?, effect?}]}`,
+  best first; equal scores come in id order, so the same intent always gets the same list.
+  - `labelVi` is the label the desktop app shows in Vietnamese;
+  - `params` is the start of the command's params text (240 characters; `command_list` with the id
+    as `filter` has all of it);
+  - `ui: true` is a desktop menu command, which runs only with `--connect`;
+  - `effect` is the effect id to give `effect.apply` as `effect`, for an intent that names an
+    effect ("blur", "đổ bóng");
+  - with no match, `results` is empty and `hint` says what to try.
+- Words are compared without case or diacritics ("lam mo" is "làm mờ"; with diacritics, the same
+  ones match best). A word may also be the start of a longer one ("rect"), a longer form of one
+  ("corners"), or, when no command has it, one letter off ("gruop").
+- Each command is found by its id (split at `.` and camel case), English label, menu path,
+  Vietnamese label and menu names, and a short list of everyday synonyms
+  (`crates/mcp/src/find/synonyms.rs`). The Vietnamese labels are the app's own
+  (`crates/ui-egui/src/i18n/vi.tsv`), copied into `crates/mcp/src/vi_labels.tsv` by
+  `cargo xtask ui-commands`, whose `--check` (run by `cargo xtask ci`) fails when they drift.
+
+Worked examples, run on the headless server with a new document and nothing selected (the scores
+rank results; their scale may change with the catalogue):
+
+```json
+{"name":"find_command","arguments":{"intent":"bo tròn góc","limit":2}}
+```
+
+```json
+{"intent":"bo tròn góc","results":[
+  {"id":"object.setLiveShape","label":"Live Shape Properties","labelVi":"Thuộc tính hình dạng trực tiếp","menu":[],"score":63.416,"enabled":false,
+   "params":"{id?, ids?, radius?: pt (or % of each corner's maximum when `relativeRadii` is true), kind?: \"round\"|\"invertedRound\"|\"chamfer\", …"},
+  {"id":"effect.apply","label":"Apply Effect","labelVi":"Áp dụng hiệu ứng","menu":[],"score":34.522,"enabled":true,"effect":"stylize.roundCorners",
+   "params":"{effect: id (see effect.list, e.g. \"stylize.dropShadow\", …"}
+]}
+```
+
+| `intent` | First results |
+|---|---|
+| `flip horizontally` | `object.reflect` (Reflect…, Phản chiếu…, Object › Transform), `edit.colors.blendHorizontally` |
+| `lam mo` (limit 1) | `effect.apply` with `effect: "blur.gaussian"` |
+| `gruop` (limit 1) | `object.group` (Group, Nhóm) |
+| `in tài liệu` | `file.print` (Print, In), `text.fonts`, `document.export` |
+| `make text bigger` | `type.size.increase` (Increase Font Size, Tăng cỡ chữ), `object.scale`, `type.size.decrease` |
+| `rename layer` | `layer.setProps` (Layer Options…, Tùy chọn lớp…), `ui.rename` (`ui: true`), `artboard.rename` |
 
 ## Resources
 
