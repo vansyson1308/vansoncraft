@@ -1,8 +1,8 @@
 # Connecting Claude and Codex (Windows first)
 
-> **Status:** 2026-11-28 (`setup --apply` for every client, edits in place; extensions in `doctor`). Written against the clients' official documentation (Sources, at the end).
-> The compatibility matrix says exactly which combinations were run, and when. The first release,
-> [0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0), is out (a pre-release).
+> **Status:** 2026-11-29 (0.26.0 is the current release; previously 2026-11-28: `setup --apply` for every client, edits in place; extensions in `doctor`). Written against the clients' official documentation (Sources, at the end).
+> The compatibility matrix says exactly which combinations were run, and when. The current release,
+> [0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0), is out (a pre-release, after 0.25.0).
 
 ## What runs where
 
@@ -26,7 +26,7 @@ refuses anything but VansonCraft, so it never drives another app that listens on
 ## Install once (no Rust, no build)
 
 Download a release from [GitHub Releases](https://github.com/vansyson1308/vansoncraft/releases).
-The current one is [0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0), a
+The current one is [0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0), a
 pre-release; link to it by its version, since `/releases/latest` names stable releases only. Check
 the download against the release's `SHA256SUMS.txt` (`Get-FileHash <file>` in PowerShell):
 
@@ -262,6 +262,7 @@ Read on 2026-11-12 and 2026-11-13:
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | 0.26.0 is the current release (status line, install section). |
 | 2026-11-28 | minor | Desktop mode starts the app when needed: `setup` writes `--launch` (VC-17); `--no-launch`; `doctor` shows each entry's mode. |
 | 2026-11-28 | minor | `setup --apply` writes Claude Code's and Codex's entries too, editing every settings file in place (VC-04); `--record` and `--remove-recorded` for installers; `doctor` lists Claude Desktop's extensions (VC-05). |
 | 2026-11-13 | minor | The first release, 0.25.0: its link; the matrix with the release workflow's checks on Windows Server 2025 and Ubuntu 24.04, the public download and the updater; first measurements. |
