@@ -1010,7 +1010,8 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
     `duplicateAnchors`, `tinyHandles`, `collinearAnchors`, `nearPoints`, `nearlyClosed`,
     `filledOpenPaths`, `needlessClipGroups`, `needlessCompounds`, `needlessGroups`,
     `emptyArtboards`. The hint names the `addon.cleanup.fix {scope: "document", kinds}` that fixes
-    the kind and what it does, and `addon.cleanup.show {kind}`, which selects its objects. Give the
+    the kind and what it does, and `addon.cleanup.show {scope: "document", kind}`, which selects its
+    objects. Give the
     fix its `scope: "document"`: without it, a fix with objects selected fixes only the selection.
   - Two rules of its own: `overflow`, area or path type that doesn't fit, and `hairline`, a visible
     stroke under 0.25 pt.
@@ -1065,22 +1066,24 @@ document, as the chosen version writes it, is at most 1 MiB; otherwise the file 
 ### What to do about an error: `hint` and `related`
 
 A tool call that fails is an `isError` result whose first text block is the error, as before. When
-there is something to add, a second text block holds a JSON object `{hint, related?}`: what to do
-next, and the commands or tools the agent may have meant (at most three).
+there is something to add, the last text block holds a JSON object `{hint, related?}`: what to do
+next, and the commands or tools the agent may have meant (at most three). It comes after the notes a
+call can carry (a slow call's `elapsedMs`, `replayed`), which stay as they were.
 
 | The error | `hint` | `related` |
 |---|---|---|
-| `unknown command \`X\`` | `X` is not a command id; `find_command {intent}` finds one by what it does | The nearest commands, `{id, label, labelVi?}`: the engine's own "did you mean" first, then what `find_command` finds for the words of `X` (`object.flipHorizontal` → `object.reflect`) |
-| `unknown tool \`X\`` where `X` is a command id | Run it with `run_command {command: "X", params}` | `[{tool: "run_command"}]` |
-| `unknown tool \`X\`` | `tools/list` lists the tools | The nearest tools, `{tool}`: sharing a word (`draw_rect` → `draw_shape`) or a few letters off (`doc_inspekt` → `doc_inspect`) |
-| `invalid parameters for \`X\`` | `vansoncraft://command/X` lists the params `X` takes | — |
-| `command \`X\` is not available right now: …` | `doc_inspect {mode: "summary"}` shows the active document and the selection; `find_command {intent, enabled_only: true}` lists what can run now | — |
+| ``unknown command `X` `` | `X` is not a command id; `find_command {intent}` finds one by what it does | The nearest commands, `{id, label, labelVi?}`: the engine's own "did you mean" first, then what `find_command` finds for the words of `X` (`object.flipHorizontal` → `object.reflect`) |
+| ``unknown tool `X` `` for an MCP tool, where `X` is a command id | Run it with `run_command {command: "X", params}` | `[{tool: "run_command"}]` |
+| ``unknown tool `X` `` for an MCP tool | `tools/list` lists the tools | The nearest tools, `{tool}`: sharing a word (`draw_rect` → `draw_shape`) or a few letters off (`doc_inspekt` → `doc_inspect`) |
+| ``invalid parameters for `X` `` | `vansoncraft://command/X` lists the params `X` takes | — |
+| ``command `X` is not available right now: …`` | `doc_inspect {mode: "summary"}` shows the active document and the selection; `find_command {intent, enabled_only: true}` lists what can run now | — |
 | `no active document`, or a command not available with `no document open` | `open_file {path}`, or `run_command {command: "file.new"}` | — |
 | `no such object N`, alone or in bad params | Ids go when objects are deleted or undone, and may name others after a restart: `doc_inspect` gives the ids there are now | — |
 
-Other errors have no second block. The help asks the backend for nothing but the command catalogue,
-and only for an unknown command or tool; it is never sent with a `request_id` key or an
-`expect_document` pin.
+Other errors have no help block, and neither has a drawing tool's own "unknown tool" (`select_tool
+{tool}`), which points to `ui.tool.list`. The help asks the backend for nothing but the command
+catalogue, and only for an unknown command or tool; that request carries neither the call's
+`request_id` key nor its `expect_document` pin, and isn't counted in `_meta.elapsedMs`.
 
 ```json
 {"name":"run_command","arguments":{"command":"shape.rect"}}
@@ -1114,9 +1117,9 @@ words (VC-14, [ADR 0006](adr/0006-find-command.md)):
 - Words are compared without case or diacritics ("lam mo" is "làm mờ"; with diacritics, the same
   ones match best). A Vietnamese vowel typed as its letter followed by combining marks (decomposed,
   as some keyboards and systems write it) is the vowel, so "mờ" (blur) and "mở" (open) stay apart
-  either way. Zero-width characters, word joiners, byte-order marks and soft hyphens inside a word
-  are skipped. A command the catalogue lists twice (the desktop app lists its menu commands after
-  the engine's) comes back once, as first listed. A word may also be the start of a longer one ("rect"), a longer form of one
+  either way. Zero-width characters, left-to-right and right-to-left marks, word joiners, byte-order
+  marks and soft hyphens inside a word are skipped. Should the catalogue list an id twice, it comes back once: the desktop menu's listing
+  (`ui: true`), which the app runs before the engine's, or else the first. A word may also be the start of a longer one ("rect"), a longer form of one
   ("corners"), or, when no command has it, one letter off ("gruop").
 - Each command is found by its id (split at `.` and camel case), English label, menu path,
   Vietnamese label and menu names, and a short list of everyday synonyms
@@ -10577,7 +10580,7 @@ the error text. The interactive fallback applies only to ordinary File > Save, n
 
 | Date | Change |
 |---|---|
-| 2026-11-29 | `hint` and `related` in a failed call: a JSON block after the error's text for an unknown command or tool, bad params, a command that can't run now, no document and a stale id. `find_command` composes decomposed Vietnamese vowels, skips zero-width characters, and returns an id listed twice once. The lint's fix hint is `addon.cleanup.fix {scope: "document", kinds}`. |
+| 2026-11-29 | `hint` and `related` in a failed call: a JSON block after the error's text and its notes, for an unknown command or MCP tool, bad params, a command that can't run now, no document and a stale id. `find_command` composes decomposed Vietnamese vowels, skips zero-width characters and direction marks, and returns an id listed twice once. The lint's hints are `addon.cleanup.fix {scope: "document", kinds}` and `addon.cleanup.show {scope: "document", kind}`. |
 | 2026-11-29 | Batch B part 3: `checkpoint {action}` (copies of the document kept while it is open; a restore is one undo step made as Undo makes its own), `doc_diff` (whole objects compared, moves by relative order, the document's own properties), `doc_lint` (Health Check over the document plus overflow and hairline), `command_batch {dry_run}` (`engine.check`: keys only; options, drawing steps and references checked; never keyed). `checkpoint` takes `expect_document`. 37 tools. |
 | 2026-11-28 | VC-15: `request_id` on every tool; a retried call runs once (`replayed`); `recentRequests`/`lastRequestId`. VC-10: `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`), `document.reload`. VC-06: `doc_inspect` with no document open; `documents`. `radialFit` in `app.identity` gates `fit`. |
 | 2026-11-28 | VC-08: a radial gradient from the MCP tools without a vector fits the ellipse of its object (`fit: "ellipse"`); the engine's default stays `circle`. VC-16: the keys of the objects inside params that `NESTED_CHECKED` lists are checked, named by their path, with synonyms suggested; `paint.setFill` and `paint.setStroke` are checked. |

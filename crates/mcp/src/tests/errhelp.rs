@@ -3,8 +3,30 @@
 
 use serde_json::{Value, json};
 
+use std::sync::{Arc, Mutex};
+
 use super::{call, server};
+use crate::backend::Backend;
 use crate::{Headless, Server};
+
+/// The headless backend, with every request it gets written down.
+struct Recording {
+    inner: Headless,
+    seen: Arc<Mutex<Vec<(String, Value)>>>,
+}
+
+impl Backend for Recording {
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.seen.lock().unwrap().push((method.to_string(), params.clone()));
+        self.inner.call(method, params)
+    }
+    fn has_ui(&self) -> bool {
+        self.inner.has_ui()
+    }
+    fn describe(&self) -> String {
+        self.inner.describe()
+    }
+}
 
 /// The error's own text and its help block.
 fn failed(s: &mut Server, tool: &str, args: Value) -> (String, Value) {
@@ -104,4 +126,57 @@ fn a_keyed_call_gets_its_help_and_no_other_change() {
     let r = call(&mut s, 1, "run_command", json!({"command": "shape.rectangle", "params": {"x": 0, "y": 0, "width": 10, "height": 10}}));
     assert_eq!(r["isError"], false, "{r}");
     assert!(!r["content"].to_string().contains("\\\"hint\\\""), "{r}");
+}
+
+#[test]
+fn a_drawing_tool_s_unknown_tool_gets_no_tool_help() {
+    // `select` is not a drawing tool's id (it is `selection`); the error points to ui.tool.list.
+    let mut s = server();
+    let r = call(&mut s, 1, "select_tool", json!({"tool": "select"}));
+    assert_eq!(r["isError"], true, "{r}");
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("unknown tool `select`"), "{r}");
+    assert!(!r["content"].to_string().contains("tools/list lists the tools"), "{r}");
+    assert!(!r["content"].to_string().contains("\\\"related\\\""), "{r}");
+}
+
+/// A call sent again with its `request_id` whose first request replays and whose next fails again:
+/// it says it was replayed as before, and the help comes last, unmarked.
+#[test]
+fn a_replayed_call_that_fails_keeps_its_replayed_note() {
+    let mut s = server();
+    let r = call(&mut s, 1, "draw_shape", json!({"shape": "rectangle", "x": 0, "y": 0, "width": 40, "height": 40}));
+    let id: Value = serde_json::from_str(&super::text_of(&r)).unwrap();
+    let id = id["id"].clone();
+    // The fill is set (and replays); the stroke's unknown key fails each time.
+    let args = json!({"ids": [id], "fill": "#ff0000", "stroke": {"color": "#000000", "wobble": 1}, "request_id": "replay-help"});
+    let first = call(&mut s, 2, "set_paint", args.clone());
+    assert_eq!(first["isError"], true, "{first}");
+    let again = call(&mut s, 3, "set_paint", args);
+    assert_eq!(again["isError"], true, "{again}");
+    let blocks: Vec<&str> = again["content"].as_array().unwrap().iter().filter_map(|b| b["text"].as_str()).collect();
+    assert!(blocks.iter().any(|t| t.starts_with("replayed: this call ran before")), "{again}");
+    let help: Value = serde_json::from_str(blocks.last().unwrap()).unwrap();
+    assert!(help["hint"].is_string(), "{again}");
+    assert!(help.get("replayed").is_none(), "{again}");
+}
+
+/// The help's own request (the catalogue) carries neither the call's key nor its pin, and the
+/// failed keyed call isn't listed as ran.
+#[test]
+fn the_help_asks_without_the_call_s_key_or_pin() {
+    let seen = Arc::new(Mutex::new(vec![]));
+    let mut s = Server::new(Box::new(Recording { inner: Headless::with_document(), seen: seen.clone() }));
+    let r = call(&mut s, 1, "doc_inspect", json!({"mode": "summary"}));
+    let uid = serde_json::from_str::<Value>(&super::text_of(&r)).unwrap()["uid"].clone();
+    seen.lock().unwrap().clear();
+    let (_, help) = failed(&mut s, "run_command", json!({"command": "shape.rect", "request_id": "help-key", "expect_document": uid}));
+    assert!(related_ids(&help).iter().any(|id| id == "shape.rectangle"), "{help}");
+    let seen = seen.lock().unwrap();
+    let catalogue: Vec<&Value> = seen.iter().filter(|(m, _)| m == "engine.commands").map(|(_, p)| p).collect();
+    assert!(!catalogue.is_empty(), "{seen:?}");
+    for p in catalogue {
+        assert!(p.get(vansoncraft_engine::replies::KEY).is_none(), "keyed: {p}");
+        assert!(p.get("expectDocument").is_none() && p.get("expect_document").is_none(), "pinned: {p}");
+    }
 }

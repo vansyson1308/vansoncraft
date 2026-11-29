@@ -412,15 +412,16 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
         }
         Err(e) => ToolResult::error(format!("internal error in `{name}`: {e} (please report this bug)")),
     };
-    let replayed = keyed.as_ref().is_some_and(|k| k.replayed);
-    // What the agent can do about a failure, and what it may have meant: a block after the error.
-    if let Some(help) = failure.and_then(|e| vansoncraft_engine::guard::catch_panic(|| super::help::error_help(base, &e)).ok().flatten()) {
-        result.content.push(json!({"type": "text", "text": help.to_string()}));
-    }
     note_elapsed(&mut result, name, started.elapsed());
     // A call that ran before: the agent learns it got the first reply.
-    if replayed {
+    if keyed.as_ref().is_some_and(|k| k.replayed) {
         result.mark_replayed();
+    }
+    // What the agent can do about a failure, and what it may have meant: the last block, after the
+    // error and the notes above, so it never changes them (`mark_replayed` marks the first JSON
+    // block it finds). Asked of the backend without the call's key or pin, and not timed with it.
+    if let Some(help) = failure.and_then(|e| vansoncraft_engine::guard::catch_panic(|| super::help::error_help(base, name, &e)).ok().flatten()) {
+        result.content.push(json!({"type": "text", "text": help.to_string()}));
     }
     result
 }

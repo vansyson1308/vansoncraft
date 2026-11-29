@@ -12,9 +12,10 @@ const MAX_RELATED: usize = 3;
 /// The longest name an error's help looks at: a name is an id or a tool's name, not a text.
 const MAX_NAME_CHARS: usize = 120;
 
-/// `{hint, related?}` for the error `error` of a tool, or `None` when there is nothing to
-/// add to the error. `related` lists commands as `{id, label, labelVi?}` and tools as `{tool}`.
-pub(super) fn error_help(b: &mut dyn Backend, error: &str) -> Option<Value> {
+/// `{hint, related?}` for the error `error` of the MCP tool `tool`, or `None` when there is
+/// nothing to add to the error. `related` lists commands as `{id, label, labelVi?}` and tools as
+/// `{tool}`.
+pub(super) fn error_help(b: &mut dyn Backend, tool: &str, error: &str) -> Option<Value> {
     if let Some(id) = quoted_after(error, "unknown command `") {
         let mut related = vec![];
         // The engine's own guess at a misspelt id comes first.
@@ -34,7 +35,10 @@ pub(super) fn error_help(b: &mut dyn Backend, error: &str) -> Option<Value> {
             related,
         ));
     }
-    if let Some(name) = quoted_after(error, "unknown tool `") {
+    // An MCP tool that doesn't exist: the dispatcher's error names the tool called. A drawing tool
+    // that doesn't exist (`select_tool {tool}`, `tool.select`) says "unknown tool" too, and points
+    // to `ui.tool.list` itself: that error gets no help of this kind.
+    if let Some(name) = quoted_after(error, "unknown tool `").filter(|name| *name == tool) {
         let is_command = b
             .call("engine.commands", json!({}))
             .ok()
@@ -166,7 +170,7 @@ fn edit_distance(a: &str, b: &str) -> usize {
     for (i, ca) in a.iter().enumerate() {
         let mut row = vec![i + 1; b.len() + 1];
         for (j, cb) in b.iter().enumerate() {
-            let substitute = prev.get(j).copied().unwrap_or(usize::MAX) + usize::from(ca != cb);
+            let substitute = prev.get(j).copied().unwrap_or(usize::MAX).saturating_add(usize::from(ca != cb));
             let delete = prev.get(j + 1).copied().unwrap_or(usize::MAX).saturating_add(1);
             let insert = row.get(j).copied().unwrap_or(usize::MAX).saturating_add(1);
             if let Some(cell) = row.get_mut(j + 1) {
@@ -203,14 +207,17 @@ mod tests {
             ("run_command: invalid parameters for `select.set`: no such object 99", "doc_inspect"),
             ("run_command: invalid parameters for `shape.rectangle`: unknown key `widht`", "vansoncraft://command/shape.rectangle"),
             ("run_command: unknown command `shape.rect` (see command_list)", "find_command"),
-            ("unknown tool `draw_rect` (see tools/list)", "tools/list"),
         ] {
-            let help = error_help(&mut b, error).unwrap_or_else(|| panic!("no help for {error:?}"));
+            let help = error_help(&mut b, "run_command", error).unwrap_or_else(|| panic!("no help for {error:?}"));
             assert!(help["hint"].as_str().unwrap().contains(says), "{error:?}: {help}");
         }
+        let help = error_help(&mut b, "draw_rect", "unknown tool `draw_rect` (see tools/list)").unwrap();
+        assert!(help["hint"].as_str().unwrap().contains("tools/list"), "{help}");
         for error in ["save_file: the disk is full", "unknown command ``", ""] {
-            assert!(error_help(&mut b, error).is_none(), "{error:?}");
+            assert!(error_help(&mut b, "save_file", error).is_none(), "{error:?}");
         }
+        // A drawing tool's own "unknown tool" is not an MCP tool's.
+        assert!(error_help(&mut b, "select_tool", "select_tool: unknown tool `select` (see ui.tool.list)").is_none());
     }
 
     #[test]

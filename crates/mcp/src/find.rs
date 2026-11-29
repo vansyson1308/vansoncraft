@@ -228,10 +228,11 @@ pub(crate) fn fold(text: &str) -> String {
 }
 
 /// A character that shows nothing and isn't a letter: a zero-width space, joiner or non-joiner, a
-/// word joiner, a byte-order mark or a soft hyphen. Text copied from a web page or a chat can carry
-/// them inside a word; [`words`] skips them, so the word stays whole ("gr\u{200b}oup" is "group").
+/// left-to-right or right-to-left mark, a word joiner, a byte-order mark or a soft hyphen. Text
+/// copied from a web page or a chat can carry them inside a word; [`words`] skips them, so the
+/// word stays whole ("gr\u{200b}oup" is "group").
 fn is_invisible(c: char) -> bool {
-    matches!(c, '\u{00ad}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
+    matches!(c, '\u{00ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
 }
 
 /// The tone marks of Vietnamese as combining characters, in the order of the toned letters of
@@ -629,12 +630,20 @@ impl Builder {
 fn build(list: &[Value], key: u64) -> Index {
     let mut b = Builder { terms: vec![], by_plain: HashMap::new() };
     let mut docs = vec![];
-    // An id listed twice (the desktop app lists its own menu commands after the engine's) is one
-    // command, as listed first: a search never returns it twice.
-    let mut seen_ids = std::collections::HashSet::new();
+    // An id listed twice is one command, so a search never returns it twice. The listing kept is
+    // the one that runs: the desktop app's menu command (`ui: true`, listed after the engine's), as
+    // the app runs its menu handler for an id before the engine's; otherwise the first.
+    let mut kept: HashMap<&str, (usize, bool)> = HashMap::new();
+    for (pos, c) in list.iter().enumerate().take(MAX_COMMANDS) {
+        let ui = c.get("ui").and_then(Value::as_bool) == Some(true);
+        let entry = kept.entry(text_of(c, "id")).or_insert((pos, ui));
+        if ui && !entry.1 {
+            *entry = (pos, true);
+        }
+    }
     for (pos, c) in list.iter().enumerate().take(MAX_COMMANDS) {
         let id = text_of(c, "id");
-        if id.is_empty() || !seen_ids.insert(id) {
+        if id.is_empty() || kept.get(id).map(|k| k.0) != Some(pos) {
             continue;
         }
         let label = text_of(c, "label");
@@ -783,7 +792,7 @@ mod tests {
 
     #[test]
     fn an_invisible_character_leaves_a_word_whole() {
-        for intent in ["gr\u{200b}oup", "gro\u{200d}up", "\u{feff}group", "gro\u{00ad}up\u{2060}", "gr\u{200c}oup"] {
+        for intent in ["gr\u{200b}oup", "gro\u{200d}up", "g\u{feff}roup", "gro\u{00ad}u\u{2060}p", "gr\u{200c}oup", "gr\u{200e}ou\u{200f}p"] {
             let got: Vec<String> = query_words(intent).into_iter().map(|w| w.plain).collect();
             assert_eq!(got, ["group"], "{intent:?}");
         }
@@ -801,9 +810,17 @@ mod tests {
         let found = search(&catalogue, "group", 5, false).unwrap();
         let ids: Vec<&str> = found["results"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
         assert_eq!(ids.iter().filter(|id| **id == "object.group").count(), 1, "{found}");
-        // The first listing is the one kept: the engine's, not the menu's.
+        // The menu's listing is kept, as the app runs its menu handler first.
         let group = found["results"].as_array().unwrap().iter().find(|r| r["id"] == "object.group").unwrap();
-        assert!(group.get("ui").is_none(), "{group}");
+        assert_eq!(group["ui"], true, "{group}");
+        // Two engine listings: the first.
+        let catalogue = json!([
+            {"id": "object.group", "label": "Group", "params": "{first}"},
+            {"id": "object.group", "label": "Group", "params": "{second}"},
+        ]);
+        let found = search(&catalogue, "group", 5, false).unwrap();
+        assert_eq!(found["results"].as_array().unwrap().len(), 1, "{found}");
+        assert_eq!(found["results"][0]["params"], "{first}", "{found}");
     }
 
     #[test]

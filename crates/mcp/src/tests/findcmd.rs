@@ -250,7 +250,7 @@ fn decomposed_or_invisible_characters_find_the_same_commands() {
         ("mở tệp", "mo\u{031b}\u{0309} te\u{0323}\u{0302}p"),
         ("đổ bóng", "\u{0111}o\u{0302}\u{0309} bo\u{0301}ng"),
         ("group", "gr\u{200b}oup"),
-        ("nhân bản", "nh\u{00e2}n\u{200d} ba\u{0309}n"),
+        ("nhân bản", "nh\u{00e2}\u{200d}n ba\u{0309}n"),
     ];
     for (whole, apart) in pairs {
         let want = find(&mut s, json!({"intent": whole, "limit": 5}));
