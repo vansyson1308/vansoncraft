@@ -209,8 +209,8 @@ Nobody has tried them on a Windows 10 or 11 desktop, or on another Linux distrib
    same commands run `bin/vansoncraft-cli` from the unpacked folder.
 4. **Draw.** Restart the client, then ask it to draw. The entry `setup` writes starts VansonCraft
    when the agent first needs it (`--launch`, on Windows and Linux), its files confined to
-   `Documents/VansonCraft`. When VansonCraft is already open, its window asks whether the agent may
-   control it. With `setup … --no-launch`, and always on macOS, start the app with its control port
+   `Documents/VansonCraft`. When VansonCraft is already open without its control port, its window
+   asks whether the agent may control it. With `setup … --no-launch`, and always on macOS, start the app with its control port
    yourself first:
 
    ```powershell
