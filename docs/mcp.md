@@ -310,7 +310,7 @@ dropped; the call reports uncertainty like any reply that never arrived whole.
 | Capability | What it covers |
 |---|---|
 | `tools` | The tools below |
-| `resources` | Five fixed resources and five templates (including the drawing-method notes) |
+| `resources` | Six fixed resources (the agent guide among them) and five templates (including the drawing-method notes) |
 | `prompts` | Twelve ready-made workflows |
 | `completions` | `completion/complete` for prompt arguments and template variables |
 | `logging` | `logging/setLevel` and `notifications/message` |

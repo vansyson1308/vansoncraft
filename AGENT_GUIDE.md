@@ -3,7 +3,7 @@
 > **Last updated:** 2026-11-29 (0.26.0) · The MCP server also serves this guide as `vansoncraft://guide`.
 
 This guide is for an AI agent that draws in VansonCraft through its MCP server, and for the person who sets it up.
-The full reference is [`docs/mcp.md`](docs/mcp.md); this page is the order to work in and the habits that keep the
+The full reference is `docs/mcp.md` (<https://github.com/vansyson1308/vansoncraft/blob/main/docs/mcp.md>); this page is the order to work in and the habits that keep the
 work safe.
 
 ## 1. Which program is which
@@ -16,14 +16,16 @@ work safe.
   "Connect AI apps" page does the same for the apps you tick.
 - The entry runs `vansoncraft-cli mcp --connect 127.0.0.1:7979 --launch`:
   - the server draws in the desktop window the person sees;
-  - with `--launch` (Windows and Linux), the first tool call that needs the app starts it, confined to
-    `Documents/VansonCraft` (`--folder DIR` for another folder). When VansonCraft is already open without the
-    control port, its window asks the person whether an agent may control it;
+  - with `--launch` (everywhere but macOS), the first tool call that needs the app starts it, the agent's files
+    confined to `Documents/VansonCraft` (`vansoncraft-cli mcp --connect … --launch --folder DIR` for another folder).
+    When VansonCraft is already open without the control port, its window asks the person whether an agent may
+    control it;
   - on macOS, start the app with `vansoncraft --control 7979` first.
-- Without a window: `vansoncraft-cli mcp --headless --automation-write-root DIR` (or `setup … --headless --folder
-  DIR`). Nothing appears on screen, and work not saved with `save_file` is lost when the server stops.
+- Without a window: `vansoncraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR` (or
+  `setup … --headless --folder DIR`, which writes both). Nothing appears on screen, and work not saved with
+  `save_file` is lost when the server stops.
 - A failed connect says why: "VansonCraft isn't running with `--control 7979`" means nothing listens on that port;
-  another program on the port, or an app that may reach files outside its folder, is refused.
+  another program on the port is refused, and with `--launch` so is an app that may reach files outside its folder.
 
 ## 2. Start every session the same way
 
@@ -32,8 +34,8 @@ work safe.
 2. Read the full tree only where you need it: `doc_inspect {depth, ids, kind, limit, offset}`, or
    `vansoncraft://object/{id}` for one object.
 3. Coordinates are points (1/72 in), y down, from the top-left of the first artboard. A new document is 612 × 792.
-4. After the app restarts, calls that change something are refused until you call `doc_inspect` again: ids and
-   uids you hold may name other things now.
+4. After the app restarts, every call but a few reads is refused until you call `doc_inspect` again: ids and uids
+   you hold may name other things now.
 
 ## 3. Find the command before guessing it
 
@@ -45,7 +47,8 @@ work safe.
   there, and each runs in the server's tests.
 - `command_list {filter}` lists commands by id, label or menu; `vansoncraft://command/{id}` gives one command's
   params. `apply_effect` without `effect` lists the effects and their params.
-- An unknown key in `params` is an error that names the nearest key the command takes: read it, don't drop it.
+- An unknown key in `params` is an error that names the nearest key the command takes, or lists the keys it takes:
+  read it, don't drop it.
 
 ## 4. Draw
 
@@ -57,14 +60,16 @@ work safe.
 - **Radial gradients from these tools fit the ellipse of their object**, so a glow that fades to opacity 0 reaches
   every edge. The app's own panels keep the circle. To fade, keep the same colour at both ends and change only the
   opacity.
-- **Pass paints back as they are.** Each object `doc_inspect` lists has `fillPaint` and `strokePaint`: the exact
-  params that give another object the same paint.
+- **Pass paints back as they are.** Each path, shape, compound path and type object `doc_inspect` lists has
+  `fillPaint` and `strokePaint`: the exact params that give another object the same paint.
 - Type: `add_text {text, x, y, size, font, width?, height?, fit?}`. A reply with `overflow: true` means some text
   isn't drawn: enlarge the frame, shorten the text or give `fit`.
 - Ready-made constructions: `guide.layout {kind: thirds|golden|circles|ratio}`, `artboard.preset {preset}` (logo,
-  icon, favicon, social, A4, A3, a 90 × 54 mm business card with 3 mm bleed) and
+  icon, favicon, social-square, social-story, social-landscape, A4, A3, a 90 × 54 mm business-card with 3 mm bleed;
+  pass the `index` it returns as `artboard` to `guide.layout`) and
   `effect.preset {preset: glow|softShadow|rimLight}`.
-- Live effects (`apply_effect`) stay editable; a glow in "screen" mode shows nothing over white.
+- Live effects (`apply_effect`) stay editable; a glow in "screen" mode shows nothing over white, and `rimLight`
+  (screen too) is for dark art.
 
 ## 5. Several steps at once, safely
 
@@ -84,15 +89,16 @@ work safe.
 - **`render_preview {max_side?, artboard?, region?}`** shows the artboard as an export draws it. Look at it.
 - **`doc_lint`** finds what an agent can't see: empty or unpainted objects, invisible ones, stacked duplicates, art
   off every artboard, stray anchors, needless groups, overflowing type and hairline strokes. Each finding says how
-  to fix it (`addon.cleanup.fix {kinds}`).
+  to fix it (`addon.cleanup.fix {scope: "document", kinds}`).
 - **Vietnamese type:** `font.coverage {family}` lists the letters a font has no glyph for (Vietnamese by default);
   pick a font that covers all 186 before you set the text. `text.fontList {family}` says whether it is variable and
   where it comes from.
 
 ## 7. Files
 
-- Read and write only inside the folders the server was given (`--folder`, `--automation-read-root`,
-  `--automation-write-root`). Other paths are refused, links followed.
+- When the server or the app was started with folders (`--folder`, `--automation-read-root`,
+  `--automation-write-root`), files are read and written only inside them, links followed; other paths are refused.
+  Without them, nothing confines the files: keep to the folder the person named.
 - `save_file {path?}` saves in the document's own format; `export {path, format, scale?, artboard?}` writes SVG, PDF,
   PNG and the other formats `export` lists.
 - `open_file` of a file already open replies `alreadyOpen`; give `reload: true` to read it again (a document with
@@ -113,8 +119,8 @@ work safe.
 |---|---|---|
 | "VansonCraft isn't running with `--control 7979`" | No app on the port | Start it with `--control 7979`, or use `--launch` |
 | A call refused after a restart | The app restarted; ids may be stale | `doc_inspect`, then carry on |
-| A refusal naming another document, with `expect_document` | Another tab is in front; nothing was run | `doc_inspect`, then `document.activate` the right one, or ask the person |
+| A refusal naming another document, with `expect_document` | Another tab is in front; nothing was run | `doc_inspect`, then `document.activate {index}` (its place in `documents`), or ask the person |
 | `invalid parameters … did you mean …` | A misspelt key | Use the key it names |
 | `overflow: true` on type | Text cut off | Enlarge the frame, shorten the text, or `fit` |
 | A glow or shadow that doesn't show | Screen mode over white, or a fade to another colour | Normal mode; the same colour at both ends |
-| A path refused outside the folder | The write root | Save inside the folder you were given |
+| A path refused outside the folder | The read or write root | Open and save inside the folder you were given |

@@ -108,7 +108,9 @@ enum Kind {
 }
 
 fn kind_of(path: &str) -> Option<Kind> {
-    if (path.starts_with("docs/") && !path.ends_with(".md")) || path.starts_with("packaging/") || path == CURSOR_MANIFEST {
+    // The agent guide is served to agents over MCP (`vansoncraft://guide`): what they read.
+    if (path.starts_with("docs/") && !path.ends_with(".md")) || path.starts_with("packaging/") || path == CURSOR_MANIFEST || path == "AGENT_GUIDE.md"
+    {
         Some(Kind::Text)
     } else if path == "Cargo.toml" || path.ends_with("/Cargo.toml") {
         Some(Kind::Manifest)

@@ -340,7 +340,9 @@ mod tests {
     }
 
     /// The agent guide is listed, read without a backend call, and names the tools it tells agents
-    /// to use first; every tool it names in backticks is a tool or a command the server has.
+    /// to use first. Every command id it names in backticks (`path.create`) is an engine command, and
+    /// every snake_case name (`find_command`) is one of the server's tools or one of the few
+    /// arguments the guide names: a guide that names what the server doesn't have fails here.
     #[test]
     fn the_agent_guide_is_served_and_names_real_tools() {
         let l = list();
@@ -362,26 +364,24 @@ mod tests {
             assert!(c.text.contains(first), "the guide names {first}");
         }
         let tools: Vec<String> = crate::tools::tool_definitions().iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect();
-        for t in [
-            "doc_inspect",
-            "find_command",
-            "howto",
-            "command_batch",
-            "checkpoint",
-            "doc_diff",
-            "doc_lint",
-            "render_preview",
-            "draw_shape",
-            "draw_path",
-            "set_paint",
-            "add_text",
-            "apply_effect",
-            "save_file",
-            "export",
-            "open_file",
-            "undo",
-            "redo",
-        ] {
+        // Arguments, not tools, that the guide names.
+        const ARGUMENTS: [&str; 4] = ["request_id", "expect_document", "dry_run", "max_side"];
+        let (mut commands, mut snake) = (0, 0);
+        for span in c.text.split('`').skip(1).step_by(2) {
+            let word = span.split(|ch: char| ch.is_whitespace() || ch == '{' || ch == '(').next().unwrap_or_default();
+            let lower = |w: &str| w.chars().next().is_some_and(|ch| ch.is_ascii_lowercase());
+            // File names (`vansoncraft.exe`) aren't commands.
+            let file = [".exe", ".md", ".json", ".svg", ".png", ".pdf"].iter().any(|e| word.ends_with(e));
+            if lower(word) && !file && word.contains('.') && word.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '.') {
+                assert!(vansoncraft_engine::find_command(word).is_some(), "the guide names `{word}`, which is no command");
+                commands += 1;
+            } else if lower(word) && word.contains('_') && word.chars().all(|ch| ch.is_ascii_lowercase() || ch == '_') {
+                assert!(tools.iter().any(|t| t == word) || ARGUMENTS.contains(&word), "the guide names `{word}`, which is no tool");
+                snake += 1;
+            }
+        }
+        assert!(commands >= 10 && snake >= 15, "{commands} command ids and {snake} tool names checked");
+        for t in ["undo", "redo", "export", "howto", "checkpoint", "command_list"] {
             assert!(tools.iter().any(|n| n == t), "the guide names the tool {t}, which the server must have");
         }
     }
