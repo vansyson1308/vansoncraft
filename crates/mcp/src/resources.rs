@@ -365,7 +365,7 @@ mod tests {
         }
         let tools: Vec<String> = crate::tools::tool_definitions().iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect();
         // Arguments, not tools, that the guide names.
-        const ARGUMENTS: [&str; 4] = ["request_id", "expect_document", "dry_run", "max_side"];
+        const ARGUMENTS: [&str; 2] = ["request_id", "expect_document"];
         let (mut commands, mut snake) = (0, 0);
         for span in c.text.split('`').skip(1).step_by(2) {
             let word = span.split(|ch: char| ch.is_whitespace() || ch == '{' || ch == '(').next().unwrap_or_default();
