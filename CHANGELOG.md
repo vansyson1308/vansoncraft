@@ -31,6 +31,9 @@ in which it drew an A4 poster; `PLAN.md` lists each one, with its cause and its 
 
 ### Added
 
+- **Worked recipes for agents (`howto`).** The MCP tool `howto {topic?}` lists ten recipes (a soft glow, a drop
+  shadow, centring type on the artboard, uniting shapes, clipping art, a radial repeat, an atomic batch, checking before
+  an export…), each a series of tool calls with why each step is there. Every recipe runs as a test.
 - **What a font can do, before an agent sets type (VC-07).** `text.fontList {family}` says whether the family is
   `variable` and its `source` (`bundled`, `system` or `added`); `font.coverage {family, style?, language: "vi" | text}`
   lists the characters a face has no glyph for (the letters Vietnamese is written with by default), names the face it

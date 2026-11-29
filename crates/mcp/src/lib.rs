@@ -17,6 +17,7 @@
 mod backend;
 mod find;
 mod headless;
+mod howto;
 mod intake;
 mod launch;
 pub mod logging;

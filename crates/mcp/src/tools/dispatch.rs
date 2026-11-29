@@ -309,6 +309,14 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             j(exec(b, "document.diff", p)?)
         }
         "doc_lint" => j(exec(b, "document.lint", json!({}))?),
+        "howto" => {
+            let topic = match a.get("topic") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(t)) => Some(t.as_str()),
+                Some(_) => return Err("`topic` must be a topic name (howto without arguments lists them)".into()),
+            };
+            j(crate::howto::howto(topic)?)
+        }
         "undo" => j(exec(b, "edit.undo", json!({}))?),
         "redo" => j(exec(b, "edit.redo", json!({}))?),
         other => Err(format!("unknown tool `{other}` (see tools/list)")),
@@ -330,8 +338,11 @@ fn named_export_params(a: &Args) -> &'static [&'static str] {
 /// Run one tool. Failures (unknown tool, bad arguments, command errors) come back as an
 /// `isError` result so the model can read and correct them.
 pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
-    // A backend that starts the app when needed connects first, so the call is shaped for it.
-    if let Err(e) = b.prepare() {
+    // A backend that starts the app when needed connects first, so the call is shaped for it. A
+    // tool that never reaches the backend (`howto`) doesn't start the app or ask its window.
+    if name != "howto"
+        && let Err(e) = b.prepare()
+    {
         return ToolResult::error(format!("{name}: {e}"));
     }
     let empty = Map::new();
