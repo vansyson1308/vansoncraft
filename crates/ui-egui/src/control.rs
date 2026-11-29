@@ -887,34 +887,38 @@ fn respond(app: &mut VansoncraftApp, ctx: &egui::Context, method: &str, p: &Valu
                 wrap(app.run("file.open", open))
             }
         },
-        "app.save" | "app.export" => {
-            let mut p = if p.is_object() { p.clone() } else { json!({}) };
-            // `wait: true`: the file is written before the reply, whatever Background Save and
-            // Background Export are set to, so the reply is the written file or the error.
-            let wait = match crate::menus::opt_bool(&p, "wait") {
-                Ok(w) => w == Some(true),
-                Err(e) => return err(e),
-            };
-            // The document the client means to save (VC-12), checked in the frame that saves it.
-            if let Err(e) = expected_document(app, &p) {
-                return err(e);
-            }
-            if let Some(o) = p.as_object_mut() {
-                o.remove("wait");
-                o.remove("expectDocument");
-            }
-            // The key check of `document.export` or `document.save` runs before the file is written.
-            let checked = if method == "app.export" { "document.export" } else { "document.save" };
-            if let Err(e) = crate::menus::check_params(&app.session, checked, &p) {
-                return err(e);
-            }
-            wrap(if wait { crate::background::in_foreground(app, |app| save_or_export(app, method, &p)) } else { save_or_export(app, method, &p) })
-        }
+        "app.save" | "app.export" => save_request(app, method, p),
         // As the menu's Quit: `{"pending": "saveChanges"}` while a modified document is asked
         // about; otherwise null, and the host closes the window (#830).
         "app.quit" => wrap(app.run("app.quit", json!({}))),
         other => err(format!("unknown method `{other}`")),
     }
+}
+
+/// `app.save` / `app.export` (`method`) with params `p`: `wait`, the document the client means to
+/// save (`expectDocument`, VC-12, checked in the frame that saves it) and the format's keys are
+/// checked before the file is written.
+fn save_request(app: &mut VansoncraftApp, method: &str, p: &Value) -> Outcome {
+    let mut p = if p.is_object() { p.clone() } else { json!({}) };
+    // `wait: true`: the file is written before the reply, whatever Background Save and
+    // Background Export are set to, so the reply is the written file or the error.
+    let wait = match crate::menus::opt_bool(&p, "wait") {
+        Ok(w) => w == Some(true),
+        Err(e) => return err(e),
+    };
+    if let Err(e) = expected_document(app, &p) {
+        return err(e);
+    }
+    if let Some(o) = p.as_object_mut() {
+        o.remove("wait");
+        o.remove("expectDocument");
+    }
+    // The key check of `document.export` or `document.save` runs before the file is written.
+    let checked = if method == "app.export" { "document.export" } else { "document.save" };
+    if let Err(e) = crate::menus::check_params(&app.session, checked, &p) {
+        return err(e);
+    }
+    wrap(if wait { crate::background::in_foreground(app, |app| save_or_export(app, method, &p)) } else { save_or_export(app, method, &p) })
 }
 
 /// `app.save` (`method`) or `app.export` with params `p`.
