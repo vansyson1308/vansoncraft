@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-29 · **Change:** `howto {topic?}`, worked recipes run by the tests; previously: `checkpoint`, `doc_diff`, `doc_lint`, `command_batch {dry_run}` (`engine.check`); previously: `text.fontList` `variable` and `source`, `font.coverage`; previously: `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-11-29 · **Change:** drawing helpers for agents (`path.create {through}`, `guide.layout`, `artboard.preset`, `effect.preset`); previously: `howto {topic?}`, worked recipes run by the tests; previously: `checkpoint`, `doc_diff`, `doc_lint`, `command_batch {dry_run}` (`engine.check`); previously: `text.fontList` `variable` and `source`, `font.coverage`; previously: `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -1113,6 +1113,57 @@ rank results; their scale may change with the catalogue):
 | `in tài liệu` | `file.print` (Print, In), `text.fonts`, `document.export` |
 | `make text bigger` | `type.size.increase` (Increase Font Size, Tăng cỡ chữ), `object.scale`, `type.size.decrease` |
 | `rename layer` | `layer.setProps` (Layer Options…, Tùy chọn lớp…), `ui.rename` (`ui: true`), `artboard.rename` |
+## Drawing helpers for agents
+
+Four commands put a whole construction in place in one call (PLAN.md, batch C). Each one that
+edits makes one undo step and replies with what it made. Call them through `run_command`; their
+params text (`list_commands`) gives every key and default.
+
+- **`path.create {through}`**: a smooth path through 2–10000 points, one anchor at each, instead of
+  `anchors` or `d`. The curve is a centripetal Catmull-Rom spline (knots spaced by the square root
+  of the distance between points, so uneven spacing makes no loops), drawn as cubic Béziers with
+  both handles of each anchor on one line. `tension` (0–1, default 0.5) scales the handles: 0.5 is
+  the Catmull-Rom curve, 0 straight lines, 1 rounder. `closed: true` joins the last point to the
+  first (3 points at least). Repeated points next to each other count once.
+
+  ```json
+  {"name":"run_command","arguments":{"command":"path.create","params":{"through":[[100,400],[250,200],[400,380],[600,150]],"tension":0.5}}}
+  ```
+- **`guide.layout {kind, artboard?, margin?, ratio?, count?}`**: construction guides on an artboard
+  (default: the active one). `thirds`: ruler guides at 1/3 and 2/3 both ways. `golden`: at 1 − 1/φ
+  and 1/φ (0.382 and 0.618). `circles`: `count` (default 3) concentric circles at the centre, radii in
+  equal steps up to half the shorter side. `ratio`: the largest rectangle of `ratio` (`"16:9"` or
+  1.7778) centred on the artboard. Ruler guides are only straight lines, so circles and rectangles
+  are guide paths (paths made into guides, as View › Guides › Make Guides makes them). `margin`
+  insets the area and marks its edges with four more guides. Reply: `{ids, guides, guidePaths, area}`.
+
+  ```json
+  {"name":"run_command","arguments":{"command":"guide.layout","params":{"kind":"golden","margin":36}}}
+  ```
+- **`artboard.preset {preset, x?, y?, name?}`**: a new artboard of a common size, in points: logo
+  500 × 500, icon 1024 × 1024, favicon 32 × 32, social-square 1080 × 1080, social-story
+  1080 × 1920, social-landscape 1200 × 630, A4 210 × 297 mm, A3 297 × 420 mm, business-card
+  90 × 54 mm. Bleed is one setting of the whole document (`document.setup {bleed}`): business-card
+  sets it to 3 mm on every side when the document has none and keeps a bleed already set
+  (`bleedSet` says which). `artboard.presets` lists them. The reply's `index` is the new artboard:
+  give it as `artboard` to `guide.layout` and other commands, since the headless server's active
+  artboard doesn't follow the newest one.
+
+  ```json
+  {"name":"run_command","arguments":{"command":"artboard.preset","params":{"preset":"business-card"}}}
+  ```
+- **`effect.preset {preset, ids?, color?, strength?}`**: tuned live effects on the selection or
+  `ids`, on the whole object, after its other effects. `glow`: two Outer Glows in Normal mode, a
+  core (opacity 90 %, blur 4 pt) and a halo (60 %, 16 pt); Normal shows the glow's colour over white,
+  where Screen would show nothing. `softShadow`: a Drop Shadow straight
+  down (y 6 pt, blur 18 pt, opacity 30 %). `rimLight`: an Inner Glow from the edge (80 %, 3 pt),
+  white, in Screen mode: it lights the edge of dark art and shows nothing on white or light art.
+  An object named twice in `ids` takes the preset once. `strength` (0.1–5, default 1) scales every blur, offset and opacity (opacity up to
+  100 %). They stay ordinary effects: `effect.setParams` edits them.
+
+  ```json
+  {"name":"run_command","arguments":{"command":"effect.preset","params":{"preset":"glow","color":"#7fd4ff","strength":1.5}}}
+  ```
 
 ## Resources
 

@@ -184,6 +184,7 @@ pub(super) const ALLOWED: &[&str] = &[
     "graphicStyle.sortByName",
     "graphicStyle.unused",
     "guide.add",
+    "guide.layout",
     "guide.list",
     "guide.move",
     "guide.remove",
