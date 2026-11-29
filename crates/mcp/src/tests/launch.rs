@@ -113,10 +113,13 @@ fn launch_ending(
         start: Box::new(move || {
             started.fetch_add(1, Ordering::SeqCst);
             if let Some(identity) = identity.clone() {
-                // The app takes a moment to open its port, as a real one does.
+                // The app takes a moment to open its port, as a real one does, and answers every
+                // connection, as a real one does. On Windows a connect the server gave up on while
+                // nothing listened can still reach the listener once it opens: a stand-in that
+                // took only the first connection would take that dead one, and never answer.
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(300));
-                    app_on(rebind(port), identity);
+                    app_on_every(rebind(port), identity);
                 });
             }
             Ok(Box::new(move || ended))
@@ -212,8 +215,9 @@ fn a_started_app_that_never_answers_is_given_up_on_with_what_to_do() {
     assert!(again.starts_with(&err) && again.contains("isn't started again"), "{again}");
     assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
     assert_eq!(started.load(Ordering::SeqCst), 1, "not started again");
-    // An app that answers by then (the person allowed it late) is used at once.
-    app_on(rebind(port), me(json!({"read": [root], "write": [root]})));
+    // An app that answers by then (the person allowed it late) is used at once. It answers every
+    // connection: on Windows, a connect given up on earlier can still reach it first.
+    app_on_every(rebind(port), me(json!({"read": [root], "write": [root]})));
     b.prepare().unwrap();
     assert_eq!(started.load(Ordering::SeqCst), 1);
 }
