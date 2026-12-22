@@ -16,11 +16,15 @@ use crate::{Result, Session};
 fn example(k: &Kind) -> Value {
     match k.id {
         "vase" => json!({"things": ["wall", "table", {"kind": "vase", "on": "table", "form": "bottle"}], "light": "lateAfternoon"}),
-        "bouquet" => json!({"things": ["table", {"kind": "vase", "on": "table"}, {"kind": "bouquet", "id": "flowers", "in": "vase", "count": 7, "members": {"2": {"age": 0.8}}}]}),
+        "bouquet" => {
+            json!({"things": ["table", {"kind": "vase", "on": "table"}, {"kind": "bouquet", "id": "flowers", "in": "vase", "count": 7, "members": {"2": {"age": 0.8}}}]})
+        }
         "petals" => json!({"things": ["table", {"kind": "vase", "on": "table"}, {"kind": "petals", "on": "table", "near": "vase"}]}),
         "figure" => json!({"things": ["bench", {"kind": "robot", "on": "bench", "along": -0.5, "mood": "waiting"}], "light": "rain"}),
         "boat" => json!({"things": ["bench", {"kind": "robot", "on": "bench", "holds": "boat"}, "boat"]}),
-        "umbrella" => json!({"things": ["land", {"kind": "man", "id": "father", "holds": "umbrella"}, {"kind": "child", "id": "child", "near": "father"}, {"kind": "umbrella", "over": "child"}, "rain"], "light": "rain"}),
+        "umbrella" => {
+            json!({"things": ["land", {"kind": "man", "id": "father", "holds": "umbrella"}, {"kind": "child", "id": "child", "near": "father"}, {"kind": "umbrella", "over": "child"}, "rain"], "light": "rain"})
+        }
         "bag" => json!({"things": [{"kind": "child", "id": "child", "holds": "bag", "pose": "walk"}, {"kind": "bag", "size": 80}]}),
         "mark" => json!({"things": [{"kind": "mark", "idea": "orbit"}], "style": "minimal"}),
         "solid" => json!({"things": [{"kind": "solid", "id": "piano", "shape": "box", "width": 150, "height": 110, "depth": 60, "stands": "piano"}]}),
@@ -72,11 +76,15 @@ pub(super) fn capabilities(_: &mut Session, p: &Value) -> Result<Value> {
         Some("style") => Ok(json!({"part": "style", "settings": spec::describe(spec::STYLE)})),
         Some("light") => Ok(json!({"part": "light", "settings": spec::describe(spec::LIGHT), "times": named(&mut tone::light_names())})),
         Some("camera") => Ok(json!({"part": "camera", "settings": spec::describe(spec::CAMERA)})),
-        Some("palette") => Ok(json!({"part": "palette", "names": named(&mut tone::palette_names()), "roles": named(&mut tone::ROLES.iter().copied()), "example": {"palette": {"name": "clay", "roles": {"accent": "#b8432f"}}}})),
+        Some("palette") => Ok(
+            json!({"part": "palette", "names": named(&mut tone::palette_names()), "roles": named(&mut tone::ROLES.iter().copied()), "example": {"palette": {"name": "clay", "roles": {"accent": "#b8432f"}}}}),
+        ),
         Some("brief") => Ok(json!({"part": "brief", "settings": spec::describe(spec::BRIEF)})),
         Some("placing") => Ok(json!({"part": "placing", "settings": spec::describe(spec::PLACING)})),
         Some("stages") => Ok(json!({"part": "stages", "stages": named(&mut WORDS.iter().copied())})),
-        Some("picks") => Ok(json!({"part": "picks", "picks": named(&mut PICKS.iter().map(|q| (q.0, q.2))), "example": {"flowers.leftmost.age": 0.8}})),
+        Some("picks") => {
+            Ok(json!({"part": "picks", "picks": named(&mut PICKS.iter().map(|q| (q.0, q.2))), "example": {"flowers.leftmost.age": 0.8}}))
+        }
         Some("scene") => Ok(json!({"part": "scene", "keys": {
             "things": "what is in the picture", "brief": "why it is made", "style": "how it is drawn", "light": "the hour", "palette": "local colours by role",
             "camera": "where we stand", "size": "[width, height] in points", "seed": "a whole number: another natural variation", "title": "text", "protect": "ids left as they are"}})),
@@ -96,7 +104,10 @@ fn compositions() -> Vec<Version> {
         version("as it is", json!({})),
         version("small in a large quiet space, off to the left", json!({"camera.placeX": 0.3, "camera.placeY": 0.62, "camera.fill": 0.34})),
         version("close: the subject fills the picture", json!({"camera.placeX": 0.5, "camera.placeY": 0.5, "camera.fill": 0.82})),
-        version("low and to the right, looking down a little", json!({"camera.view": "high", "camera.placeX": 0.66, "camera.placeY": 0.6, "camera.fill": 0.5})),
+        version(
+            "low and to the right, looking down a little",
+            json!({"camera.view": "high", "camera.placeX": 0.66, "camera.placeY": 0.6, "camera.fill": 0.5}),
+        ),
     ]
 }
 
@@ -131,12 +142,18 @@ fn versions(vary: &str, scene: &Scene, c: &str) -> Result<(Vec<Version>, &'stati
         "composition" => (compositions(), "values"),
         "gesture" => (gestures(scene), "silhouette"),
         "light" => (
-            words("light.time", &[("lateAfternoon", "low warm sun"), ("overcast", "soft and even"), ("morning", "cool and clear"), ("dusk", "the day going")]),
+            words(
+                "light.time",
+                &[("lateAfternoon", "low warm sun"), ("overcast", "soft and even"), ("morning", "cool and clear"), ("dusk", "the day going")],
+            ),
             "color",
         ),
         "palette" => (tone::palette_names().map(|(n, d)| version(d, json!({"palette.name": n}))).collect(), "color"),
         "style" => (
-            words("style.family", &[("narrative", "painted shapes in light"), ("ink", "expressive line and hatching"), ("minimal", "few exact shapes")]),
+            words(
+                "style.family",
+                &[("narrative", "painted shapes in light"), ("ink", "expressive line and hatching"), ("minimal", "few exact shapes")],
+            ),
             "color",
         ),
         "view" => (
@@ -168,7 +185,8 @@ pub(super) fn explore(s: &mut Session, p: &Value) -> Result<Value> {
     let (list, usual) = match p.get("versions").filter(|v| !v.is_null()) {
         None => versions(str_param(p, "vary").unwrap_or("composition"), &scene, C)?,
         Some(v) => {
-            let a = v.as_array().filter(|a| (1..=8).contains(&a.len())).ok_or_else(|| bad(C, "`versions` must be a list of 1 to 8 sets of changes"))?;
+            let a =
+                v.as_array().filter(|a| (1..=8).contains(&a.len())).ok_or_else(|| bad(C, "`versions` must be a list of 1 to 8 sets of changes"))?;
             (a.iter().map(|v| Ok(("yours".to_string(), paths(Some(v), "versions", C)?))).collect::<Result<Vec<_>>>()?, "color")
         }
     };
@@ -188,7 +206,11 @@ pub(super) fn explore(s: &mut Session, p: &Value) -> Result<Value> {
     let advice = if fresh.is_some() {
         json!({"advice": "put the changes you chose into the scene and draw it with art.draw"})
     } else {
-        next("art.revise", about(&name, json!({"changes": said.get(1).and_then(|v| v.get("changes")), "why": "…"})), "keep the version you chose: give its `changes`")
+        next(
+            "art.revise",
+            about(&name, json!({"changes": said.get(1).and_then(|v| v.get("changes")), "why": "…"})),
+            "keep the version you chose: give its `changes`",
+        )
     };
     Ok(json!({
         "stage": stage, "order": "left to right, top to bottom; the dots over each count its number", "versions": said, "next": [advice],
@@ -216,7 +238,11 @@ pub(super) fn critique(s: &mut Session, p: &Value) -> Result<Value> {
             ),
             next("art.advise", about(&name, json!({"problem": f.says, "of": f.of})), "what else would help, and when not to")
         ]),
-        None => json!([next("art.look", about(&name, json!({"stage": "silhouette"})), "nothing measured asks for a change: look at it yourself, or stop here")]),
+        None => json!([next(
+            "art.look",
+            about(&name, json!({"stage": "silhouette"})),
+            "nothing measured asks for a change: look at it yourself, or stop here"
+        )]),
     };
     if on(p, "image", false, C)? {
         out["pngBase64"] = json!(images::shot(&doc, images::page(&scene), images::REPLY)?.base64()?);
@@ -230,7 +256,9 @@ pub(super) fn advise(s: &mut Session, p: &Value) -> Result<Value> {
     let name = name_of(p, C)?;
     let Some(problem) = text_param(p, "problem", C)?.filter(|t| !t.trim().is_empty()) else {
         let all: Vec<Value> = lessons::LESSONS.iter().map(|l| json!({"id": l.id, "topic": l.topic, "helps": l.helps})).collect();
-        return Ok(json!({"library": lessons::VERSION, "lessons": all, "next": [next("art.advise", json!({"problem": "gesture"}), "one lesson in full; or say what is wrong in your own words")]}));
+        return Ok(
+            json!({"library": lessons::VERSION, "lessons": all, "next": [next("art.advise", json!({"problem": "gesture"}), "one lesson in full; or say what is wrong in your own words")]}),
+        );
     };
     if problem.chars().count() > 1000 {
         return Err(bad(C, "`problem` is longer than 1000 characters: say it in a sentence"));
@@ -254,8 +282,14 @@ pub(super) fn advise(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let first = found.first().map(|l| l.changes(scene.as_ref(), of)).filter(|c| !c.is_empty());
     let after = match first {
-        Some(ch) => next("art.revise", about(&name, json!({"changes": ch, "why": problem, "try": true})), "see it before keeping it; use only the changes that fit"),
-        None => next("art.look", about(&name, json!({"stage": found.first().map_or("color", |l| l.look)})), "see the problem at the stage where it shows"),
+        Some(ch) => next(
+            "art.revise",
+            about(&name, json!({"changes": ch, "why": problem, "try": true})),
+            "see it before keeping it; use only the changes that fit",
+        ),
+        None => {
+            next("art.look", about(&name, json!({"stage": found.first().map_or("color", |l| l.look)})), "see the problem at the stage where it shows")
+        }
     };
     Ok(json!({"lessons": found.iter().map(|l| l.to_json(scene.as_ref(), of)).collect::<Vec<_>>(), "next": [after]}))
 }

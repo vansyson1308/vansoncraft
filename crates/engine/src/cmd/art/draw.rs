@@ -467,7 +467,9 @@ pub(super) fn resolve(s: &mut Session, p: &Value) -> Result<Value> {
             sync::forget(d, &name);
             Ok(())
         })?;
-        return Ok(json!({"parts": k.units().len(), "next": [json!({"advice": "the art stays as ordinary paths and groups; art.revise no longer knows it"})]}));
+        return Ok(
+            json!({"parts": k.units().len(), "next": [json!({"advice": "the art stays as ordinary paths and groups; art.revise no longer knows it"})]}),
+        );
     }
     let units = words(p, "units", C)?;
     if units.is_empty() {

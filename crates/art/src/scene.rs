@@ -205,15 +205,27 @@ fn imply(things: &mut [Thing], light: &Map<String, Value>) {
     let wet = things.iter().any(|t| t.kind.id == "rain") || matches!(light.get("time").and_then(Value::as_str), Some("rain" | "morningAfterRain"));
     // What bends the tree bends the grass.
     let wind = things.iter().find(|t| t.kind.id == "tree").and_then(|t| t.given("wind"));
+    let green = things.iter().any(|t| t.kind.id == "tree");
+    let people = things.iter().filter(|t| t.kind.id == "figure").map(crate::things::person_height).reduce(f64::max);
     let seats: Vec<(String, &str)> = things.iter().filter(|t| matches!(t.kind.id, "bench" | "chair")).map(|t| (t.id.clone(), t.kind.id)).collect();
-    let seated: Vec<Option<(String, &str)>> = things
-        .iter()
-        .map(|t| t.said("on").filter(|_| t.kind.id == "figure").and_then(|on| seats.iter().find(|s| s.0 == on)).cloned())
-        .collect();
+    let seated: Vec<Option<(String, &str)>> =
+        things.iter().map(|t| t.said("on").filter(|_| t.kind.id == "figure").and_then(|on| seats.iter().find(|s| s.0 == on)).cloned()).collect();
     for (t, seat) in things.iter_mut().zip(&seated) {
         let mut m = Map::new();
         match (t.kind.id, seat) {
+            // Beside someone, an old tree is as large as the picture can hold with both of them in it.
+            ("tree", _) => {
+                if let Some(h) = people {
+                    m.insert("height".into(), json!((h * 3.1).round()));
+                }
+            }
             ("land", _) => {
+                if green {
+                    m.insert("is".into(), "grass".into());
+                    if t.said("is") != Some("coast") {
+                        m.insert("skyline".into(), "hills".into());
+                    }
+                }
                 if wet {
                     m.insert("wet".into(), json!(0.7));
                 }
@@ -337,6 +349,14 @@ impl Scene {
     /// They suit the light it is first drawn in, then belong to the things. Where someone sits stays
     /// too: a change of mood is no change of place.
     pub fn choose(&mut self) {
+        // A tree with nothing said about where it is stands outdoors.
+        let has = |k: &str| self.first(k).is_some();
+        if has("tree") && !["land", "wall", "window", "door", "table"].into_iter().any(has) {
+            if let Ok(land) = thing(&json!("land"), &self.things) {
+                self.things.insert(0, land);
+                imply(&mut self.things, &self.light);
+            }
+        }
         for t in &mut self.things {
             for k in ["pose", "along"] {
                 if let (Some(v), false) = (t.implied.get(k), t.params.contains_key(k)) {

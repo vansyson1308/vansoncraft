@@ -49,6 +49,13 @@ pub fn rounded(ctx: &Ctx, mut f: Form, mid: V3, r: f64) -> Form {
     f.lit = lit.max(0.18 * sun + 0.12);
     let t = |k: f64| f.lit * (1.0 - (1.0 - k) * dim);
     let (h, s, c) = (t(0.66), t(0.38), t(0.16));
+    // A low light from the side or behind catches the edge towards it.
+    let behind = ((0.30 - ctx.light.dir.dot(ctx.cam.toward())) / 0.45).clamp(0.0, 1.0) * ((40.0 - ctx.light.elevation) / 15.0).clamp(0.0, 1.0);
+    let thin = (r * 0.13).min(ctx.look.pen * 2.6) * behind * sun;
+    if ctx.narrative() && ctx.light.contrast() > 1.2 && thin > 0.35 && ctx.shows(0.3) {
+        let d = Vec2::new(a.x, a.y - 0.25);
+        f.rim = Some(minus(&f.outline, &shifted(&f.outline, d.x * thin, d.y * thin)));
+    }
     f.shade("half", "half-tone", half, h, false).shade("shade", "shade", shade, s, true).shade("core", "core shade", core, c, false)
 }
 

@@ -231,6 +231,7 @@ Create Text	Tạo văn bản
 Create Trim Marks	Tạo dấu cắt xén
 Create from Guides	Tạo từ đường căn
 Create from Selection	Tạo từ vùng chọn
+Critique	Nhận xét tranh
 Crop	Cắt xén
 Crop Image	Cắt xén ảnh
 Current Brush	Cọ hiện tại
@@ -313,7 +314,9 @@ Document Setup	Thiết lập tài liệu
 Document Setup…	Thiết lập tài liệu…
 Document Tools	Công cụ tài liệu
 Done	Xong
+Draw a Scene	Vẽ một khung cảnh
 Draw in Perspective	Vẽ trong phối cảnh
+Drawing Advice	Lời khuyên về vẽ
 Drawing Mode	Chế độ vẽ
 Drop Artwork	Thả hình đồ họa
 Duplicate	Nhân bản
@@ -381,6 +384,7 @@ Expand Repeat	Mở rộng lặp lại
 Expand Shape	Mở rộng hình dạng
 Expand Shaper Group	Mở rộng nhóm Shaper
 Expand…	Mở rộng…
+Explore Versions	Thử nhiều phiên bản
 Export	Xuất
 Export 3D Assets	Xuất asset 3D
 Export 3D Object	Xuất đối tượng 3D
@@ -466,6 +470,7 @@ Gap Options…	Tùy chọn khoảng cách…
 Generate CSS	Tạo CSS
 Get Preferences	Lấy tùy chọn
 Get Text Range	Lấy phạm vi văn bản
+Give Strokes Life	Làm nét vẽ sống động
 Global Edit Options	Tùy chọn chỉnh sửa toàn cục
 Glyphs	Glyph
 Go To Link	Đến liên kết
@@ -621,6 +626,7 @@ Lock Others	Khóa các mục khác
 Lock Slices	Khóa lát cắt
 Lock Station Point	Khóa điểm trạm
 Lock Variables	Khóa biến số
+Look at a Stage	Xem một giai đoạn
 Magic Wand	Đũa thần
 Magic Wand Options	Tùy chọn Đũa thần
 Magic Wand Settings	Cài đặt Đũa thần
@@ -995,6 +1001,7 @@ Reverse Order	Đảo ngược thứ tự
 Reverse Path Direction	Đảo ngược hướng đường dẫn
 Reverse Spine	Đảo ngược trục
 Revert	Hoàn về
+Revise a Scene	Sửa khung cảnh
 Rotate View	Xoay chế độ xem
 Rotate View to Selection	Xoay chế độ xem theo vùng chọn
 Rotate…	Xoay…
@@ -1103,6 +1110,7 @@ Saved View 9	Chế độ xem đã lưu 9
 Saved Views	Chế độ xem đã lưu
 Scale Text Attributes	Tỷ lệ thuộc tính văn bản
 Scale…	Tỷ lệ…
+Scene Status	Tình trạng khung cảnh
 Screen Mode	Chế độ màn hình
 Script Console	Bảng điều khiển tập lệnh
 Search Commands…	Tìm kiếm lệnh…
@@ -1148,6 +1156,7 @@ Set Slice Rectangle	Đặt hình chữ nhật lát cắt
 Set Tab Stops	Đặt vị trí tab
 Set Text	Đặt văn bản
 Set Zoom	Đặt thu phóng
+Settle Who Owns a Part	Quyết định phần này của ai
 Shape	Hình dạng
 Shape Builder	Tạo hình dạng
 Shape Builder Regions	Vùng Tạo hình dạng
@@ -1159,6 +1168,7 @@ Shear…	Nghiêng…
 Show All	Hiện tất cả
 Show All Hidden Attributes	Hiện tất cả thuộc tính ẩn
 Show All Layers	Hiện tất cả lớp
+Show Construction	Hiện khung dựng hình
 Show Grid	Hiện lưới
 Show Hidden Characters	Hiện ký tự ẩn
 Show Issue	Hiện vấn đề
@@ -1364,6 +1374,7 @@ Vertical Distribute Top	Phân bố đỉnh theo chiều dọc
 View	Hiển thị
 View Opacity Mask	Hiển thị mặt nạ độ mờ
 Weed Box and Lines…	Khung và đường bóc phần thừa…
+What Can Be Drawn	Vẽ được những gì
 Width Point	Điểm chiều rộng
 Width Point Edit…	Chỉnh sửa điểm chiều rộng…
 Width Profile	Hồ sơ chiều rộng

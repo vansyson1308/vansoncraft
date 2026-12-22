@@ -503,7 +503,7 @@ const SAME: &[(&str, &[&str])] = &[
     ("hopeful", &["hope", "expectant", "optimistic", "hy vọng", "hi vọng"]),
     ("calm", &["neutral", "peaceful", "relaxed", "serene", "content", "tender", "gentle", "quiet", "bình yên", "bình thản", "thư thái", "dịu dàng"]),
     ("hesitant", &["nervous", "unsure", "shy", "anxious", "uncertain", "worried", "do dự", "ngập ngừng", "lo lắng", "ngại ngùng"]),
-    ("curious", &["interested", "wondering", "thoughtful", "tò mò"]),
+    ("curious", &["interested", "wondering", "thoughtful", "searching", "looking", "seeking", "tò mò", "tìm kiếm", "đang tìm"]),
     ("proud", &["confident", "brave", "determined", "tự hào", "tự tin", "kiêu hãnh"]),
     ("tired", &["exhausted", "weary", "sleepy", "mệt", "mệt mỏi", "kiệt sức"]),
     ("joyful", &["happy", "excited", "cheerful", "playful", "vui", "vui vẻ", "hạnh phúc", "phấn khích"]),
@@ -520,23 +520,126 @@ const SAME: &[(&str, &[&str])] = &[
     ("overcast", &["cloudy", "grey", "gray", "foggy", "nhiều mây", "âm u"]),
     ("rain", &["rainy", "raining", "storm", "mưa", "trời mưa"]),
     ("morningAfterRain", &["after rain", "after the rain", "morning after rain", "sau mưa", "sáng sau mưa", "sau cơn mưa"]),
-    ("dusk", &["evening", "twilight", "chạng vạng", "chập tối"]),
+    ("dusk", &["evening", "early evening", "nightfall", "twilight", "chạng vạng", "chập tối"]),
     ("night", &["midnight", "moonlight", "đêm", "ban đêm", "buổi tối"]),
     ("ink", &["pen", "sketch", "line", "pen and ink", "mực", "bút mực", "nét mực"]),
     ("minimal", &["minimalist", "flat", "simple", "tối giản"]),
     ("narrative", &["storybook", "illustration", "painterly", "minh họa", "kể chuyện"]),
 ];
 
-/// Settings that take a word, with everyday words put into the table's own.
+/// Other names people give a setting, and the setting. One counts only where a thing has the
+/// setting and none under the other name.
+const NAMED: &[(&str, &[&str])] = &[
+    ("near", &["under", "beneath", "below", "beside", "by", "nextTo", "next to", "with", "around", "dưới", "cạnh", "bên cạnh", "gần"]),
+    ("on", &["onTop", "onTopOf", "sitsOn", "standsOn", "restsOn", "trên"]),
+    ("holds", &["holding", "carries", "carrying", "hold", "carry", "cầm", "mang"]),
+    ("looksAt", &["lookingAt", "looks", "looking", "lookAt", "watches", "watching", "faces", "facing", "gaze", "nhìn"]),
+    ("mood", &["feeling", "feels", "emotion", "expression", "cảm xúc", "tâm trạng"]),
+    ("pose", &["posture", "action", "doing", "stance", "tư thế", "dáng"]),
+    ("color", &["colour", "fill", "màu"]),
+    ("wind", &["bent", "windswept", "windblown", "leaning"]),
+    ("age", &["old", "aged", "weathered", "già", "cũ"]),
+];
+
+/// `behind: x` and its like: beside x, on that side.
+const SIDES: &[(&str, &[&str])] = &[
+    ("behind", &["behind", "phía sau"]),
+    ("front", &["inFrontOf", "in front of", "phía trước"]),
+    ("left", &["leftOf", "left of", "toTheLeftOf", "bên trái"]),
+    ("right", &["rightOf", "right of", "toTheRightOf", "bên phải"]),
+];
+
+/// Colours by name, as paint rather than as light: a "red" umbrella is not a warning sign.
+const PAINTS: &[(&str, &[&str])] = &[
+    ("#b5382f", &["red", "đỏ"]),
+    ("#cf7336", &["orange", "cam"]),
+    ("#dcae45", &["yellow", "gold", "golden", "vàng"]),
+    ("#5f8048", &["green", "xanh lá"]),
+    ("#3f7f7c", &["teal", "turquoise", "xanh ngọc"]),
+    ("#3f6590", &["blue", "xanh", "xanh dương"]),
+    ("#2c3b57", &["navy", "dark blue", "xanh đậm"]),
+    ("#8db2cc", &["light blue", "sky blue", "xanh nhạt"]),
+    ("#74588c", &["purple", "violet", "tím"]),
+    ("#d58c98", &["pink", "hồng"]),
+    ("#7b5438", &["brown", "nâu"]),
+    ("#d8c4a0", &["beige", "tan", "cream", "kem", "be"]),
+    ("#f0ece2", &["white", "trắng"]),
+    ("#8b8c8a", &["gray", "grey", "xám"]),
+    ("#2b2a2c", &["black", "đen"]),
+];
+
+fn listed(of: &[(&'static str, &[&str])], word: &str) -> Option<&'static str> {
+    let low = word.trim().to_lowercase();
+    of.iter().find(|(_, also)| also.iter().any(|w| w.to_lowercase() == low)).map(|s| s.0)
+}
+
+/// The one setting that has `w` among its words, and its own word for it; `None` where two do.
+fn only_taker(tables: &[&[Param]], w: &str) -> Option<(&'static str, &'static str)> {
+    let mut takes = tables.iter().flat_map(|t| t.iter()).filter_map(|o| match o.holds {
+        Holds::Word(of) => own_word(of, w).map(|w| (o.name, w)),
+        _ => None,
+    });
+    takes.next().filter(|_| takes.next().is_none())
+}
+
+/// The table's own word for `w`, if it has one.
+fn own_word(of: &[&'static str], w: &str) -> Option<&'static str> {
+    let low = w.trim().to_lowercase();
+    let same = || SAME.iter().filter(|(o, _)| of.contains(o)).find(|(_, also)| also.contains(&low.as_str())).map(|s| s.0);
+    of.iter().copied().find(|o| o.to_lowercase() == low).or_else(same)
+}
+
+/// What was plainly meant, put the way the tables have it: other names of a setting, everyday
+/// words for a choice, colours by name, `true` for an amount, and a word given to the setting
+/// beside its own (a cat's `mood: "sitting"` is its pose).
 pub fn tidy(given: &mut Map<String, Value>, tables: &[&[Param]]) {
+    let find = |name: &str| tables.iter().flat_map(|t| t.iter()).find(|q| q.name == name);
+    let strange: Vec<String> = given.keys().filter(|k| find(k).is_none()).cloned().collect();
+    for k in strange {
+        let side = listed(SIDES, &k).filter(|_| find("side").is_some());
+        let Some(name) = side.map(|_| "near").or_else(|| listed(NAMED, &k)).filter(|n| find(n).is_some()) else {
+            // A cat has no `mood`, but "sitting" given as one is a pose it knows.
+            let known = listed(NAMED, &k).is_some() || NAMED.iter().any(|(n, _)| *n == k);
+            let word = given.get(&k).and_then(Value::as_str).map(str::to_string);
+            let to = word.filter(|_| known).and_then(|w| only_taker(tables, &w));
+            if let Some((to, word)) = to.filter(|(to, _)| !given.contains_key(*to)) {
+                given.remove(&k);
+                given.insert(to.into(), word.into());
+            }
+            continue;
+        };
+        let Some(v) = given.remove(&k) else { continue };
+        given.insert(name.into(), v);
+        if let Some(side) = side {
+            given.insert("side".into(), side.into());
+        }
+    }
+    let mut moves: Vec<(&str, &str, &str)> = Vec::new();
     for q in tables.iter().flat_map(|t| t.iter()) {
-        let Holds::Word(of) = q.holds else { continue };
-        let Some(w) = given.get(q.name).and_then(Value::as_str).filter(|w| !of.contains(w)) else { continue };
-        let low = w.trim().to_lowercase();
-        let own = of.iter().find(|o| o.to_lowercase() == low);
-        let same = || SAME.iter().find(|(o, also)| of.contains(o) && also.contains(&low.as_str())).map(|s| &s.0);
-        if let Some(o) = own.or_else(same) {
-            given.insert(q.name.into(), (*o).into());
+        let Some(v) = given.get_mut(q.name) else { continue };
+        match (q.holds, &*v) {
+            (Holds::Word(of), Value::String(w)) if !of.contains(&w.as_str()) => match own_word(of, w) {
+                Some(o) => *v = o.into(),
+                None => {
+                    // Only where one other setting takes it: which hand knocks has to be said.
+                    if let Some((to, word)) = only_taker(tables, w) {
+                        moves.push((q.name, to, word));
+                    }
+                }
+            },
+            (Holds::Color, Value::String(w)) => {
+                if let Some(c) = listed(PAINTS, w) {
+                    *v = c.into();
+                }
+            }
+            (Holds::Num(lo, hi, _), Value::Bool(b)) if lo <= 0.0 && hi <= 1.0 => *v = if *b { 0.7.into() } else { 0.0.into() },
+            _ => {}
+        }
+    }
+    for (from, to, word) in moves {
+        if !given.contains_key(to) {
+            given.remove(from);
+            given.insert(to.into(), word.into());
         }
     }
 }
@@ -639,6 +742,25 @@ pub fn describe(table: &[Param]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_words_find_their_settings() {
+        let read = |kind: &str, v: serde_json::Value| {
+            let mut m = v.as_object().unwrap().clone();
+            let k = super::kind(kind).unwrap();
+            tidy(&mut m, &[k.params, PLACING]);
+            check(kind, &m, &[k.params, PLACING], &[]).unwrap();
+            Value::Object(m)
+        };
+        use serde_json::json;
+        assert_eq!(read("tree", json!({"bent": true})), json!({"wind": 0.7}));
+        assert_eq!(read("umbrella", json!({"color": "Red"})), json!({"color": "#b5382f"}));
+        assert_eq!(read("cat", json!({"behind": "tree", "mood": "sitting"})), json!({"near": "tree", "side": "behind", "pose": "sit"}));
+        assert_eq!(
+            read("figure", json!({"under": "tree", "holding": "umbrella", "feeling": "buồn"})),
+            json!({"near": "tree", "holds": "umbrella", "mood": "defeated"})
+        );
+    }
 
     #[test]
     fn aliases_find_their_kind_in_two_languages() {

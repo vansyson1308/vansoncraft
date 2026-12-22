@@ -56,6 +56,21 @@ fn mood(name: &str) -> Mood {
     }
 }
 
+/// A mouth says little; the body has said it already.
+fn mouth(mood: &str) -> f64 {
+    match mood {
+        "joyful" => 1.0,
+        "hopeful" => 0.5,
+        "proud" => 0.35,
+        "calm" => 0.2,
+        "waiting" | "hesitant" => -0.15,
+        "tired" => -0.3,
+        "afraid" => -0.5,
+        "defeated" => -0.6,
+        _ => 0.0,
+    }
+}
+
 /// Proportions, as shares of the standing height.
 #[derive(Clone, Copy, Debug)]
 struct Shape {
@@ -79,12 +94,12 @@ fn shape(t: &Thing) -> Shape {
             Shape { head, neck: 0.045, trunk: 0.31, leg: 0.93 - head - 0.31, arm: 0.43, shoulder: 0.185, hip: 0.095, limb: 0.032, robot: true }
         }
         "adult" | "elder" => {
-            let head = 1.0 / heads(if t.word("build") == "adult" { 7.0 } else { 6.6 });
-            Shape { head, neck: 0.045, trunk: 0.30, leg: 0.655 - head, arm: 0.43, shoulder: 0.112, hip: 0.062, limb: 0.034, robot: false }
+            let head = 1.0 / heads(if t.word("build") == "adult" { 6.1 } else { 5.9 });
+            Shape { head, neck: 0.045, trunk: 0.30, leg: 0.655 - head, arm: 0.42, shoulder: 0.116, hip: 0.056, limb: 0.035, robot: false }
         }
         _ => {
-            let head = 1.0 / heads(4.4);
-            Shape { head, neck: 0.03, trunk: 0.28, leg: 0.69 - head, arm: 0.37, shoulder: 0.105, hip: 0.060, limb: 0.040, robot: false }
+            let head = 1.0 / heads(3.6);
+            Shape { head, neck: 0.018, trunk: 0.285, leg: 0.697 - head, arm: 0.345, shoulder: 0.108, hip: 0.056, limb: 0.042, robot: false }
         }
     }
 }
@@ -127,6 +142,8 @@ pub struct Rig {
     side: V3,
     lids: f64,
     brow: f64,
+    /// The corners of the mouth: up (1) or down (−1).
+    mouth: f64,
     /// The feet's distance from the ground.
     hang: f64,
     /// How far the centre of mass is outside its support (cm); 0 is balanced.
@@ -330,6 +347,7 @@ fn build(t: &Thing, s: &Shape, h: f64, place: Placed, pose: &str, m: &Mood, side
         side,
         lids: m.lids,
         brow: m.brow,
+        mouth: mouth(t.word("mood")) * t.num("moodAmount").min(1.0),
         hang: 0.0,
         off: 0.0,
         mass: pelvis,
@@ -482,7 +500,7 @@ fn arms(t: &Thing, rig: &mut Rig, pose: &str, load: (f64, Hand, bool, bool)) {
             "hold" if rig.sits => (rig.pelvis + front * (0.260 * h) + out * (0.165 * h) + UP * (0.085 * h), down_back),
             "hold" => (rig.chest + front * (0.20 * h) + out * (0.10 * h) - UP * (0.02 * h), down_back),
             // An umbrella's handle is held out to the side, below the chin, where it hides nobody's face.
-            "shelter" => (sh + front * (0.10 * h) + out * (0.075 * h) - UP * (0.075 * h), (DOWN + out * 0.35).unit()),
+            "shelter" => (sh + front * (0.135 * h) + out * (0.050 * h) - UP * (0.125 * h), (DOWN + out * 0.55 - front * 0.2).unit()),
             "reach" => (sh + front * (arm * 0.86) + UP * (0.02 * h), down_back),
             "raise" => (sh + UP * (arm * 0.70) + out * (arm * 0.66) + front * (0.02 * h), (out - UP * 0.6).unit()),
             "wave" => (sh + UP * (arm * 0.62) + out * (arm * 0.34), (out - UP * 0.6).unit()),
@@ -601,6 +619,10 @@ impl Rig {
     pub fn wet_points(&self) -> (V3, V3, V3) {
         (self.head + UP * (self.shape.head * self.h * 0.45), self.shoulder[0], self.shoulder[1])
     }
+    /// Where its weight sits, for what must be drawn with it.
+    pub const fn middle(&self) -> V3 {
+        self.pelvis
+    }
     /// Each shoulder with its hand.
     pub fn shoulders(&self) -> [(V3, V3); 2] {
         [(self.shoulder[0], self.hand[0]), (self.shoulder[1], self.hand[1])]
@@ -694,6 +716,9 @@ pub fn draw(ctx: &Ctx, t: &Thing, out: &mut Out) {
             arm(ctx, t, &r, i, &c, &mut u)
         }
         out.units.push(u);
+        if !r.shape.robot && grips(ctx, t, i) && !load(ctx.scene, t).2 {
+            grip(ctx, t, &r, i, &c, out);
+        }
     }
     let mut u = Unit::new(key("body"), "Body", Plane::Subject, far);
     if r.shape.robot {
@@ -1077,26 +1102,31 @@ fn leg(ctx: &Ctx, t: &Thing, r: &Rig, i: usize, c: &Colors, u: &mut Unit) {
     let (hip, knee, foot, toe) = (two(&r.hip, i), two(&r.knee, i), two(&r.foot, i), two(&r.toe, i));
     let bare = t.word("wears") == "dress";
     let cloth = if bare { c.skin } else { c.second };
+    // Standing, the top of the leg is inside the coat, not beside it.
+    let top = if r.sits { hip } else { hip.lerp(r.pelvis, 0.22) + DOWN * (w * 0.7) };
     p.form(
         u,
         &solid::limb(
             ctx,
             "leg",
             "Leg",
-            &[(hip, w * 1.45), (knee, w * if bare { 0.95 } else { 1.12 }), (foot, w * if bare { 0.62 } else { 0.95 })],
+            &[(top, w * if r.sits { 1.45 } else { 1.22 }), (knee, w * if bare { 0.95 } else { 1.12 }), (foot, w * if bare { 0.62 } else { 0.95 })],
             cloth,
         ),
     );
     let up = (UP - toe * UP.dot(toe)).unit_or(UP);
     let shoe = tone::shift(c.second, -0.14, 0.9, 0.0);
-    let heel = foot - up * (0.018 * r.h) - toe * (0.012 * r.h);
+    // A child's shoes are large for it.
+    let big = if child(t) { 1.22 } else { 1.0 } * r.h;
+    let heel = foot - up * (0.018 * r.h) - toe * (0.012 * big);
+    let toes = heel + toe * (0.078 * big);
     p.form(
         u,
         &solid::limb(
             ctx,
             "shoe",
             "Shoe",
-            &[(heel, 0.026 * r.h), (heel + toe * (0.040 * r.h), 0.026 * r.h), (heel + toe * (0.082 * r.h) - up * (0.004 * r.h), 0.021 * r.h)],
+            &[(heel, 0.026 * big), (heel + toe * (0.040 * big), 0.026 * big), (toes - up * (0.002 * r.h), 0.024 * big)],
             shoe,
         ),
     );
@@ -1106,64 +1136,140 @@ fn arm(ctx: &Ctx, t: &Thing, r: &Rig, i: usize, c: &Colors, u: &mut Unit) {
     let p = ctx.painter();
     let w = r.shape.limb * r.h;
     let (sh, elbow, hand) = (two(&r.shoulder, i), two(&r.elbow, i), two(&r.hand, i));
-    let sleeve = if t.word("wears") == "coat" { 1.16 } else { 1.0 };
+    let sleeve = if t.word("wears") == "coat" { 1.12 } else { 0.98 };
     let along = (hand - elbow).unit();
-    let palm = hand + along * (w * 0.55);
-    // The thumb is on the body's side of the hand.
-    let inward = (r.chest - hand).unit();
-    p.form(
-        u,
-        &solid::limb(
+    if grips(ctx, t, i) || does(t, i) == Some("knock") {
+        // A closed hand: the knuckles lead, and the thumb lies across them.
+        p.form(u, &solid::limb(ctx, "hand", "Fist", &[(hand - along * (w * 0.1), w * 0.72), (hand + along * (w * 0.40), w * 1.0)], c.skin));
+    } else {
+        let palm = hand + along * (w * 0.55);
+        // The thumb is on the body's side of the hand.
+        let inward = (r.chest - hand).unit();
+        let thumb = palm + (inward - along * inward.dot(along)).unit_or(r.front) * (w * 0.70) + along * (w * 0.2);
+        p.form(u, &solid::limb(ctx, "thumb", "Thumb", &[(hand, w * 0.42), (thumb, w * 0.32)], c.skin));
+        p.form(
+            u,
+            &solid::limb(
+                ctx,
+                "hand",
+                "Hand",
+                &[(hand - along * (w * 0.2), w * 0.66), (palm, w * 0.80), (palm + along * (w * 0.80), w * 0.52)],
+                c.skin,
+            ),
+        );
+    }
+    // The sleeve widens to its cuff, as cloth does that hangs from the elbow.
+    let cuff = elbow.lerp(hand, 0.85);
+    let wide = w * sleeve;
+    p.form(u, &solid::limb(ctx, "sleeve", "Sleeve", &[(sh, wide * 1.06), (elbow, wide * 0.96), (cuff, wide * 1.04)], c.main));
+    if t.word("wears") == "coat" && ctx.shows(0.45) && !ctx.minimal() {
+        let across = along.cross(ctx.cam.view_dir(cuff)).unit_or(r.side);
+        let band = cuff - along * (wide * 0.30);
+        let line: Vec<V3> =
+            steps(6).map(|q| band + across * (wide * (2.0 * q - 1.0) * 0.93) + along * (wide * 0.32 * (q * (1.0 - q) * 4.0))).collect();
+        u.line(
+            "cuff",
+            "Cuff",
+            Role::Detail,
+            &ctx.seen(&line),
+            p.pen_color(c.main, 0.9, 0.0),
+            ctx.look.pen * 0.8,
+            &[(0.0, 0.5), (0.5, 1.0), (1.0, 0.5)],
+        );
+    }
+}
+
+fn child(t: &Thing) -> bool {
+    t.word("build") == "child"
+}
+
+fn does(t: &Thing, i: usize) -> Option<&str> {
+    t.said(if i == 0 { "leftHand" } else { "rightHand" })
+}
+
+/// Whether a hand is closed round a handle.
+fn grips(ctx: &Ctx, t: &Thing, i: usize) -> bool {
+    let l = load(ctx.scene, t);
+    does(t, i).is_none() && l.1.has(i) && t.said("holds").and_then(|h| ctx.scene.thing(h)).is_some_and(|h| matches!(h.kind.id, "umbrella" | "bag"))
+}
+
+/// The fingers that close round a handle, in front of it.
+fn grip(ctx: &Ctx, t: &Thing, r: &Rig, i: usize, c: &Colors, out: &mut Out) {
+    let w = r.shape.limb * r.h;
+    let (elbow, hand) = (two(&r.elbow, i), two(&r.hand, i));
+    let along = (hand - elbow).unit();
+    let at = hand + along * (w * 0.28);
+    let near = ctx.cam.view_dir(at);
+    let name = if i == 0 { "leftHand" } else { "rightHand" };
+    let mut u = Unit::new(format!("{}.{name}", t.id), "Fingers", Plane::Subject, ctx.depth(at) - 0.12 * r.h);
+    let across = ctx.cam.right();
+    for n in 0..3 {
+        let y = (1.0 - f64::from(n)) * w * 0.52;
+        let mid = at + UP * y + near * (w * 0.6);
+        let f = solid::limb(
             ctx,
-            "thumb",
-            "Thumb",
-            &[(hand, w * 0.42), (palm + (inward - along * inward.dot(along)).unit_or(r.front) * (w * 0.75) + along * (w * 0.2), w * 0.32)],
+            &format!("finger{}", n + 1),
+            "Finger",
+            &[(mid - across * (w * 0.52), w * 0.32), (mid + across * (w * 0.50), w * 0.33)],
             c.skin,
-        ),
-    );
-    p.form(
-        u,
-        &solid::limb(ctx, "hand", "Hand", &[(hand - along * (w * 0.2), w * 0.66), (palm, w * 0.80), (palm + along * (w * 0.85), w * 0.52)], c.skin),
-    );
-    let cuff = elbow.lerp(hand, 0.92);
-    p.form(u, &solid::limb(ctx, "sleeve", "Sleeve", &[(sh, w * sleeve * 1.05), (elbow, w * sleeve * 0.95), (cuff, w * sleeve * 0.98)], c.main));
+        );
+        ctx.painter().form(&mut u, &f);
+    }
+    out.units.push(u);
 }
 
 fn trunk(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
     let p = ctx.painter();
     let h = r.h;
-    p.form(u, &solid::limb(ctx, "neck", "Neck", &[(r.neck - r.trunk_axes[1] * (0.03 * h), 0.030 * h), (r.head, 0.028 * h)], c.skin));
+    p.form(u, &solid::limb(ctx, "neck", "Neck", &[(r.neck - r.trunk_axes[1] * (0.03 * h), 0.032 * h), (r.head, 0.030 * h)], c.skin));
     let s = r.shape.shoulder * h;
     let wears = t.word("wears");
     let (hem, flare) = match (wears, r.sits) {
-        ("dress", false) => (0.20, 0.118),
-        ("coat", false) => (0.13, 0.098),
-        _ => (0.02, 0.086),
+        ("dress", false) => (if child(t) { 0.17 } else { 0.22 }, 0.135),
+        ("coat", false) => (if child(t) { 0.085 } else { 0.13 }, 0.118),
+        _ => (0.02, 0.098),
     };
     let hang = if r.sits { r.trunk_axes[1] * -1.0 } else { (r.trunk_axes[1] * -0.6 + DOWN).unit() };
     let side = r.trunk_axes[0];
-    let waist = r.pelvis.lerp(r.neck, 0.42);
+    let front = r.trunk_axes[2];
     let foot = r.pelvis + hang * (hem * h);
-    let ring = |m: V3, w: f64, rad: f64| -> Vec<(Point, f64)> { [-1.0, 1.0].iter().map(|q| solid::ball_at(ctx, m + side * (q * w), rad)).collect() };
-    let mut top = ring(r.neck - r.trunk_axes[1] * (0.078 * h), s * 0.66, 0.046 * h);
-    top.push(solid::ball_at(ctx, r.neck - r.trunk_axes[1] * (0.040 * h), 0.038 * h));
-    let mid = ring(waist, s * 0.42, 0.058 * h);
-    let low = ring(foot, flare * h * 0.55, 0.055 * h);
-    let shape = crate::paint::union(&[curve::round_hull(&[top.as_slice(), &mid].concat()), curve::round_hull(&[mid.as_slice(), &low].concat())]);
-    let form = Form::new(
-        "coat",
-        if wears == "dress" {
-            "Dress"
-        } else if wears == "shirt" {
-            "Shirt"
-        } else {
-            "Coat"
-        },
-        shape.clone(),
-        c.main,
-        0.8,
-    )
-    .far(ctx.far(r.chest));
+    // Half widths and depths from the collar to the hem; the outline is the widest of each ring
+    // as the picture sees it, so the body turns with the figure and never thins to a board.
+    let rows = [
+        (r.neck - r.trunk_axes[1] * (0.020 * h), 0.034 * h, 0.034 * h),
+        (r.neck - r.trunk_axes[1] * (0.036 * h), s * 0.74, 0.050 * h),
+        (r.neck - r.trunk_axes[1] * (0.060 * h), s * 1.12, 0.062 * h),
+        (r.neck - r.trunk_axes[1] * (0.100 * h), s * 1.14, 0.068 * h),
+        (r.chest, s * 0.96, 0.076 * h),
+        (r.pelvis.lerp(r.chest, 0.25), s * 0.86, 0.076 * h),
+        (foot, flare * h, 0.090 * h),
+    ];
+    let see = ctx.cam.view_dir(r.chest);
+    let edge = |(m, w, d): (V3, f64, f64), q: f64| {
+        // The ring's silhouette point: where its surface turns away from the eye.
+        let across = ctx.cam.right();
+        let (a, b) = (side.dot(across) * w, front.dot(across) * d);
+        let l = a.hypot(b).max(1e-9);
+        m + (side * (w * a / l) + front * (d * b / l)) * q
+    };
+    let left: Vec<V3> = rows.iter().map(|x| edge(*x, -1.0)).collect();
+    let right: Vec<V3> = rows.iter().rev().map(|x| edge(*x, 1.0)).collect();
+    let (wide, deep) = (flare * h, 0.090 * h);
+    // The hem goes round the body: its near half shows.
+    let brim: Vec<V3> = steps(10)
+        .map(|q| {
+            let (sn, cs) = (std::f64::consts::PI * q).sin_cos();
+            let (a, b) = (edge((foot, wide, deep), -1.0), edge((foot, wide, deep), 1.0));
+            a.lerp(b, (1.0 - cs) * 0.5) + see * (deep * 0.8 * sn) - UP * (0.010 * h * sn)
+        })
+        .collect();
+    let shape = curve::outline(&[ctx.seen(&left), ctx.seen(&brim), ctx.seen(&right)]);
+    let name = match wears {
+        "dress" => "Dress",
+        "shirt" => "Shirt",
+        _ => "Coat",
+    };
+    let form = Form::new("coat", name, shape.clone(), c.main, 0.8).far(ctx.far(r.chest));
     let mut f = solid::rounded(ctx, form, r.chest, 0.085 * h * ctx.cam.scale_at(r.chest)).edged(solid::away(ctx), 1.0);
     let n = 16;
     for q in steps(n).skip(1).take(n - 1) {
@@ -1181,23 +1287,41 @@ fn trunk(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
         );
     }
     p.form(u, &f);
-    let seen = r.trunk_axes[2].dot(ctx.cam.view_dir(r.chest)) > 0.15;
-    if wears == "coat" && seen && ctx.shows(0.45) && ctx.look.family != Family::Minimal {
-        let on = |k: f64, x: f64| r.neck.lerp(foot, k) + r.trunk_axes[2] * (0.09 * h) + side * (x * h);
-        let ink = p.pen_color(c.main, 0.9, 0.0);
+    if ctx.minimal() {
+        return;
+    }
+    let seen = front.dot(see) > 0.15;
+    let ink = p.pen_color(c.main, 0.9, 0.0);
+    let on = |k: f64, x: f64| r.neck.lerp(foot, k) + front * (0.082 * h) + side * (x * h);
+    if wears == "coat" && seen && ctx.shows(0.45) {
         u.line(
             "opening",
             "Coat front",
             Role::Detail,
-            &ctx.seen(&[on(0.10, 0.004), on(0.5, 0.008), on(0.97, 0.004)]),
+            &ctx.seen(&[on(0.14, 0.004), on(0.5, 0.008), on(0.985, 0.004)]),
             ink,
             ctx.look.pen * 0.8,
             &[(0.0, 0.4), (0.5, 1.0), (1.0, 0.6)],
         );
         for n in 0..3 {
-            let at = on(0.30 + 0.20 * f64::from(n), 0.022);
-            u.add(format!("button{}", n + 1), "Button", Role::Detail, curve::round_hull(&[solid::ball_at(ctx, at, 0.007 * h)]), Fill::Flat(ink));
+            let at = on(0.30 + 0.20 * f64::from(n), 0.024);
+            u.add(format!("button{}", n + 1), "Button", Role::Detail, curve::round_hull(&[solid::ball_at(ctx, at, 0.0085 * h)]), Fill::Flat(ink));
         }
+    }
+    if wears != "shirt" || ctx.shows(0.4) {
+        // The collar closes the coat round the neck, so the head grows out of the clothes.
+        let (m, w) = (r.neck - r.trunk_axes[1] * (0.022 * h), if wears == "coat" { 0.050 } else { 0.036 } * h);
+        let color = tone::shift(c.main, -0.05, 1.0, 0.0);
+        p.form(
+            u,
+            &solid::limb(
+                ctx,
+                "collar",
+                "Collar",
+                &[(m - side * w * 0.72 + front * (0.012 * h), 0.026 * h), (m + side * w * 0.72 + front * (0.012 * h), 0.026 * h)],
+                color,
+            ),
+        );
     }
 }
 
@@ -1221,8 +1345,8 @@ fn head(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
     };
     let hair_color =
         if t.word("build") == "elder" { tone::mix(ctx.palette.role("hair"), ctx.palette.role("paper"), 0.72) } else { ctx.palette.role("hair") };
-    if hair == "bob" || hair == "bun" {
-        // The mass behind the face.
+    // The mass behind the face; from behind, it is what there is to see.
+    let mass = |u: &mut Unit| {
         let low = if hair == "bob" { 0.16 } else { -0.02 };
         let back = [
             (skull - front * (0.08 * k) + up * (0.03 * k), rs * 1.06),
@@ -1233,11 +1357,11 @@ fn head(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
         if hair == "bun" {
             p.form(u, &solid::ball(ctx, "bun", "Bun", skull - front * (0.30 * k) + up * (0.34 * k), 0.19 * k, hair_color));
         }
+    };
+    let full = hair == "bob" || hair == "bun";
+    if full && facing > -0.15 {
+        mass(u);
     }
-    let face = crate::paint::union(&[curve::round_hull(&[solid::ball_at(ctx, skull, rs), solid::ball_at(ctx, chin, rc)])]);
-    let f = solid::rounded(ctx, Form::new("face", "Head", face.clone(), c.skin, 0.8).far(ctx.far(r.head)), r.head, rs * ctx.cam.scale_at(r.head))
-        .edged(solid::away(ctx), 1.0);
-    p.form(u, &f);
     // A point on the head, by degrees round and up from straight ahead.
     let at = |yaw: f64, pitch: f64| {
         let d = (front * (yaw.to_radians().cos() * pitch.to_radians().cos())
@@ -1246,39 +1370,50 @@ fn head(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
         .unit();
         (skull + d * rs, d)
     };
-    let shown = |yaw: f64, pitch: f64| {
+    let towards = |yaw: f64, pitch: f64| {
         let (q, d) = at(yaw, pitch);
-        d.dot(ctx.cam.view_dir(q)) > 0.30
+        d.dot(ctx.cam.view_dir(q))
     };
-    for (n, q) in [-1.0, 1.0].into_iter().enumerate() {
-        if shown(q * 88.0, -12.0) && hair != "bob" {
-            let (e, _) = at(q * 88.0, -12.0);
-            p.form(u, &solid::ball(ctx, &format!("ear{}", n + 1), "Ear", e, 0.085 * k, c.skin));
-        }
+    let shown = |yaw: f64, pitch: f64| towards(yaw, pitch) > 0.30;
+    let mut skin = vec![curve::round_hull(&[solid::ball_at(ctx, skull, rs), solid::ball_at(ctx, chin, rc)])];
+    if (-0.40..=0.30).contains(&towards(0.0, -20.0)) {
+        // Seen from the side the nose is part of the outline, and the face has a front.
+        let (bridge, tip) = (at(0.0, 2.0), at(0.0, -19.0));
+        let small = r.shape.head > 0.2;
+        skin.push(curve::round_hull(&[
+            solid::ball_at(ctx, bridge.0 - bridge.1 * (0.055 * k), 0.05 * k),
+            solid::ball_at(ctx, tip.0 + front * (if small { 0.030 } else { 0.055 } * k), 0.040 * k),
+            solid::ball_at(ctx, at(0.0, -32.0).0 - front * (0.05 * k), 0.05 * k),
+        ]));
+    }
+    let face = crate::paint::union(&skin);
+    let f = solid::rounded(ctx, Form::new("face", "Head", face.clone(), c.skin, 0.8).far(ctx.far(r.head)), r.head, rs * ctx.cam.scale_at(r.head))
+        .edged(solid::away(ctx), 1.0);
+    p.form(u, &f);
+    if full && facing <= -0.15 {
+        mass(u);
     }
     if hair != "none" {
-        // Hair covers the skull above a plane that tips back from the brow to the nape.
         let (top, big) = solid::ball_at(ctx, skull + up * (0.02 * k), rs * 1.07);
         let cap = curve::round_hull(&[(top, big)]);
-        let n = (up * 0.92 - front * 0.55).unit();
-        let (a, b) = n.basis();
-        let c0 = skull + up * (rs * 0.30) + front * (rs * 0.22);
-        let drop = (c0 - skull).dot(n);
-        let ring: Vec<Point> = (0..48)
-            .filter_map(|i| {
-                let (s, c) = (std::f64::consts::TAU * f64::from(i) / 48.0).sin_cos();
-                // The hairline is a line someone combed, not a cut.
-                let q = skull
-                    + n * (drop + rs * 0.05 * (f64::from(i) * 0.9).sin())
-                    + (a * c + b * s) * ((1.07 * rs).powi(2) - drop * drop).max(0.0).sqrt();
-                ctx.cam.see(q).map(|s| s.at)
-            })
-            .collect();
-        // The far side of that ring and the skull over it: the cap less what lies in front of the plane.
-        let page_n = ctx.cam.see(skull + n * rs).map_or(Point::ZERO, |s| s.at) - ctx.cam.see(skull).map_or(Point::ZERO, |s| s.at);
-        let over = if page_n.hypot() < 0.05 * big {
-            curve::ring(&ring)
-        } else {
+        // What hair covers beyond a plane through the skull, as it is seen.
+        let beyond = |n: V3, drop: f64, wave: f64| {
+            let (a, b) = n.basis();
+            let ring: Vec<Point> = (0..48)
+                .filter_map(|i| {
+                    let (s, c) = (std::f64::consts::TAU * f64::from(i) / 48.0).sin_cos();
+                    // The hairline is a line someone combed, not a cut.
+                    let q = skull
+                        + n * (drop + rs * wave * (f64::from(i) * 0.9).sin())
+                        + (a * c + b * s) * ((1.07 * rs).powi(2) - drop * drop).max(0.0).sqrt();
+                    ctx.cam.see(q).map(|s| s.at)
+                })
+                .collect();
+            let page_n = ctx.cam.see(skull + n * rs).map_or(Point::ZERO, |s| s.at) - ctx.cam.see(skull).map_or(Point::ZERO, |s| s.at);
+            if page_n.hypot() < 0.05 * big {
+                return if n.dot(ctx.cam.view_dir(skull)) > 0.0 { curve::ring(&ring) } else { PathData::default() };
+            }
+            // The far side of that ring and the skull over it: the cap less what lies in front of the plane.
             let d = page_n / page_n.hypot();
             let t = vansoncraft_geom::Vec2::new(-d.y, d.x);
             let mid = ctx.cam.see(skull + n * drop).map_or(top, |s| s.at);
@@ -1292,71 +1427,102 @@ fn head(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
             let disc = curve::ring(&ring);
             if n.dot(ctx.cam.view_dir(skull)) > 0.0 { crate::paint::union(&[cap, disc]) } else { crate::paint::minus(&cap, &disc) }
         };
+        // Over the crown, above a plane that tips back from the brow to the nape; and all behind the ears.
+        let n = (up * 0.92 - front * 0.55).unit();
+        let crown = beyond(n, (up * (rs * 0.30) + front * (rs * 0.22)).dot(n), 0.03);
+        let back = (up * 0.22 - front * 0.97).unit();
+        let over = if facing < 0.75 { crate::paint::union(&[crown, beyond(back, rs * 0.12, 0.0)]) } else { crown };
         let f = solid::rounded(ctx, Form::new("hair", "Hair", over, hair_color, 0.8), skull, rs * 0.8 * ctx.cam.scale_at(skull))
             .edged(solid::away(ctx), 0.9);
         p.form(u, &f);
+    }
+    for (n, q) in [-1.0, 1.0].into_iter().enumerate() {
+        if towards(q * 92.0, -12.0) > 0.12 && hair != "bob" {
+            let (e, _) = at(q * 92.0, -14.0);
+            let ear = [(e + up * (0.030 * k), 0.066 * k), (e - up * (0.045 * k) + front * (0.012 * k), 0.046 * k)];
+            p.form(u, &solid::limb(ctx, &format!("ear{}", n + 1), "Ear", &ear, c.skin));
+        }
     }
     if facing > -0.2 {
         features(ctx, r, k, c, &at, &shown, u);
     }
 }
 
-/// The few marks a face needs: eyes, brows, the shadow under the nose. No mouth unless it is glad.
+/// The few marks a face needs: eyes set wide and low, brows, a nose, a small mouth.
 fn features(ctx: &Ctx, r: &Rig, k: f64, c: &Colors, at: &dyn Fn(f64, f64) -> (V3, V3), shown: &dyn Fn(f64, f64) -> bool, u: &mut Unit) {
     let p = ctx.painter();
     let ink = tone::mix(ctx.palette.role("ink"), ctx.palette.role("hair"), 0.4);
+    let pen = (0.022 * k * ctx.cam.scale_at(r.head)).max(ctx.look.pen * 0.8);
+    let small = r.shape.head < 0.2;
     for (n, q) in [-1.0, 1.0].into_iter().enumerate() {
-        if !shown(q * 24.0, -9.0) {
+        let yaw = q * 25.0;
+        if !shown(yaw, -12.0) {
             continue;
         }
-        let (e, _) = at(q * 24.0, -9.0);
-        let (c0, rad) = solid::ball_at(ctx, e, 0.050 * k);
-        let open = 1.0 - r.lids;
-        if open > 0.45 {
+        let (e, _) = at(yaw, -12.0);
+        let (c0, rad) = solid::ball_at(ctx, e, if small { 0.046 } else { 0.056 } * k);
+        // An eye turned away narrows with the head.
+        let narrow = at(yaw, -12.0).1.dot(ctx.cam.view_dir(e)).clamp(0.45, 1.0);
+        let lid = |y: f64| -> Vec<Point> {
+            steps(6)
+                .map(|s| {
+                    let x = 2.0 * s - 1.0;
+                    Point::new(c0.x + rad * 1.25 * narrow * x, c0.y - rad * (y - 0.35 * x * x))
+                })
+                .collect()
+        };
+        if r.lids < 0.5 {
             let ring: Vec<Point> = (0..24)
                 .map(|i| {
                     let (s, k) = (std::f64::consts::TAU * f64::from(i) / 24.0).sin_cos();
-                    Point::new(c0.x + rad * 0.82 * k, c0.y - rad * 1.25 * s.min(1.0 - 2.0 * r.lids))
+                    Point::new(c0.x + rad * 0.80 * narrow * k, c0.y - rad * 1.22 * s.min(1.0 - 1.5 * r.lids))
                 })
                 .collect();
             u.add(format!("eye{}", n + 1), "Eye", Role::Detail, curve::ring(&ring), Fill::Flat(ink));
+            if ctx.shows(0.3) && ctx.narrative() && r.lids < 0.35 {
+                let spark = Point::new(c0.x + rad * 0.26 * narrow, c0.y - rad * (0.50 - 0.6 * r.lids));
+                u.add(
+                    format!("spark{}", n + 1),
+                    "Light in the eye",
+                    Role::Detail,
+                    curve::round_hull(&[(spark, rad * 0.24)]),
+                    Fill::Flat(ctx.light.haze_color()),
+                );
+            }
+            if r.lids > 0.2 {
+                u.line(format!("lid{}", n + 1), "Eyelid", Role::Detail, &lid(1.32 - 1.5 * r.lids), ink, pen, &[(0.0, 0.4), (0.5, 1.0), (1.0, 0.5)]);
+            }
         } else {
-            let lid: Vec<V3> = [-7.0, 0.0, 7.0].iter().map(|d| at(q * 24.0 + d, -11.0 - 1.5 * (1.0 - (d / 7.0_f64).powi(2))).0).collect();
-            u.line(
-                format!("eye{}", n + 1),
-                "Closed eye",
-                Role::Detail,
-                &ctx.seen(&lid),
-                ink,
-                ctx.look.pen * 1.1,
-                &[(0.0, 0.3), (0.5, 1.0), (1.0, 0.3)],
-            );
+            u.line(format!("eye{}", n + 1), "Lowered eye", Role::Detail, &lid(-0.35), ink, pen * 1.35, &[(0.0, 0.4), (0.5, 1.0), (1.0, 0.4)]);
         }
         if ctx.shows(0.45) {
             let brow: Vec<V3> =
-                [0.0, 0.5, 1.0].iter().map(|s| at(q * (15.0 + 19.0 * s), 9.0 + r.brow * 7.0 * (1.0 - s) - 2.0 * (s - 0.5_f64).powi(2)).0).collect();
-            u.line(format!("brow{}", n + 1), "Brow", Role::Detail, &ctx.seen(&brow), ink, ctx.look.pen * 0.9, &[(0.0, 0.9), (1.0, 0.2)]);
+                [0.0, 0.5, 1.0].iter().map(|s| at(q * (15.0 + 19.0 * s), 8.0 + r.brow * 8.0 * (1.0 - s) - 2.0 * (s - 0.5_f64).powi(2)).0).collect();
+            u.line(format!("brow{}", n + 1), "Brow", Role::Detail, &ctx.seen(&brow), ink, pen * 0.9, &[(0.0, 0.9), (1.0, 0.3)]);
         }
-    }
-    if shown(0.0, -17.0) {
-        let (tip, d) = at(0.0, -20.0);
-        let nose = solid::ball_at(ctx, tip + d * (0.02 * k), 0.052 * k);
-        u.add("nose", "Nose", Role::Detail, curve::round_hull(&[nose]), Fill::Flat(p.tone(tone::shift(c.skin, -0.04, 1.2, -8.0), 0.45, 0.9, 0.0)));
-    }
-    if ctx.shows(0.6) && ctx.narrative() {
-        for (n, q) in [-1.0, 1.0].into_iter().enumerate() {
-            if shown(q * 38.0, -26.0) {
-                let (e, _) = at(q * 38.0, -26.0);
-                if let Some(s) = u.add(
-                    format!("cheek{}", n + 1),
-                    "Cheek",
-                    Role::Detail,
-                    curve::round_hull(&[solid::ball_at(ctx, e, 0.075 * k)]),
-                    Fill::Flat(p.tone(ctx.palette.role("petal2"), 0.6, 1.0, 0.0)),
-                ) {
-                    s.opacity = 0.4;
-                }
+        if ctx.shows(0.6) && ctx.narrative() && shown(q * 40.0, -31.0) {
+            let (e, _) = at(q * 40.0, -31.0);
+            let warm = p.tone(tone::mix(c.skin, Color::rgb(0.86, 0.33, 0.27), 0.45), 0.75, 1.0, 0.0);
+            if let Some(s) =
+                u.add(format!("cheek{}", n + 1), "Cheek", Role::Detail, curve::round_hull(&[solid::ball_at(ctx, e, 0.070 * k)]), Fill::Flat(warm))
+            {
+                s.opacity = 0.45;
             }
         }
+    }
+    if shown(0.0, -20.0) {
+        let (tip, d) = at(0.0, -22.0);
+        let nose = solid::ball_at(ctx, tip + d * (0.012 * k), if small { 0.050 } else { 0.036 } * k);
+        u.add("nose", "Nose", Role::Detail, curve::round_hull(&[nose]), Fill::Flat(p.tone(tone::shift(c.skin, -0.05, 1.25, -6.0), 0.55, 0.9, 0.0)));
+    }
+    if shown(0.0, -42.0) && ctx.shows(0.3) {
+        let wide = 7.0 + 4.0 * r.mouth.max(0.0);
+        let line: Vec<V3> = steps(6)
+            .map(|s| {
+                let x = 2.0 * s - 1.0;
+                at(x * wide, -43.0 + 5.0 * r.mouth * (x * x - 0.4)).0
+            })
+            .collect();
+        u.line("mouth", "Mouth", Role::Detail, &ctx.seen(&line), tone::mix(ink, c.skin, 0.25), pen * 0.9, &[(0.0, 0.5), (0.5, 1.0), (1.0, 0.5)]);
     }
 }

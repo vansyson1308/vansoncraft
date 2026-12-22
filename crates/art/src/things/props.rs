@@ -347,7 +347,7 @@ pub fn umbrella_axis(ctx: &Ctx, t: &Thing) -> (V3, V3, f64) {
     // Whoever holds it has their head under it: the crown stands over the head, not before the face.
     let len = holder.map_or(r * 1.5, |f| {
         let (head, _, _) = super::figure::solve(ctx.scene, f, ctx.placed).wet_points();
-        ((head.y - place.at.y + r * 0.52) / dir.y.max(0.5)).max(r * 0.9)
+        ((head.y - place.at.y + r * 0.62) / dir.y.max(0.5)).max(r * 0.9)
     });
     let foot = if holder.is_some() { place.at - dir * (r * 0.18) } else { place.at };
     (foot, foot + dir * len, r)
@@ -501,18 +501,19 @@ pub fn bag(ctx: &Ctx, t: &Thing, out: &mut Out) {
         }
     }
     let ink = p.pen_color(cloth, 0.9, 0.0);
-    for (n, (x0, x1, y)) in [(-0.30, -0.08, 0.20), (0.05, 0.30, 0.17), (-0.18, 0.10, 0.11)].into_iter().enumerate() {
+    // Folds hang where the load pulls, inside the cloth as it is seen.
+    let (heavy, tight) = (solid::ball_at(ctx, l.at(0.0, s * 0.30, 0.0), s * 0.42), ctx.cam.right());
+    for (n, (x0, x1, y)) in [(-0.62, -0.12, 0.10), (0.05, 0.60, 0.02), (-0.30, 0.22, -0.34)].into_iter().enumerate() {
         if ctx.shows(0.45 + 0.12 * n as f64) && !ctx.minimal() {
-            let sag = 0.05 + 0.05 * w;
-            u.line(
-                format!("fold{}", n + 1),
-                "Fold",
-                Role::Detail,
-                &ctx.seen(&steps(8).map(|q| front(x0 + (x1 - x0) * q, y - sag * (std::f64::consts::PI * q).sin())).collect::<Vec<_>>()),
-                ink,
-                ctx.look.pen * 0.9,
-                &[(0.0, 0.1), (0.45, 1.0), (1.0, 0.1)],
-            );
+            let lean = tight.dot(l.axes[0]).signum();
+            let line: Vec<Point> = steps(8)
+                .map(|q| {
+                    let x = (x0 + (x1 - x0) * q) * lean;
+                    let sag = (0.10 + 0.12 * w) * (std::f64::consts::PI * q).sin();
+                    Point::new(heavy.0.x + heavy.1 * x, heavy.0.y - heavy.1 * (y - sag))
+                })
+                .collect();
+            u.line(format!("fold{}", n + 1), "Fold", Role::Detail, &line, ink, ctx.look.pen * 0.9, &[(0.0, 0.1), (0.45, 1.0), (1.0, 0.1)]);
         }
     }
     let ball: Vec<(V3, f64)> = balls.to_vec();
@@ -530,13 +531,14 @@ pub fn bag(ctx: &Ctx, t: &Thing, out: &mut Out) {
 fn straps(ctx: &Ctx, t: &Thing, holder: &Thing, l: &Local, s: f64, cloth: Color, out: &mut Out) {
     let r = super::figure::solve(ctx.scene, holder, ctx.placed);
     let p = ctx.painter();
-    let mut u = Unit::new(format!("{}.straps", t.id), "Bag straps", Plane::Subject, ctx.depth(r.chest()) - 2.0);
+    let mut u = Unit::new(format!("{}.straps", t.id), "Bag straps", Plane::Subject, ctx.depth(r.middle()) - 2.9);
     for (n, (sh, hand)) in r.shoulders().into_iter().enumerate() {
-        let over = sh + UP * 1.8 + (r.chest() - sh) * 0.22;
-        let front = hand;
-        let back = l.at(0.0, s * 0.80, 0.0).lerp(sh, 0.35);
-        let line = curve::steps(3).map(|q| back.lerp(over, q)).chain(curve::steps(3).skip(1).map(|q| over.lerp(front, q)));
-        let pts: Vec<V3> = line.collect();
+        // Out of the bag's neck, up over the shoulder it presses on, and down to the hand that pulls.
+        let tall = super::figure::height(holder);
+        let over = sh + UP * (0.052 * tall) + (r.chest() - sh) * 0.10;
+        let back = l.at(0.0, s * 0.74, 0.0).lerp(sh, 0.45);
+        let down = over.lerp(hand, 0.5) + (hand - back).unit() * (0.030 * tall);
+        let pts = [back, back.lerp(over, 0.6) + UP * (0.022 * tall), over, down, hand];
         let w = 0.016 * super::figure::height(holder) * ctx.cam.scale_at(sh);
         u.line(format!("strap{}", n + 1), "Strap", Role::Mass, &ctx.seen(&pts), p.tone(tone::shift(cloth, -0.05, 1.0, 0.0), 0.35, 0.9, 0.0), w, &[]);
     }

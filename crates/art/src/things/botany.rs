@@ -391,9 +391,16 @@ fn along(stem: &[V3], s: f64) -> Option<(V3, V3)> {
     Some((*a, (*b - *a).unit()))
 }
 
+/// The stem goes on down into the dark of the neck: what shows of that lies inside the mouth.
+fn foot_of(b: &Bloom) -> Vec<V3> {
+    let (Some(a), Some(n)) = (b.stem.first(), b.stem.get(1)) else { return b.stem.clone() };
+    let d = (*a - *n).unit();
+    [*a + d * 0.9, *a + d * 0.45].into_iter().chain(b.stem.iter().copied()).collect()
+}
+
 fn stem(ctx: &Ctx, b: &Bloom, color: Color, open: f64, unit: &mut Unit) {
     let p = ctx.painter();
-    let pts = ctx.seen(&b.stem);
+    let pts = ctx.seen(&foot_of(b));
     let mid = along(&b.stem, 0.5).map_or(b.head(), |q| q.0);
     let k = ctx.cam.scale_at(mid);
     let r = 0.19 * b.size.sqrt() * if b.species == "grass" { 0.55 } else { 1.0 };

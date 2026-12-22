@@ -331,7 +331,9 @@ pub fn place(scene: &Scene) -> BTreeMap<String, Placed> {
 /// thing goes a little in front, a big one a little behind.
 fn make_room(scene: &Scene, t: &Thing, p: &mut Placed, done: &BTreeMap<String, Placed>) {
     let loose = |t: &Thing| {
-        !matches!(t.kind.id, "wall" | "window" | "door" | "land" | "rain" | "mark" | "bouquet") && things::holder(scene, t).is_none() && t.said("in").is_none()
+        !matches!(t.kind.id, "wall" | "window" | "door" | "land" | "rain" | "mark" | "bouquet")
+            && things::holder(scene, t).is_none()
+            && t.said("in").is_none()
     };
     let told = ["x", "z", "along"].iter().any(|k| t.given(k).is_some()) || t.said("near").is_some();
     if told || !loose(t) {
@@ -463,7 +465,7 @@ fn view_from(scene: &Scene, placed: &BTreeMap<String, Placed>, back: f64) -> (Vi
 fn company<'a>(scene: &'a Scene, subject: Option<&'a Thing>) -> impl Iterator<Item = &'a Thing> {
     let under = subject.and_then(|s| s.said("on"));
     scene.things.iter().filter(move |t| {
-        !matches!(t.kind.id, "wall" | "window" | "land" | "rain" | "mark" | "bouquet" | "tree")
+        !matches!(t.kind.id, "wall" | "window" | "land" | "rain" | "mark" | "bouquet")
             // A table is seen by what stands on it.
             && !(things::top(t).is_some() && scene.things.iter().any(|o| o.said("on") == Some(t.id.as_str())))
             && Some(t.id.as_str()) != under
@@ -563,6 +565,26 @@ fn shadows(ctx: &Ctx, out: &mut Out) {
                 p.opacity = strength;
             }
             taken.push(shade);
+            // Where the sun doesn't reach, a thing still darkens what it stands on.
+            for t in ctx.scene.things.iter().filter(|t| matches!(t.kind.id, "chair" | "cat" | "figure" | "bag" | "solid" | "boat")) {
+                let place = ctx.at(&t.id);
+                if (place.at.y - r.y).abs() > 0.5 {
+                    continue;
+                }
+                let square = matches!(t.kind.id, "chair" | "solid");
+                let foot: Vec<V3> = curve::steps(if square { 4 } else { 24 })
+                    .map(|q| {
+                        let (s, c) = ((q + if square { 0.125 } else { 0.0 }) * std::f64::consts::TAU).sin_cos();
+                        let k = if square { 1.5 } else { 1.0 };
+                        place.at + v3(place.half.x * c * k, 0.0, place.half.z * s * k).turned(UP, place.turn)
+                    })
+                    .collect();
+                let shape = within(&within(&curve::polygon(&ctx.cam.polygon(&foot)), &r.region), &ctx.page());
+                if let Some(p) = unit.add(format!("{}/under", t.id), format!("Under {}", t.id), Role::Tone, shape, Fill::Flat(color)) {
+                    p.blend = BlendMode::Multiply;
+                    p.opacity = strength * 0.55;
+                }
+            }
         }
         for (thing, shapes) in by {
             let mut shape = within(&within(&union(&shapes), &r.region), &ctx.page());
@@ -729,9 +751,10 @@ mod tests {
 
     #[test]
     fn things_on_one_table_stand_beside_each_other() {
-        let s = Scene::new(&json!({"things": ["table", {"kind": "vase", "on": "table"}, {"id": "petals", "kind": "petals", "on": "table", "count": 1},
+        let s =
+            Scene::new(&json!({"things": ["table", {"kind": "vase", "on": "table"}, {"id": "petals", "kind": "petals", "on": "table", "count": 1},
             {"id": "second", "kind": "vase", "on": "table"}, {"kind": "chair"}, {"kind": "person"}]}))
-        .unwrap();
+            .unwrap();
         let at = place(&s);
         let apart = |a: &str, b: &str| {
             let (a, b) = (at[a], at[b]);

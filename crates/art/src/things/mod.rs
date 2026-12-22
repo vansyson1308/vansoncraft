@@ -98,6 +98,10 @@ fn at_door(scene: &Scene, t: &Thing) -> bool {
     t.kind.id == "figure" && scene.first("door").is_some() && ["leftHand", "rightHand"].iter().any(|k| t.said(k) == Some("knock"))
 }
 
+pub fn person_height(t: &Thing) -> f64 {
+    figure::height(t)
+}
+
 /// Which way round we stand, in degrees.
 pub fn azimuth(scene: &Scene) -> f64 {
     let said = scene.camera.get("azimuth").and_then(serde_json::Value::as_f64);
@@ -182,6 +186,7 @@ pub fn settle(scene: &Scene, placed: &mut BTreeMap<String, Placed>) {
     let light = Light::new(&scene.light);
     let dir = light_dir(light.azimuth, light.elevation);
     let subject = subject(scene).and_then(|t| placed.get(&t.id)).map(|p| p.middle()).unwrap_or_default();
+    let lone_chair = self::subject(scene).is_some_and(|t| t.kind.id == "chair");
     for t in &scene.things {
         if !matches!(t.kind.id, "window" | "wall" | "door") {
             continue;
@@ -192,7 +197,9 @@ pub fn settle(scene: &Scene, placed: &mut BTreeMap<String, Placed>) {
         }
         if t.kind.id == "window" {
             let h = t.num("height");
-            let (x, y) = room::way_in(dir, subject, p.at.z).unwrap_or((subject.x - 45.0, subject.y + 30.0));
+            // The sun falls on what matters; for an empty chair, on the empty floor beside it.
+            let aim = if lone_chair { v3(subject.x - 34.0, 0.0, subject.z + 34.0) } else { subject };
+            let (x, y) = room::way_in(dir, aim, p.at.z).unwrap_or((subject.x - 45.0, subject.y + 30.0));
             if t.given("x").is_none() && t.said("near").is_none() {
                 p.at.x = x - t.num("width") * 0.10;
             }
@@ -219,15 +226,17 @@ pub fn subject(scene: &Scene) -> Option<&Thing> {
 
 pub fn habit(scene: &Scene, t: &Thing) -> Habit {
     match t.kind.id {
-        "vase" => Habit { distance: 3.6, down: if still_life(scene) || t.said("on").is_none() { 15.0 } else { 9.0 }, fill: 0.70, place: (0.545, 0.515) },
+        "vase" => {
+            Habit { distance: 3.6, down: if still_life(scene) || t.said("on").is_none() { 15.0 } else { 9.0 }, fill: 0.70, place: (0.545, 0.515) }
+        }
         "figure" if t.said("on").and_then(|i| scene.thing(i)).is_some_and(|s| s.kind.id == "bench") => {
             // Someone alone on a long seat: the empty part of it belongs in the picture.
             let along = t.given("along").unwrap_or(0.0);
-            Habit { distance: 6.0, down: 8.0, fill: 0.34, place: (0.5 + along * 0.38, 0.44) }
+            Habit { distance: 6.0, down: 5.0, fill: 0.36, place: (0.5 + along * 0.38, 0.50) }
         }
         "figure" if t.word("pose") == "sit" => Habit { distance: 5.0, down: 6.0, fill: 0.55, place: (0.5, 0.55) },
         "figure" => Habit { distance: 4.2, down: 3.0, fill: 0.62, place: (0.5, 0.54) },
-        "chair" => Habit { distance: 4.4, down: 16.0, fill: 0.46, place: (0.46, 0.63) },
+        "chair" => Habit { distance: 4.4, down: 16.0, fill: 0.46, place: (0.60, 0.61) },
         "cat" => Habit { distance: 5.0, down: 8.0, fill: 0.34, place: (0.44, 0.62) },
         "tree" => Habit { distance: 3.0, down: 0.5, fill: 0.66, place: (0.46, 0.50) },
         "boat" | "bag" => Habit { distance: 4.5, down: 16.0, fill: 0.36, place: (0.5, 0.58) },
@@ -280,7 +289,11 @@ pub fn receivers(ctx: &Ctx) -> Vec<Receiver> {
         let mut c = p.corners();
         c.truncate(4);
         let pts: Vec<V3> = c.iter().map(|q| v3(q.x, y, q.z)).collect();
-        let (plane, depth) = if t.kind.id == "table" && holds_subject(ctx.scene, t) { (Plane::Shadows, ctx.depth(p.at)) } else { (Plane::Subject, props::behind(ctx, &p) + 1.9) };
+        let (plane, depth) = if t.kind.id == "table" && holds_subject(ctx.scene, t) {
+            (Plane::Shadows, ctx.depth(p.at))
+        } else {
+            (Plane::Subject, props::behind(ctx, &p) + 1.9)
+        };
         v.push(Receiver { id: t.id.clone(), y, region: curve::polygon(&ctx.cam.polygon(&pts)), plane, depth });
     }
     if !still_life(ctx.scene) && ctx.scene.first("mark").is_none() {

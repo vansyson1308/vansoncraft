@@ -116,7 +116,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!(
             "art.construct",
-            "Construction Guides",
+            "Show Construction",
             [],
             None,
             "{of?: id (default the whole scene), name=\"scene\"} axes, ellipses, joints and lines of action as paths on the locked template layer `Construction`, which exports leave out; run again to replace them; one undo step → {layer, lines}",

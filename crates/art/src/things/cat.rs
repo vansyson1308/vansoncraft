@@ -173,7 +173,7 @@ fn head(ctx: &Ctx, t: &Thing, (c, fwd, side): (V3, V3, V3), h: f64, fur: vansonc
     let mut face = (fwd * 0.72 + side * 0.69).unit();
     if let Some(q) = t.said("looksAt").map(|i| ctx.at(i).middle()) {
         let d = (q - c).unit();
-        face = (d * 0.75 + side * 0.55).unit();
+        face = (d * 0.86 + side * 0.40).unit();
     }
     let right = UP.cross(face).unit();
     let up = face.cross(right).unit();
@@ -210,14 +210,14 @@ fn head(ctx: &Ctx, t: &Thing, (c, fwd, side): (V3, V3, V3), h: f64, fur: vansonc
     let f =
         solid::rounded(ctx, Form::new("head", "Head", curve::round_hull(&balls), fur, 0.8), c, r * ctx.cam.scale_at(c)).edged(solid::away(ctx), 1.1);
     p.form(u, &f);
-    let pale = tone::mix(fur, ctx.palette.role("paper"), 0.6);
+    let pale = tone::mix(fur, ctx.palette.role("paper"), 0.42);
     if ctx.shows(0.15) && ctx.look.family != Family::Ink {
         u.add(
             "muzzle",
             "Muzzle",
             Role::Detail,
             curve::round_hull(&[solid::ball_at(ctx, at(-0.17, -0.42, 0.86), r * 0.24), solid::ball_at(ctx, at(0.17, -0.42, 0.86), r * 0.24)]),
-            Fill::Flat(p.tone(pale, 0.55, 1.0, 0.0)),
+            Fill::Flat(p.tone(pale, 0.72, 1.0, 0.0)),
         );
     }
     let ink = ctx.palette.role("ink");

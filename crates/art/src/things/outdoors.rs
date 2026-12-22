@@ -47,7 +47,9 @@ pub fn land(ctx: &Ctx, t: &Thing, out: &mut Out) {
     let hy = horizon(ctx);
     let ink = ctx.look.family == Family::Ink;
     let haze = ctx.light.haze_color();
-    let sky = ctx.light.on(ctx.palette.role("sky"), 0.75, 1.2);
+    // With the sun nearly down, the upper sky is out of its light already.
+    let low = 1.0 - curve::ease(12.0, 24.0, ctx.light.elevation);
+    let sky = ctx.light.on(ctx.palette.role("sky"), 0.75 - 0.68 * low, 1.2 - 0.25 * low);
     let mut u = Unit::new(format!("{}.sky", t.id), "Sky", Plane::Far, 2e6);
     let fill = match ctx.look.family {
         Family::Ink => Fill::Flat(ctx.look.paper),
@@ -55,10 +57,19 @@ pub fn land(ctx: &Ctx, t: &Thing, out: &mut Out) {
         Family::Narrative => Fill::Linear {
             from: Point::new(w * 0.5, 0.0),
             to: Point::new(w * 0.5, hy.max(1.0)),
-            stops: vec![(0.0, sky, 1.0), (0.6, tone::mix(sky, haze, 0.45), 1.0), (1.0, tone::mix(sky, haze, 0.85), 1.0)],
+            stops: vec![(0.0, sky, 1.0), (0.55, tone::mix(sky, haze, 0.42), 1.0), (1.0, tone::mix(sky, haze, 0.92), 1.0)],
         },
     };
     u.add("sky", "Sky", Role::Mass, ctx.page(), fill);
+    if ctx.narrative() && ctx.light.dir.dot(ctx.cam.toward()) < -0.05 && ctx.light.elevation < 35.0 && ctx.light.contrast() > 1.0 {
+        // Where the light comes from, as near to it as the page goes.
+        let from = ctx.view.target + v3(ctx.light.dir.x, 0.0, ctx.light.dir.z).unit() * 1.0e5;
+        let x = ctx.cam.see(from).map_or(w * 0.5, |s| s.at.x).clamp(w * 0.06, w * 0.94);
+        let c = ctx.light.key_color();
+        let stops = vec![(0.0, tone::mix(c, haze, 0.15), 0.85), (0.30, tone::mix(c, haze, 0.45), 0.42), (1.0, haze, 0.0)];
+        let fill = Fill::Radial { center: Point::new(x, hy), radius: w * 0.62, flat: 0.8, stops };
+        u.add("glow", "Light low in the sky", Role::Tone, ctx.page(), fill);
+    }
     if ctx.narrative() && ctx.light.soft < 0.5 && ctx.shows(0.5) {
         clouds(ctx, t, hy, &mut u);
     }
@@ -107,9 +118,11 @@ fn clouds(ctx: &Ctx, t: &Thing, hy: f64, u: &mut Unit) {
     let w = ctx.scene.width;
     let wind = t.num("wind");
     let haze = ctx.light.haze_color();
-    for i in 0..3 {
-        let (x, y) = (w * (0.15 + 0.33 * f64::from(i) + 0.12 * c.lean()), hy * c.range(0.16, 0.62));
-        let (len, tall) = (w * c.range(0.16, 0.30), hy * c.range(0.018, 0.035));
+    for i in 0..5 {
+        // Long and thin near the horizon, shorter and fuller overhead.
+        let up = [0.62, 0.30, 0.82, 0.14, 0.47].get(i as usize).copied().unwrap_or(0.5) + 0.05 * c.lean();
+        let (x, y) = (w * (0.10 + 0.21 * f64::from(i) + 0.10 * c.lean()), hy * up);
+        let (len, tall) = (w * c.range(0.15, 0.24) * (0.75 + 0.75 * up), hy * c.range(0.016, 0.034) * (1.3 - 0.7 * up));
         let d = Drift::new(ctx.scene.seed, &format!("cloud{i}"));
         let side = |s: f64| -> Vec<Point> {
             steps(24)
@@ -122,8 +135,10 @@ fn clouds(ctx: &Ctx, t: &Thing, hy: f64, u: &mut Unit) {
         let mut under = side(1.0);
         under.reverse();
         let shape = curve::outline(&[side(-1.0), under]);
-        if let Some(q) = u.add(format!("cloud{}", i + 1), "Cloud", Role::Detail, shape, Fill::Flat(tone::mix(haze, ctx.light.key_color(), 0.45))) {
-            q.opacity = 0.45;
+        if let Some(q) =
+            u.add(format!("cloud{}", i + 1), "Cloud", Role::Detail, shape, Fill::Flat(tone::mix(haze, ctx.light.key_color(), 0.15 + 0.5 * up)))
+        {
+            q.opacity = 0.42;
         }
     }
 }
@@ -314,47 +329,67 @@ fn grass(ctx: &Ctx, t: &Thing, color: vansoncraft_color::Color, lit: f64, shape:
     let mut c = Chance::new(ctx.scene.seed, &format!("{}/grass", t.id));
     let wind = t.num("wind");
     let span = ctx.view.distance;
-    let n = (much * 60.0) as usize;
-    let tall = span * 0.042;
+    let (w, h) = (ctx.scene.width, ctx.scene.height);
+    let ink = ctx.look.family == Family::Ink;
+    let on_ground = crate::paint::inside(shape);
+    let blade = |path: &mut PathData, root: Point, hh: f64, lean: f64| {
+        let tip = Point::new(root.x + lean * hh, root.y - hh * (1.0 - 0.32 * lean.abs()).max(0.35));
+        let mid = Point::new(root.x + lean * hh * 0.28, root.y - hh * 0.62);
+        let half = hh * 0.045;
+        path.subpaths.extend(
+            curve::outline(&[
+                vec![Point::new(root.x - half, root.y), Point::new(mid.x - half * 0.8, mid.y), tip],
+                vec![tip, Point::new(mid.x + half * 0.8, mid.y), Point::new(root.x + half, root.y)],
+            ])
+            .subpaths,
+        );
+    };
+    // A field: single blades all over it in two tones, thicker at the feet of what stands there.
     let mut u = Unit::new(format!("{}.grass", t.id), "Grass", Plane::Shadows, -2e5);
+    let (mut light, mut dark) = (PathData::default(), PathData::default());
+    let feet: Vec<V3> =
+        ctx.scene.things.iter().filter(|o| matches!(o.kind.id, "tree" | "figure" | "cat" | "bench" | "chair")).map(|o| ctx.at(&o.id).at).collect();
+    let n = (much * 420.0 * (0.35 + 0.65 * ctx.look.detail)) as usize;
     for i in 0..n {
-        let near_foot = i % 3 == 0;
-        let (x, z) = if near_foot { (span * 0.22 * c.lean(), span * 0.05 * c.lean()) } else { (span * 0.75 * c.lean(), span * c.range(-0.55, 0.28)) };
-        let foot = floor(ctx, x, z);
-        let Some(s) = ctx.cam.see(foot) else { continue };
-        if !(s.at.x > -20.0 && s.at.x < ctx.scene.width + 20.0 && s.at.y < ctx.scene.height * 1.03) || !ctx.shows(0.2 + 0.7 * i as f64 / n as f64) {
-            continue;
-        }
-        if !within(&curve::round_hull(&[(s.at, 0.8)]), shape).to_bezpath().elements().iter().any(|_| true) {
-            continue;
-        }
-        let blades = 5 + (c.unit() * 5.0) as usize;
-        let mut path = PathData::default();
-        for b in 0..blades {
-            let k = b as f64 / (blades - 1) as f64 - 0.5;
-            let hh = tall * s.scale * c.range(0.55, 1.25);
-            let lean = k * 0.9 + wind * 1.15 + 0.18 * c.lean();
-            let root = Point::new(s.at.x + k * tall * 0.34 * s.scale, s.at.y);
-            let tip = Point::new(root.x + lean * hh, root.y - hh * (1.0 - 0.32 * lean.abs()).max(0.35));
-            let mid = Point::new(root.x + lean * hh * 0.28, root.y - hh * 0.62);
-            let half = hh * 0.035;
-            path.subpaths.extend(
-                curve::outline(&[
-                    vec![Point::new(root.x - half, root.y), Point::new(mid.x - half * 0.8, mid.y), tip],
-                    vec![tip, Point::new(mid.x + half * 0.8, mid.y), Point::new(root.x + half, root.y)],
-                ])
-                .subpaths,
-            );
-        }
-        let light = c.unit() > 0.5;
-        let far = (ctx.depth(foot) - ctx.subject_depth).max(0.0);
-        let col = if ctx.look.family == Family::Ink {
-            ctx.light.through_air(ctx.look.ink, far * 2.0)
-        } else {
-            p.tone(tone::shift(color, if light { 0.05 } else { -0.07 }, 1.0, if light { 8.0 } else { -4.0 }), lit, 1.0, far)
+        let foot = match feet.get(i % 9) {
+            Some(f) => *f + ctx.cam.right() * (span * 0.09 * c.lean()) + ctx.cam.toward() * (span * 0.03 * c.lean()),
+            // As dense on the page near as far: the ground runs away from us.
+            None => floor(ctx, span * 0.85 * c.lean(), span * (0.55 - 1.9 * c.unit().powf(1.6))),
         };
-        u.add(format!("tuft{}", i + 1), "Tuft", Role::Detail, path, Fill::Flat(col));
+        let Some(s) = ctx.cam.see(foot) else { continue };
+        if !(s.at.x > -20.0 && s.at.x < w + 20.0 && s.at.y < h * 1.03) || !on_ground(s.at) {
+            continue;
+        }
+        let tall = span * 0.030 * s.scale * c.range(0.5, 1.2);
+        for _ in 0..1 + i % 3 {
+            let lean = wind * 1.15 + 0.42 * c.lean();
+            let root = Point::new(s.at.x + tall * 0.5 * c.lean(), s.at.y);
+            blade(if c.unit() > 0.5 { &mut light } else { &mut dark }, root, tall * c.range(0.7, 1.1), lean);
+        }
     }
+    for (key, name, path, dl, hue) in [("dark", "Blades in shade", dark, -0.055, -4.0), ("light", "Blades in light", light, 0.05, 8.0)] {
+        let col = if ink {
+            ctx.light.through_air(ctx.look.ink, if dl > 0.0 { 900.0 } else { 0.0 })
+        } else {
+            p.tone(tone::shift(color, dl, 1.0, hue), lit, 1.0, 0.0)
+        };
+        u.add(key, name, Role::Detail, path, Fill::Flat(col));
+    }
+    out.units.push(u);
+    if much < 0.3 || !ctx.shows(0.4) || ink {
+        return;
+    }
+    // Close to us it is dark and out of the light, and frames the picture: high at the corners.
+    let mut u = Unit::new(format!("{}.near", t.id), "Grass close by", Plane::Air, 1.0);
+    let mut path = PathData::default();
+    for _ in 0..(much * 150.0) as usize {
+        let x = c.unit();
+        let side = (2.0 * x - 1.0).abs().powi(2);
+        let hh = h * (0.020 + 0.085 * side) * c.range(0.6, 1.15);
+        blade(&mut path, Point::new(w * x, h * 1.012), hh, wind * 1.1 + 0.45 * c.lean());
+    }
+    let col = p.tone(tone::shift(color, -0.16, 0.9, -10.0), lit * 0.35, 0.75, 0.0);
+    u.add("blades", "Blades", Role::Detail, path, Fill::Flat(col));
     out.units.push(u);
 }
 
@@ -462,12 +497,12 @@ fn streaks(ctx: &Ctx, u: &mut Unit) {
         let (Some(under), Some(image)) = (ctx.cam.see(v3(l.x, 0.0, l.z)), ctx.cam.see(v3(l.x, -l.y, l.z))) else { continue };
         let foot = under.at.lerp(image.at, 0.35);
         let (long, half) = (image.at.y - foot.y, r.tall() * 0.045 * image.scale);
-        let end = Point::new(image.at.x, image.at.y + long * 0.35);
+        let end = Point::new(image.at.x, image.at.y + long * 0.15);
         let side = |s: f64| -> Vec<Point> {
             steps(22)
                 .map(|q| {
                     Point::new(
-                        foot.x + s * half * (std::f64::consts::PI * q).sin().max(0.0).powf(0.8) * (1.0 + 0.30 * (q * 23.0).sin()),
+                        foot.x + s * half * (std::f64::consts::PI * q).sin().max(0.0).powf(0.8) * (1.0 + 0.10 * (q * 23.0).sin()),
                         foot.y + (end.y - foot.y) * q,
                     )
                 })
@@ -475,7 +510,7 @@ fn streaks(ctx: &Ctx, u: &mut Unit) {
         };
         let mut back = side(-1.0);
         back.reverse();
-        let fill = Fill::Linear { from: foot, to: end, stops: vec![(0.0, glow, 0.0), (0.4, glow, 0.22), (0.72, glow, 0.50), (1.0, glow, 0.0)] };
+        let fill = Fill::Linear { from: foot, to: end, stops: vec![(0.0, glow, 0.0), (0.45, glow, 0.14), (0.75, glow, 0.30), (1.0, glow, 0.0)] };
         u.add(format!("streak{}", i + 1), "Light drawn out on the wet ground", Role::Tone, within(&curve::outline(&[side(1.0), back]), &page), fill);
     }
 }
@@ -733,7 +768,13 @@ pub fn tree(ctx: &Ctx, t: &Thing, out: &mut Out) {
     if let (Some(trunk), true) = (branches.first(), ctx.shows(0.5) && !ctx.minimal()) {
         // Bark runs with the trunk's twist.
         for (n, q) in [-0.45, 0.05, 0.5].into_iter().enumerate() {
-            let line: Vec<V3> = trunk.pts.iter().take(6 + n % 2).map(|(c, r)| *c + right * (r * q) + ctx.cam.toward() * (*r * 0.8)).collect();
+            let line: Vec<V3> = trunk
+                .pts
+                .iter()
+                .filter(|(c, _)| c.y > place.at.y + r0 * 0.9)
+                .take(6 + n % 2)
+                .map(|(c, r)| *c + right * (r * q) + ctx.cam.toward() * (*r * 0.8))
+                .collect();
             u.line(
                 format!("bark{}", n + 1),
                 "Bark",
@@ -759,6 +800,12 @@ pub fn tree(ctx: &Ctx, t: &Thing, out: &mut Out) {
     out.note(&t.id, "contact", true, "its roots spread into the ground");
 }
 
+fn leaf_at(at: Point, l: f64, turn: f64) -> PathData {
+    let (sn, cs) = turn.sin_cos();
+    let q = |x: f64, y: f64| Point::new(at.x + l * (x * cs - y * sn), at.y + l * (x * sn + y * cs));
+    curve::outline(&[vec![q(-1.0, 0.0), q(0.0, -0.42), q(1.0, 0.0)], vec![q(1.0, 0.0), q(0.0, 0.34), q(-1.0, 0.0)]])
+}
+
 /// Leaves in masses at the ends of the branches, streaming to the lee: dark behind, light in front.
 fn crown(ctx: &Ctx, t: &Thing, branches: &[Branch], h: f64, far: f64, out: &mut Out) {
     let much = t.num("leaves");
@@ -774,9 +821,14 @@ fn crown(ctx: &Ctx, t: &Thing, branches: &[Branch], h: f64, far: f64, out: &mut 
     tips.sort_by(|a, b| ctx.depth(*b).total_cmp(&ctx.depth(*a)));
     let n = tips.len().max(1);
     let r = h * (0.036 + 0.030 * much);
+    // The leaves keep more light off the ground than all the branches do.
+    for q in &tips {
+        ctx.cast_balls(out, &t.id, &[(*q + right * (wind * r * 0.7), r * 1.05)]);
+    }
     for (k, (name, lit, dl)) in [("Leaves, far side", 0.18, -0.05), ("Leaves", 0.45, 0.0), ("Leaves, near side", 0.80, 0.03)].into_iter().enumerate()
     {
         let mut masses = vec![];
+        let (mut loose, mut bright, mut dim) = (PathData::default(), PathData::default(), PathData::default());
         for (i, q) in tips.iter().enumerate() {
             if i * 3 / n != k || c.unit() > 0.45 + 0.6 * much {
                 continue;
@@ -791,12 +843,38 @@ fn crown(ctx: &Ctx, t: &Thing, branches: &[Branch], h: f64, far: f64, out: &mut 
                     let a = std::f64::consts::TAU * f64::from(j) / 26.0;
                     let (sn, cs) = a.sin_cos();
                     let lee = 1.0 + 0.85 * wind.abs() * (cs * wind.signum()).max(0.0);
-                    let tooth = if ctx.minimal() { 0.0 } else { 0.16 * if j % 2 == 0 { 1.0 } else { -1.0 } };
+                    let tooth = if ctx.minimal() { 0.0 } else { 0.07 * if j % 2 == 0 { 1.0 } else { -1.0 } };
                     let q = rr * lee * (1.0 + tooth + 0.18 * d.at(f64::from(j) * 0.35));
                     Point::new(s.at.x + q * cs, s.at.y + q * sn * (0.72 - 0.12 * wind.abs()) + wind.abs() * (cs * wind.signum()).max(0.0) * rr * 0.12)
                 })
                 .collect();
             masses.push(curve::ring(&ring));
+            if ctx.minimal() {
+                continue;
+            }
+            // Single leaves: some break the edge, some catch the light on the mass.
+            let turn = if wind.abs() > 0.05 { if wind > 0.0 { 0.0 } else { std::f64::consts::PI } } else { -std::f64::consts::FRAC_PI_2 };
+            for j in 0..18 {
+                let (a, edge) = (c.unit() * std::f64::consts::TAU, j % 3 != 0);
+                let far = if edge { c.range(0.86, 1.16) } else { c.range(0.15, 0.80) };
+                let lee = 1.0 + 0.85 * wind.abs() * (a.cos() * wind.signum()).max(0.0);
+                let at = Point::new(s.at.x + rr * lee * far * a.cos(), s.at.y + rr * far * a.sin() * (0.72 - 0.12 * wind.abs()));
+                // Leaves lie the way the wind combs them; in still air they turn out from the mass.
+                let own = if edge { a } else { turn };
+                let way = turn * wind.abs().min(1.0) + own * (1.0 - wind.abs().min(1.0)) + 0.55 * c.lean();
+                let leaf = leaf_at(at, h * s.scale * c.range(0.010, 0.017), way);
+                // Up and towards the light is lighter.
+                let high = -a.sin() * 0.7 + a.cos() * ctx.light.dir.dot(right).signum() * 0.5;
+                if edge {
+                    &mut loose
+                } else if high > -0.15 {
+                    &mut bright
+                } else {
+                    &mut dim
+                }
+                .subpaths
+                .extend(leaf.subpaths);
+            }
         }
         if masses.is_empty() {
             continue;
@@ -808,7 +886,17 @@ fn crown(ctx: &Ctx, t: &Thing, branches: &[Branch], h: f64, far: f64, out: &mut 
         let mut f = solid::rounded(ctx, Form::new("mass", name, shape, base, lit).far(ctx.far(mid)), mid, r * 0.8 * ctx.cam.scale_at(mid));
         f.lit = (f.lit * 0.5 + lit * 0.5).max(0.1);
         f.shades.retain(|s| s.main);
+        let (own, far_off) = (f.lit, ctx.far(mid));
         p.form(&mut u, &f.edged(solid::away(ctx), 0.6));
+        if ctx.look.family != Family::Ink {
+            for (key, name, path, l, d) in [
+                ("loose", "Leaves at the edge", loose, own, 0.0),
+                ("dim", "Leaves in the shade", dim, own * 0.55, -0.02),
+                ("bright", "Leaves in the light", bright, own * 1.5 + 0.12, 0.03),
+            ] {
+                u.add(key, name, Role::Detail, path, Fill::Flat(p.tone(tone::shift(base, d, 1.0, 0.0), l, 1.0, far_off)));
+            }
+        }
         out.units.push(u);
     }
     if wind.abs() > 0.25 && ctx.shows(0.45) {

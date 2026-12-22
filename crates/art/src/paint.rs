@@ -216,6 +216,8 @@ pub struct Form {
     pub role: Role,
     /// Depth behind the subject (cm), for the air between.
     pub far: f64,
+    /// The thin edge a low light behind it leaves lit.
+    pub rim: Option<PathData>,
 }
 
 impl Form {
@@ -232,6 +234,7 @@ impl Form {
             flow: vec![],
             role: Role::Mass,
             far: 0.0,
+            rim: None,
         }
     }
     pub fn open(mut self, open: f64) -> Self {
@@ -367,6 +370,12 @@ pub fn shifted(p: &PathData, dx: f64, dy: f64) -> PathData {
     q.transform(vansoncraft_geom::Affine::translate((dx, dy)));
     q
 }
+/// Whether each point lies in a path.
+pub fn inside(a: &PathData) -> impl Fn(Point) -> bool {
+    use vansoncraft_geom::kurbo::Shape as _;
+    let b = a.to_bezpath();
+    move |p| b.contains(p)
+}
 pub fn area(p: &PathData) -> f64 {
     p.to_bezpath().area().abs()
 }
@@ -412,6 +421,10 @@ impl Painter<'_> {
                 _ => self.tone(f.color, s.lit, f.open, f.far),
             };
             unit.add(key(s.key), format!("{} {}", f.name, s.name), Role::Tone, s.path.clone(), Fill::Flat(c));
+        }
+        if let (Some(rim), Family::Narrative) = (&f.rim, self.look.family) {
+            let c = tone::mix(self.tone(f.color, 1.7, 1.1, f.far), self.light.through_air(self.light.key_color(), f.far), 0.30);
+            unit.add(key("rim"), format!("{} edge light", f.name), Role::Tone, rim.clone(), Fill::Flat(c));
         }
         self.hatch(unit, f, &key("hatch"));
         self.edges(unit, f, &key("line"));

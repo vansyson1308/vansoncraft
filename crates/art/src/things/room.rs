@@ -63,7 +63,7 @@ pub fn wall(ctx: &Ctx, t: Option<&Thing>, z: f64, out: &mut Out) {
             );
         }
     }
-    let wear = t.map_or(0.25, |t| t.num("wear"));
+    let wear = t.map_or(0.0, |t| t.num("wear"));
     if ctx.narrative() && wear > 0.0 {
         // Broad strokes of the plasterer's float: close in tone, never a pattern.
         let mut c = Chance::new(ctx.scene.seed, "wall/wear");

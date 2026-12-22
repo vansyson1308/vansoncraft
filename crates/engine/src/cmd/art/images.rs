@@ -177,9 +177,11 @@ pub(super) fn look(s: &mut Session, p: &Value) -> Result<Value> {
     let word = str_param(p, "stage").unwrap_or("color");
     let asks = match word {
         "sheet" => "left to right, top to bottom: gesture, silhouette, construction, shapes, values, color. Where does it first go wrong?",
-        w => WORDS.iter().find(|q| q.0 == w).map(|q| q.1).ok_or_else(|| {
-            bad(C, format!("`stage` must be one of {}, sheet", WORDS.iter().map(|q| q.0).collect::<Vec<_>>().join(", ")))
-        })?,
+        w => WORDS
+            .iter()
+            .find(|q| q.0 == w)
+            .map(|q| q.1)
+            .ok_or_else(|| bad(C, format!("`stage` must be one of {}, sheet", WORDS.iter().map(|q| q.0).collect::<Vec<_>>().join(", "))))?,
     };
     let side = whole(p, "maxSide", 900, 64, 2400, C)? as f64;
     let doc = s.doc()?.doc.clone();
@@ -189,7 +191,13 @@ pub(super) fn look(s: &mut Session, p: &Value) -> Result<Value> {
     let region = match str_param(p, "of") {
         None => all,
         Some(id) => close_up(&scene, &d, id).ok_or_else(|| {
-            bad(C, format!("nothing called `{id}` is drawn: the scene has {}", scene.things.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(", ")))
+            bad(
+                C,
+                format!(
+                    "nothing called `{id}` is drawn: the scene has {}",
+                    scene.things.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(", ")
+                ),
+            )
         })?,
     };
     let img = if word == "sheet" {

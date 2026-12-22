@@ -112,6 +112,10 @@ fn does_what_it_says(s: &mut crate::Server, topic: &str) {
         }
         "radial-repeat" => assert_eq!(of_kind(&all, "Radial Repeat").len(), 1, "{all:?}"),
         "atomic-batch" => assert!(all.is_empty(), "one undo took the whole batch back: {all:?}"),
+        "draw-a-scene" => {
+            let doc = doc_json(s);
+            assert!(doc.contains("Flower 1") && !doc.contains("\"Image\""), "flowers drawn as vectors, no bitmap");
+        }
         "check-before-export" => {}
         "move-and-copy" => {
             let hexagons = of_kind(&all, "Polygon");

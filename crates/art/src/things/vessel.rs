@@ -371,6 +371,9 @@ pub fn draw(ctx: &Ctx, t: &Thing, out: &mut Out) {
     highlight(ctx, t, &v, &body, share, &mut unit);
     mouth(ctx, &v, if share > 0.02 { glaze } else { clay }, clay, &mut unit);
     contour(ctx, &v, glaze, &mut unit);
+    if ctx.scene.things.iter().any(|b| b.kind.id == "bouquet") {
+        neck(ctx, t, &v, if share > 0.02 { glaze } else { clay }, depth, out);
+    }
     contact(ctx, t, &v, out);
     guides(t, &v, out);
     let steps_up: Vec<(V3, f64)> = steps(7).map(|s| (v.base + UP * (s * v.v.height), v.v.radius(s * v.v.height))).collect();
@@ -644,6 +647,20 @@ fn contour(ctx: &Ctx, v: &Turned, glaze: vansoncraft_color::Color, unit: &mut Un
     }
     let foot = v.ring(0.0);
     p.pen(unit, "footLine", "Line under the foot", &foot.arc(1.45, -1.45, 30), c, pen * (0.8 + 1.4 * line));
+}
+
+/// The dark of the neck closes over the stems: they go down into it, they don't end on it.
+fn neck(ctx: &Ctx, t: &Thing, v: &Turned, outer: vansoncraft_color::Color, depth: f64, out: &mut Out) {
+    let inner = v.ring_r(v.v.height - v.v.wall() * 0.4, v.v.mouth());
+    if inner.b <= 0.2 {
+        return;
+    }
+    let dark = if ctx.look.family == Family::Ink { ctx.look.ink } else { ctx.painter().tone(outer, 0.0, 0.32, ctx.far(v.base)) };
+    let (from, to) = (Point::new(inner.c.x, inner.c.y - inner.b * 0.35), Point::new(inner.c.x, inner.c.y + inner.b * 0.80));
+    let mut unit = Unit::new(format!("{}.neck", t.id), "Dark of the neck, over the stems", Plane::Subject, depth - 1.05);
+    let shape = curve::ring(&inner.arc(0.0, std::f64::consts::TAU * 47.0 / 48.0, 47));
+    unit.add("dark", "Dark of the neck", Role::Tone, shape, Fill::Linear { from, to, stops: vec![(0.0, dark, 0.0), (1.0, dark, 1.0)] });
+    out.units.push(unit);
 }
 
 /// The foot sits: a dark line of contact under it, tightest where it touches.
