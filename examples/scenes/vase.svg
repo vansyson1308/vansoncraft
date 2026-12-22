@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="1200" data-vc-units="points" viewBox="0 0 1000 1200">
   <defs>
+    <clipPath id="clip-path-1">
+      <path d="M0 0 L1000 0 L1000 1200 L0 1200 Z"/>
+    </clipPath>
     <linearGradient id="linear-gradient-1" x1="0" y1="300" x2="1000" y2="840" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#aa927a"/>
       <stop offset="0.55" stop-color="#927f6d"/>
@@ -29,7 +32,7 @@
   <title>Untitled-2</title>
   <g id="Layer_1" data-name="Layer 1">
   </g>
-  <g id="Scene">
+  <g id="Scene" clip-path="url(#clip-path-1)">
     <g id="Distance">
       <g id="Wall" data-art="wall">
         <rect id="Wall-2" data-name="Wall" x="0" y="0" width="1000" height="1200" fill="url(#linear-gradient-1)"/>

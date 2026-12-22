@@ -93,6 +93,8 @@ words → scene → placing → construction → light and shadow → shapes →
 - What counts as changed by hand: a shape, a look, a lock, a name, a mask, a note, a move to another layer, a deletion.
   It is remembered while the thing is out of the picture, so taking a flower away and bringing it back finds it as it
   was left. A locked layer protects everything on it. `art.resolve` with `redraw` is the way to give a part back.
+- What runs over the edge of the picture is hidden by an ordinary clipping path on the scene's layer, first in it and
+  named "Page". Release it like any other to see, or print, beyond the edge.
 - `crates/engine/src/cmd/art.rs` is the command layer: one undo step each, bounded pictures in replies.
 
 ## Vietnamese
@@ -109,6 +111,22 @@ These are understood by `scene_help {problem}` and tested:
 | Cho bức tranh bớt hoàn hảo và gần gũi hơn. | natural variation, not roughness |
 | Đơn giản hóa nhưng đừng làm mất cảm xúc. | less detail away from the focus |
 | Đừng sửa những phần tôi vừa tự vẽ. | what is yours is listed and protected |
+
+## Cost
+
+Measured 2026-12-22 over MCP with a development build on an idle four-core cloud machine, no graphics card. A release
+build was not measured.
+
+| Scene | Draw | Draw and send the picture | Critique | Reply (characters, picture aside) |
+|---|---|---|---|---|
+| a mark | 6 ms | 0.3 s | 0.2 s | 700 |
+| a chair | 0.06 s | 0.3 s | 0.2 s | 850 |
+| the vase, about 550 shapes | 0.27 s | 0.5 s | 0.3 s | 1,200 |
+| two people under an umbrella | 0.4 s | 0.6 s | 0.4 s | 1,500 |
+| an old tree on a coast | 1.3 s | 1.6 s | 0.8 s | 1,000 |
+
+Changing one flower of the vase takes 0.8 to 1 s (the scene is worked out before and after, to say what follows from the
+change), another light 0.7 s, about 1.1 s with the before and after picture.
 
 ## What it can't do
 

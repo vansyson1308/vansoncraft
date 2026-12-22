@@ -16,8 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
+use vansoncraft_color::Paint;
+use vansoncraft_doc::appearance::Appearance;
 use vansoncraft_doc::{Document, Node, NodeId, NodeKind};
-use vansoncraft_geom::{Affine, PathData, Point, Vec2};
+use vansoncraft_geom::{Affine, PathData, Point, Rect, Shape, Vec2};
 
 use crate::Error;
 use crate::chance::{FNV_START, fnv};
@@ -47,6 +49,23 @@ struct Laid {
     at: (f64, f64),
 }
 
+impl Laid {
+    fn to_json(self) -> Value {
+        json!([self.id, hex(self.shape), hex(self.look), hex(self.rest), hex(self.form), self.at.0, self.at.1])
+    }
+    fn from_json(p: &Value) -> Option<Self> {
+        let print = |i: usize| unhex(p.get(i)?);
+        Some(Self {
+            id: p.get(0)?.as_u64()?,
+            shape: print(1)?,
+            look: print(2)?,
+            rest: print(3)?,
+            form: print(4)?,
+            at: (number(p.get(5))?, number(p.get(6))?),
+        })
+    }
+}
+
 /// One unit as laid down.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Group {
@@ -74,6 +93,8 @@ pub struct Kept {
     pub scene: Value,
     pub view: Option<View>,
     root: u64,
+    /// The clipping path that hides what runs over the edge of the picture.
+    page: Option<Laid>,
     planes: BTreeMap<String, u64>,
     units: BTreeMap<String, Group>,
     order: Vec<String>,
@@ -99,17 +120,16 @@ pub struct Report {
 fn hex(v: u64) -> Value {
     Value::String(format!("{v:016x}"))
 }
+fn number(v: Option<&Value>) -> Option<f64> {
+    v.and_then(Value::as_f64).filter(|n| n.abs() < FAR)
+}
 fn unhex(v: &Value) -> Option<u64> {
     u64::from_str_radix(v.as_str()?, 16).ok()
 }
 
 impl Group {
     fn to_json(&self) -> Value {
-        let pieces: Map<String, Value> = self
-            .pieces
-            .iter()
-            .map(|(k, p)| (k.clone(), json!([p.id, hex(p.shape), hex(p.look), hex(p.rest), hex(p.form), p.at.0, p.at.1])))
-            .collect();
+        let pieces: Map<String, Value> = self.pieces.iter().map(|(k, p)| (k.clone(), p.to_json())).collect();
         let mut m = Map::new();
         m.insert("id".into(), self.id.into());
         m.insert("pieces".into(), pieces.into());
@@ -138,18 +158,6 @@ impl Group {
         let words = |k: &str| {
             v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()).unwrap_or_default()
         };
-        let number = |v: Option<&Value>| v.and_then(Value::as_f64).filter(|n| n.abs() < FAR);
-        let piece = |p: &Value| {
-            let print = |i: usize| unhex(p.get(i)?);
-            Some(Laid {
-                id: p.get(0)?.as_u64()?,
-                shape: print(1)?,
-                look: print(2)?,
-                rest: print(3)?,
-                form: print(4)?,
-                at: (number(p.get(5))?, number(p.get(6))?),
-            })
-        };
         let moved = |i: usize| number(v.get("moved").and_then(|m| m.get(i))).unwrap_or(0.0);
         Some(Self {
             id: v.get("id")?.as_u64()?,
@@ -158,7 +166,7 @@ impl Group {
             away: v.get("away").and_then(Value::as_bool).unwrap_or(false),
             moved: (moved(0), moved(1)),
             order: words("order"),
-            pieces: v.get("pieces")?.as_object()?.iter().filter_map(|(k, p)| Some((k.clone(), piece(p)?))).collect(),
+            pieces: v.get("pieces")?.as_object()?.iter().filter_map(|(k, p)| Some((k.clone(), Laid::from_json(p)?))).collect(),
             dropped: words("dropped").into_iter().collect(),
             strays: words("strays").into_iter().collect(),
         })
@@ -172,6 +180,7 @@ impl Kept {
             "view": self.view.map(|v| v.to_json()),
             "root": self.root,
             "planes": self.planes,
+            "page": self.page.map(Laid::to_json),
             "units": self.units.iter().map(|(k, g)| (k.clone(), g.to_json())).collect::<Map<_, _>>(),
             "order": self.order,
             "log": self.log,
@@ -183,6 +192,7 @@ impl Kept {
             view: v.get("view").and_then(View::from_json),
             root: v.get("root")?.as_u64()?,
             planes: v.get("planes")?.as_object()?.iter().filter_map(|(k, n)| Some((k.clone(), n.as_u64()?))).collect(),
+            page: v.get("page").and_then(Laid::from_json),
             units: v.get("units")?.as_object()?.iter().filter_map(|(k, g)| Some((k.clone(), Group::from_json(g)?))).collect(),
             order: v
                 .get("order")
@@ -195,6 +205,7 @@ impl Kept {
     /// No object stands for two things: of a record that says so, the first counts.
     fn untangled(mut self) -> Self {
         let mut seen = BTreeSet::from([self.root]);
+        self.page = self.page.filter(|l| seen.insert(l.id));
         self.planes.retain(|_, id| seen.insert(*id));
         for g in self.units.values_mut() {
             if g.id != 0 && !seen.insert(g.id) {
@@ -400,6 +411,7 @@ pub fn put(doc: &mut Document, name: &str, scene: &Scene, reframe: bool) -> Resu
         view: None,
         root: 0,
         planes: BTreeMap::new(),
+        page: None,
         units: BTreeMap::new(),
         order: vec![],
         log: vec![],
@@ -409,6 +421,7 @@ pub fn put(doc: &mut Document, name: &str, scene: &Scene, reframe: bool) -> Resu
         let id = doc.add_layer(Some(&scene.title));
         kept.root = id.0;
         kept.planes.clear();
+        kept.page = None;
         kept.units.clear();
         kept.order.clear();
     }
@@ -423,6 +436,7 @@ pub fn put(doc: &mut Document, name: &str, scene: &Scene, reframe: bool) -> Resu
         unit(doc, scene, &mut kept, u, place, &mut report)?;
     }
     order(doc, &mut kept, &drawn);
+    crop(doc, scene, &mut kept, &drawn, place);
     // Planes with nothing left in them go, unless someone has put something there.
     let root = NodeId(kept.root);
     let empty: Vec<String> = kept
@@ -441,6 +455,51 @@ pub fn put(doc: &mut Document, name: &str, scene: &Scene, reframe: bool) -> Resu
     kept.view = Some(drawn.view);
     write(doc, name, &kept);
     Ok(report)
+}
+
+/// Hide what runs over the edge of the picture (a table goes on, a window is cut by the frame) with
+/// an ordinary clipping path on the scene's layer. Nothing that needs none gets one.
+fn crop(doc: &mut Document, scene: &Scene, kept: &mut Kept, drawn: &Drawn, place: (f64, f64)) {
+    let root = NodeId(kept.root);
+    if is_locked(doc, kept.root) {
+        return;
+    }
+    let page = Rect::from_origin_size(scene.at, (scene.width, scene.height));
+    let mut n =
+        Node::path(NodeId(0), vansoncraft_geom::shapes::rectangle(page + Vec2::from(place)), Appearance::basic(Paint::None, Paint::None, 0.0));
+    n.name = Some("Page".into());
+    if let NodeKind::Path { clipping, .. } = &mut n.kind {
+        *clipping = true;
+    }
+    let want = laid(&n);
+    if let Some(l) = kept.page {
+        // Another size: the frame follows, unless someone reshaped it or took it away.
+        if want.form != l.form
+            && let Some(old) = doc.node_mut(NodeId(l.id)).filter(|o| form_print(o) == l.form && rest_print(o) == l.rest)
+        {
+            old.kind = n.kind;
+            kept.page = Some(Laid { id: l.id, ..want });
+        }
+        return;
+    }
+    let over = page.inflate(1.0, 1.0);
+    let runs_over = drawn.units.iter().flat_map(|u| &u.pieces).any(|p| {
+        let b = p.path.to_bezpath().bounding_box();
+        b.x0 < over.x0 || b.y0 < over.y0 || b.x1 > over.x1 || b.y1 > over.y1
+    });
+    // Art someone put straight on the layer isn't to be hidden.
+    let only_ours = doc.node(root).and_then(Node::children).is_some_and(|c| c.iter().all(|k| kept.planes.values().any(|p| *p == k.id.0)));
+    if !runs_over || !only_ours || doc.node(root).is_none_or(Node::clips) {
+        return;
+    }
+    n.id = doc.alloc_id();
+    let id = n.id;
+    if doc.insert(Some(root), 0, n).is_ok() {
+        if let Some(layer) = doc.node_mut(root) {
+            layer.set_clips(true);
+        }
+        kept.page = Some(Laid { id: id.0, ..want });
+    }
 }
 
 /// Whether the camera would be the same: a change to a thing leaves the picture's framing alone.
@@ -538,7 +597,8 @@ fn plane_layer(doc: &mut Document, kept: &mut Kept, plane: Plane) -> Result<Node
         .filter(|(parent, _, _)| *parent == Some(root))
         .map(|(_, i, _)| i + 1)
         .max()
-        .unwrap_or(0);
+        // The clipping path stays the first.
+        .unwrap_or_else(|| usize::from(doc.node(root).is_some_and(Node::clips)));
     doc.insert(Some(root), at, n).map_err(|e| Error::Scene(format!("the scene's layer can't take new art: {e}")))?;
     kept.planes.insert(name.to_string(), id.0);
     Ok(id)
@@ -677,7 +737,7 @@ fn place_for(doc: &Document, g: &Group, u: &Unit, key: &str) -> usize {
         .map(|(_, i, _)| i + 1)
         .last()
         // Someone's clipping path stays the first.
-        .unwrap_or_else(|| usize::from(doc.node(NodeId(g.id)).is_some_and(|n| matches!(n.kind, NodeKind::Group { clip: true, .. }))))
+        .unwrap_or_else(|| usize::from(doc.node(NodeId(g.id)).is_some_and(Node::clips)))
 }
 
 /// Put the engine's children of `parent` in the order `want`, unless someone has reordered them
@@ -1020,6 +1080,31 @@ mod tests {
     }
 
     #[test]
+    fn what_runs_over_the_edge_is_hidden_by_a_path_that_can_be_taken_away() {
+        let (mut d, s) = drawn();
+        let root = read(&d, "scene").unwrap().root();
+        let page = |d: &Document| read(d, "scene").unwrap().page.map(|l| NodeId(l.id));
+        let frame = |d: &Document| d.node(page(d).unwrap()).unwrap().geometric_bounds().unwrap();
+        assert!(d.node(root).unwrap().clips() && d.node(root).unwrap().children().unwrap()[0].id == page(&d).unwrap());
+        assert_eq!(frame(&d), Rect::new(0.0, 0.0, 400.0, 480.0));
+        // It follows the picture's size.
+        let wide = change(&s, json!({"size": [600, 480]}));
+        put(&mut d, "scene", &wide, false).unwrap();
+        assert_eq!(frame(&d), Rect::new(0.0, 0.0, 600.0, 480.0));
+        assert_eq!(d.node(root).unwrap().children().unwrap()[0].id, page(&d).unwrap());
+        // Taken away, it stays away.
+        d.remove(page(&d).unwrap()).unwrap();
+        d.node_mut(root).unwrap().set_clips(false);
+        put(&mut d, "scene", &s, false).unwrap();
+        assert!(!d.node(root).unwrap().clips());
+        // A mark that keeps inside its page has none.
+        let mut d = Document::new(400.0, 480.0);
+        let s = Scene::new(&json!({"size": [400, 480], "things": [{"kind": "mark", "idea": "orbit"}]})).unwrap();
+        put(&mut d, "scene", &s, false).unwrap();
+        assert!(!d.node(read(&d, "scene").unwrap().root()).unwrap().clips() && page(&d).is_none());
+    }
+
+    #[test]
     fn new_things_come_where_the_picture_was_moved_to() {
         let (mut d, s) = drawn();
         let was = left(&d, "flowers.1");
@@ -1083,6 +1168,12 @@ mod tests {
         twist(&|_, r, _, layer| r["units"]["vase"]["id"] = layer.0.into());
         twist(&|_, r, _, layer| r["units"]["flowers.1"]["id"] = layer.0.into());
         twist(&|_, r, art, _| r["root"] = art.0.into());
+        twist(&|_, r, art, _| r["page"][0] = art.0.into());
+        twist(&|_, r, _, layer| r["page"][0] = layer.0.into());
+        twist(&|_, r, _, layer| {
+            r["root"] = layer.0.into();
+            r["page"] = Value::Null;
+        });
         twist(&|_, r, _, _| {
             let p = r["units"]["flowers.1"]["pieces"].as_object_mut().unwrap();
             let first = p.values().next().cloned().unwrap();

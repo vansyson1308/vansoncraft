@@ -7,7 +7,7 @@ use vansoncraft_geom::{Point, Shape as _};
 
 use crate::Error;
 use crate::compile::{Drawn, View, compile};
-use crate::paint::Role;
+use crate::paint::{Piece, Role};
 use crate::scene::Scene;
 use crate::spec;
 
@@ -36,10 +36,13 @@ fn members(d: &Drawn, thing: &str) -> Vec<Seen> {
         if id != thing || n.is_empty() || !n.chars().all(|c| c.is_ascii_digit()) {
             continue;
         }
-        let area = u.pieces.iter().filter(|p| p.role == Role::Mass).map(|p| crate::paint::area(&p.path)).sum();
-        // The end of its line of action is where a flower's head is.
-        let end = d.gesture.iter().find(|(k, _)| *k == u.key).and_then(|(_, l)| l.last().copied());
-        let Some(at) = end.or_else(|| u.pieces.first().map(|p| p.path.to_bezpath().bounding_box().center())) else { continue };
+        // What anyone calls the flower is its head. (A nodding one's stem ends behind it.)
+        let mass = || u.pieces.iter().filter(|p| p.role == Role::Mass);
+        let green = |p: &&Piece| p.key.starts_with("stem") || p.key.starts_with("leaf");
+        let head: Vec<&Piece> = if mass().any(|p| !green(&p)) { mass().filter(|p| !green(p)).collect() } else { mass().collect() };
+        let area = head.iter().map(|p| crate::paint::area(&p.path)).sum();
+        let Some(all) = head.iter().map(|p| p.path.to_bezpath().bounding_box()).reduce(|a, b| a.union(b)) else { continue };
+        let at = all.center();
         out.insert(n, Seen { n: n.to_string(), at, area });
     }
     out.into_values().collect()
@@ -131,5 +134,17 @@ mod tests {
         assert_eq!(r["flowers.count"], 6);
         let e = resolve(&s, None, json!({"flowers.leftmots.age": 1}).as_object().unwrap()).unwrap_err().to_string();
         assert!(e.contains("leftmost"), "{e}");
+    }
+
+    /// A big nodding poppy reaches farthest to the left, though its stem ends behind it, further in
+    /// than a small flower's.
+    #[test]
+    fn the_flower_on_the_left_is_the_one_whose_head_is() {
+        let s = json!({"size": [1000, 1200], "seed": 3, "light": "lateAfternoon", "things": ["window", "table", {"kind": "vase", "on": "table"},
+            {"id": "flowers", "kind": "bouquet", "in": "vase", "count": 8},
+            {"kind": "petals", "on": "table", "near": "vase", "side": "front", "gap": 3, "count": 2}]});
+        let s = Scene::new(&s).unwrap();
+        let (_, meant) = resolve(&s, None, json!({"flowers.leftmost.age": 1}).as_object().unwrap()).unwrap();
+        assert_eq!(meant["flowers.leftmost"], "flowers.1");
     }
 }
