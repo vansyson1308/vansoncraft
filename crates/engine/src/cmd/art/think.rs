@@ -28,7 +28,7 @@ fn example(k: &Kind) -> Value {
         "bag" => json!({"things": [{"kind": "child", "id": "child", "holds": "bag", "pose": "walk"}, {"kind": "bag", "size": 80}]}),
         "mark" => json!({"things": [{"kind": "mark", "idea": "orbit"}], "style": "minimal"}),
         "solid" => json!({"things": [{"kind": "solid", "id": "piano", "shape": "box", "width": 150, "height": 110, "depth": 60, "stands": "piano"}]}),
-        "cat" => json!({"things": ["land", {"kind": "cat", "looksAt": "boat"}, {"kind": "boat", "near": "cat", "gap": 60}]}),
+        "cat" => json!({"things": ["land", {"kind": "cat", "pose": "crouch", "looksAt": "boat"}, {"kind": "boat", "near": "cat", "gap": 60}]}),
         id => json!({"things": [id]}),
     }
 }

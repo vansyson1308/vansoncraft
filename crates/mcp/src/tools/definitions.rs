@@ -149,7 +149,8 @@ pub fn tool_definitions() -> Vec<Value> {
 /// The tools that draw from intentions: `art.draw`, `art.revise` and the queries round them. Their
 /// arguments are the commands' own params, checked by the engine.
 fn scene_tools() -> Vec<Value> {
-    let words = |of: &[&str], what: &str| json!({"description": what, "anyOf": [{"type": "string", "enum": of}, {"type": "object"}]});
+    // Not an `enum`: "sunset" and "buổi chiều" are understood too, and a strict client would refuse them.
+    let words = |of: &[&str], what: &str| json!({"description": format!("{what}. Words: {}", of.join(", ")), "anyOf": [{"type": "string", "examples": of}, {"type": "object"}]});
     let kinds: Vec<&str> = vec![
         "vase", "bouquet", "petals", "table", "wall", "window", "door", "bench", "chair", "robot", "person", "child", "man", "woman", "cat", "boat",
         "umbrella", "bag", "tree", "land", "rain", "solid", "mark",

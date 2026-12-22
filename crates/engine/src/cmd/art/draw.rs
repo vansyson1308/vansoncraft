@@ -243,9 +243,16 @@ impl Causes {
         Self { own, whole, tied }
     }
     fn of(&self, unit: &str) -> String {
-        let thing = unit.split('.').next().unwrap_or(unit);
-        if let Some(p) = self.own.get(thing) {
-            return format!("asked: {}", p.join(", "));
+        let (thing, member) = unit.split_once('.').unwrap_or((unit, ""));
+        // "flowers.1.age" was asked of the first flower, not of the second.
+        let member_of = |s: &str| s.split('.').next().filter(|m| m.parse::<u32>().is_ok()).map(str::to_string);
+        let mine = |p: &&String| {
+            let rest = p.strip_prefix("things.").unwrap_or(p).split_once('.').map_or("", |(_, r)| r);
+            member_of(rest).is_none_or(|m| member_of(member).is_none_or(|u| u == m))
+        };
+        let asked: Vec<&str> = self.own.get(thing).into_iter().flatten().filter(mine).map(String::as_str).collect();
+        if !asked.is_empty() {
+            return format!("asked: {}", asked.join(", "));
         }
         if let Some(w) = self.whole.iter().find(|w| !matches!(w.as_str(), "brief" | "title" | "protect")) {
             return format!("follows: the {w} changed");
@@ -428,7 +435,12 @@ fn after_revising(name: &str, old: &BTreeMap<String, u8>, new: &BTreeMap<String,
         v.push(json!({"advice": "this revision made measured problems worse: look at the picture, and go back unless you see that it was worth it"}));
         v.push(back);
     } else if bad(new) == 0 {
-        v.push(json!({"advice": "nothing measured is wrong any more: stop unless someone looking at it asks for something"}));
+        let left = if new.is_empty() {
+            "nothing measured is wrong any more"
+        } else {
+            "nothing measured is seriously wrong; art.critique names what is left"
+        };
+        v.push(json!({"advice": format!("{left}: stop unless someone looking at it asks for something")}));
     } else if n >= 8 {
         v.push(json!({"advice": "eight revisions: show it to the person it is for before going on"}));
     } else {

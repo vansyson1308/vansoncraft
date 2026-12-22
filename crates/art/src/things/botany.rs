@@ -32,6 +32,8 @@ pub struct Bloom {
     length: f64,
     pub size: f64,
     color: Option<Color>,
+    /// Half the opening it comes out of (cm).
+    mouth: f64,
     /// The stem from the rim to the head.
     pub stem: Vec<V3>,
     /// Where the head's face points.
@@ -81,7 +83,9 @@ fn heft(species: &str) -> f64 {
 /// Everything the bouquet needs to know of where it stands.
 struct Stand {
     mouth: V3,
+    /// How far from its middle the stems come out.
     radius: f64,
+    mouth_radius: f64,
     toward: V3,
     right: V3,
     light: V3,
@@ -97,7 +101,9 @@ fn stand(scene: &Scene, t: &Thing, placed: &std::collections::BTreeMap<String, P
     let toward = v3(0.0, 0.0, 1.0).turned(UP, az);
     Some(Stand {
         mouth: at.at + UP * (ves.height - 0.2),
-        radius: ves.mouth(),
+        // In a wide bowl the stems are gathered in the middle: they don't line its edge.
+        radius: ves.mouth().min(3.0 + 0.12 * t.num("count")),
+        mouth_radius: ves.mouth(),
         toward,
         right: RIGHT.turned(UP, az),
         light: light_dir(l.azimuth, l.elevation),
@@ -201,6 +207,7 @@ pub fn arrange(scene: &Scene, t: &Thing, placed: &std::collections::BTreeMap<Str
                 length,
                 size,
                 color: None,
+                mouth: s.mouth_radius,
                 stem: vec![],
                 axis: UP,
             }
@@ -287,7 +294,7 @@ fn part(blooms: &mut [Bloom], s: &Stand, sways: &[f64]) {
 pub fn draw(ctx: &Ctx, t: &Thing, out: &mut Out) {
     let blooms = arrange(ctx.scene, t, ctx.placed);
     let vase = t.said("in").and_then(|i| ctx.scene.thing(i)).or_else(|| ctx.scene.first("vase"));
-    let vase_depth = vase.map_or(ctx.subject_depth, |v| ctx.depth(ctx.at(&v.id).at));
+    let vase_depth = vase.map_or(ctx.subject_depth, |v| vessel::depth(ctx, v));
     for b in &blooms {
         let key = format!("{}.{}", t.id, b.n);
         // Within the bunch, in front of the vase it stands in: ordered by its head.
@@ -392,15 +399,19 @@ fn along(stem: &[V3], s: f64) -> Option<(V3, V3)> {
 }
 
 /// The stem goes on down into the dark of the neck: what shows of that lies inside the mouth.
-fn foot_of(b: &Bloom) -> Vec<V3> {
+///
+/// From above we look further down into a wide vessel, and see more of it.
+fn foot_of(ctx: &Ctx, b: &Bloom) -> Vec<V3> {
     let (Some(a), Some(n)) = (b.stem.first(), b.stem.get(1)) else { return b.stem.clone() };
     let d = (*a - *n).unit();
-    [*a + d * 0.9, *a + d * 0.45].into_iter().chain(b.stem.iter().copied()).collect()
+    let steep = ctx.cam.view_dir(*a).y.clamp(0.0, 0.8);
+    let deep = (b.mouth * 0.75 * steep / (1.0 - steep * steep).sqrt()).clamp(0.9, 9.0);
+    [*a + d * deep, *a + d * (deep * 0.5)].into_iter().chain(b.stem.iter().copied()).collect()
 }
 
 fn stem(ctx: &Ctx, b: &Bloom, color: Color, open: f64, unit: &mut Unit) {
     let p = ctx.painter();
-    let pts = ctx.seen(&foot_of(b));
+    let pts = ctx.seen(&foot_of(ctx, b));
     let mid = along(&b.stem, 0.5).map_or(b.head(), |q| q.0);
     let k = ctx.cam.scale_at(mid);
     let r = 0.19 * b.size.sqrt() * if b.species == "grass" { 0.55 } else { 1.0 };

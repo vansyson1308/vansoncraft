@@ -1343,8 +1343,10 @@ fn head(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
     } else {
         hair
     };
-    let hair_color =
-        if t.word("build") == "elder" { tone::mix(ctx.palette.role("hair"), ctx.palette.role("paper"), 0.72) } else { ctx.palette.role("hair") };
+    let hair_color = match t.word("build") {
+        "elder" if t.said("hairColor").is_none() => tone::mix(ctx.palette.role("hair"), ctx.palette.role("paper"), 0.72),
+        _ => ctx.role(t, "hairColor", "hair"),
+    };
     // The mass behind the face; from behind, it is what there is to see.
     let mass = |u: &mut Unit| {
         let low = if hair == "bob" { 0.16 } else { -0.02 };

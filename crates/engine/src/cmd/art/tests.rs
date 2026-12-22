@@ -121,6 +121,30 @@ fn hope_changes_the_robot_and_leaves_the_bench_alone() {
     assert!(c.iter().filter(|(k, _)| k.starts_with("robot.")).all(|(_, w)| w.as_str().unwrap().starts_with("asked")), "{r}");
 }
 
+/// The sun chose where the window goes; evening doesn't carry it out of the room.
+#[test]
+fn another_hour_leaves_the_window_where_it_is() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "art.draw",
+        json!({"size": [600, 500], "light": "morning", "look": false, "things": ["wall", "window", "chair", {"kind": "woman", "on": "chair", "age": "old"}]}),
+    );
+    let at = |s: &Session| {
+        let d = doc(s);
+        let mut b = None;
+        d.walk(|n| {
+            if b.is_none() && n.name.as_deref().is_some_and(|n| n.starts_with("Window")) {
+                b = n.geometric_bounds();
+            }
+        });
+        b.expect("a window").center()
+    };
+    let was = at(&s);
+    run(&mut s, "art.revise", json!({"changes": {"light": "evening"}, "look": false}));
+    assert!((at(&s) - was).hypot() < 25.0, "{was:?} {:?}", at(&s));
+}
+
 #[test]
 fn what_a_person_changed_stays_theirs_until_they_say_otherwise() {
     let mut s = Session::new();
@@ -315,7 +339,8 @@ fn every_brief_draws_whole_and_exports_as_vectors() {
 fn a_new_pose_keeps_the_character() {
     let mut s = Session::new();
     run(&mut s, "art.draw", json!({"size": [400, 500], "look": false, "things": ["land", {"kind": "child", "id": "kid"}]}));
-    let names = |s: &Session| -> std::collections::BTreeSet<String> { groups(&doc(s)).values().map(|v| v.0.clone()).filter(|n| !n.is_empty()).collect() };
+    let names =
+        |s: &Session| -> std::collections::BTreeSet<String> { groups(&doc(s)).values().map(|v| v.0.clone()).filter(|n| !n.is_empty()).collect() };
     let was = names(&s);
     for pose in ["walk", "run", "crouch"] {
         let r = run(&mut s, "art.revise", json!({"changes": {"kid.pose": pose}, "look": false}));

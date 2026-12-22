@@ -364,6 +364,37 @@ Generated-in-code art is original and has no file to list. This covers the defau
 | `examples/speed/mass-study.png` | vansyson1308 (VansonCraft) | PNG export of the mass study | MIT OR Apache-2.0 |  |
 | `examples/speed/line-study-construction.png` | vansyson1308 (VansonCraft) | Render of the line study with its construction layer shown (`render_preview {showTemplates}`) | MIT OR Apache-2.0 |  |
 | `examples/speed/README.md` | vansyson1308 (VansonCraft) | Description of the Speed examples | MIT OR Apache-2.0 |  |
+| `examples/scenes/README.md` | vansyson1308 (VansonCraft) | Original text about the pictures in this folder | MIT OR Apache-2.0 |  |
+| `examples/scenes/briefs.json` | vansyson1308 (VansonCraft) | Scenes of the briefs, written for VansonCraft; drawn by a test | MIT OR Apache-2.0 |  |
+| `examples/scenes/cat.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/chair.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/door.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/few-words.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/heavy-bag.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/mark-orbit.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/mark-orbit.svg` | vansyson1308 (VansonCraft) | SVG export of the drawing of the same name, made as above | MIT OR Apache-2.0 |  |
+| `examples/scenes/poses.png` | vansyson1308 (VansonCraft) | PNG exports of scenes drawn by VansonCraft, side by side | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot-boat.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot-gestures.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot-hopeful.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot-morning.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot-simpler.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot-stages.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot.svg` | vansyson1308 (VansonCraft) | SVG export of the drawing of the same name, made as above | MIT OR Apache-2.0 |  |
+| `examples/scenes/robot.vansoncraft` | vansyson1308 (VansonCraft) | Original artwork drawn by VansonCraft (`art.draw`, `art.revise`) through its MCP server | MIT OR Apache-2.0 |  |
+| `examples/scenes/styles.png` | vansyson1308 (VansonCraft) | PNG exports of scenes drawn by VansonCraft, side by side | MIT OR Apache-2.0 |  |
+| `examples/scenes/umbrella.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase-changed-by-hand.png` | vansyson1308 (VansonCraft) | PNG exports of scenes drawn by VansonCraft, side by side | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase-compositions.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase-left-flower.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase-palettes.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase-stages.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase-variants.png` | vansyson1308 (VansonCraft) | PNG exports of scenes drawn by VansonCraft, side by side | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase.svg` | vansyson1308 (VansonCraft) | SVG export of the drawing of the same name, made as above | MIT OR Apache-2.0 |  |
+| `examples/scenes/vase.vansoncraft` | vansyson1308 (VansonCraft) | Original artwork drawn by VansonCraft (`art.draw`, `art.revise`) through its MCP server | MIT OR Apache-2.0 |  |
+| `examples/scenes/wind-tree.png` | vansyson1308 (VansonCraft) | PNG of a scene drawn by VansonCraft (`art.draw`, `art.revise`, `art.look`, `art.explore`) | MIT OR Apache-2.0 |  |
 | `docs/images/shot-1-neon.png` | vansyson1308 (VansonCraft) | Screenshot of VansonCraft itself (VansonCraft/Lucide UI icons only), taken 2026-11-12, editing `examples/neon-drive.vansoncraft` | MIT OR Apache-2.0 |  |
 | `docs/images/shot-2-ribbons.png` | vansyson1308 (VansonCraft) | Screenshot of VansonCraft itself, taken 2026-11-12, editing `examples/ribbons.vansoncraft` | MIT OR Apache-2.0 |  |
 | `docs/images/shot-3-sheet.png` | vansyson1308 (VansonCraft) | Screenshot of VansonCraft itself, taken 2026-11-12, editing `examples/feature-sheet.vansoncraft` | MIT OR Apache-2.0 |  |

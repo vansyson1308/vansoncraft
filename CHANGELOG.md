@@ -8,6 +8,15 @@ What changed in each VansonCraft release, newest first. Releases and their files
 
 ### Added
 
+- **Pictures from words.** Say what is in a picture and how it relates, and VansonCraft works out construction,
+  balance, contact, light and shadow and draws it as ordinary editable shapes. Then change one thing in words: only that
+  is redrawn, and shapes you changed by hand stay yours. Eleven commands (`art.draw`, `art.revise`, `art.explore`,
+  `art.look`, `art.critique`, `art.advise`, `art.capabilities`, `art.status`, `art.resolve`, `art.construct`,
+  `art.stroke`) in the app, the CLI and MCP, and three MCP tools, `draw_scene`, `revise_scene` and `scene_help`. Problems
+  can be put in English or Vietnamese. What it draws, how, and what it can't: `docs/art/README.md`; pictures:
+  `examples/scenes`.
+- **`study.hatch {bend}`** bows hatching lines so that they run round a form.
+
 - **What to do about an error: `hint` and `related`.** A failed MCP call keeps its error text and its notes, and gains a
   last text block, a JSON object `{hint, related?}`, when there is something to add (`docs/mcp.md` › What to do about
   an error):

@@ -328,7 +328,7 @@ pub fn draw(ctx: &Ctx, t: &Thing, out: &mut Out) {
     let v = Turned::new(ctx, t);
     let p = ctx.painter();
     let body = v.outline();
-    let depth = ctx.depth(v.base + UP * (v.v.height * 0.5));
+    let depth = depth(ctx, t);
     let mut unit = Unit::new(t.id.clone(), title(t), Plane::Subject, depth);
     let far = ctx.far(v.base);
     let clay = ctx.role(t, "clay", "vessel");
@@ -647,6 +647,11 @@ fn contour(ctx: &Ctx, v: &Turned, glaze: vansoncraft_color::Color, unit: &mut Un
     }
     let foot = v.ring(0.0);
     p.pen(unit, "footLine", "Line under the foot", &foot.arc(1.45, -1.45, 30), c, pen * (0.8 + 1.4 * line));
+}
+
+/// Where a vessel comes in the order of things: what stands in it goes by the same measure.
+pub fn depth(ctx: &Ctx, t: &Thing) -> f64 {
+    ctx.depth(ctx.at(&t.id).at + UP * (t.num("height") * 0.5))
 }
 
 /// The dark of the neck closes over the stems: they go down into it, they don't end on it.

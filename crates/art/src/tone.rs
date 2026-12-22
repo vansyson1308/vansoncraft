@@ -318,7 +318,7 @@ const PALETTES: &[(&str, &str, [&str; 22])] = &[
         "harbour",
         "blue-greys and wet stone with one warm light: rain, evening, distance",
         [
-            "#8fa0ab", "#7e8b94", "#8a7564", "#6d7a84", "#98a1a6", "#8d97a0", "#5f7f8c", "#e6e4dc", "#b5c0c6", "#e0793a", "#e2b04a", "#5e7a6c",
+            "#8fa0ab", "#7e8b94", "#8a7564", "#6d7a84", "#98a1a6", "#c2a88c", "#5f7f8c", "#e6e4dc", "#b5c0c6", "#e0793a", "#e2b04a", "#5e7a6c",
             "#667f6a", "#e2b88c", "#5a656e", "#d3a88c", "#3c3a40", "#fff6e4", "#a5544a", "#ffb04d", "#b8c4cc", "#20272f",
         ],
     ),

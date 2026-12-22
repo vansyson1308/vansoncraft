@@ -55,6 +55,9 @@ pub struct View {
     pub pitch: f64,
     pub parallel: bool,
     pub frame: Frame,
+    /// Where the window that nobody placed was put (its x and y). The sun chose the spot once; when the
+    /// hour changes, the light moves and the window doesn't.
+    pub window: Option<(f64, f64)>,
 }
 
 impl View {
@@ -64,7 +67,7 @@ impl View {
         c
     }
     pub fn to_json(&self) -> Value {
-        json!([
+        let mut v = vec![
             self.target.x,
             self.target.y,
             self.target.z,
@@ -75,12 +78,14 @@ impl View {
             f64::from(u8::from(self.parallel)),
             self.frame.k,
             self.frame.ox,
-            self.frame.oy
-        ])
+            self.frame.oy,
+        ];
+        v.extend(self.window.iter().flat_map(|w| [w.0, w.1]));
+        json!(v)
     }
     pub fn from_json(v: &Value) -> Option<Self> {
         let n: Vec<f64> = v.as_array()?.iter().filter_map(Value::as_f64).filter(|n| n.is_finite()).collect();
-        let [x, y, z, distance, azimuth, height, pitch, parallel, k, ox, oy] = n.as_slice() else { return None };
+        let [x, y, z, distance, azimuth, height, pitch, parallel, k, ox, oy, rest @ ..] = n.as_slice() else { return None };
         (*distance > 0.0 && *k > 0.0).then(|| Self {
             target: v3(*x, *y, *z),
             distance: *distance,
@@ -89,6 +94,7 @@ impl View {
             pitch: *pitch,
             parallel: *parallel > 0.5,
             frame: Frame { k: *k, ox: *ox, oy: *oy },
+            window: rest.first().copied().zip(rest.get(1).copied()),
         })
     }
 }
@@ -359,7 +365,9 @@ fn make_room(scene: &Scene, t: &Thing, p: &mut Placed, done: &BTreeMap<String, P
         let far = 1.0 + 0.3 * f64::from(i / 2);
         first.at + v3(step.x * side * far, 0.0, step.z * far)
     });
-    if let Some(s) = spot.into_iter().find(|s| !clash(*s)) {
+    // Best where it covers none of the others as we see it.
+    let hides = |at: V3| there.iter().skip(1).any(|o| (at.x - o.at.x).abs() < (p.half.x + o.half.x) * 0.8);
+    if let Some(s) = spot.clone().find(|s| !clash(*s) && !hides(*s)).or_else(|| spot.clone().find(|s| !clash(*s))) {
         (p.at.x, p.at.z) = (s.x, s.z);
     }
 }
@@ -441,6 +449,7 @@ fn view_from(scene: &Scene, placed: &BTreeMap<String, Placed>, back: f64) -> (Vi
         pitch,
         parallel: c.get("projection").and_then(Value::as_str) == Some("parallel"),
         frame: Frame::default(),
+        window: None,
     };
     let seen = view.camera().line(&pts);
     let Some(b) = bounds(&seen) else { return (view, 1.0) };
@@ -512,8 +521,16 @@ pub fn bounds(pts: &[Point]) -> Option<Rect> {
 
 /// Draw a scene. With `keep`, the camera stays as it was solved before.
 pub fn compile(scene: &Scene, keep: Option<View>) -> Result<Drawn, Error> {
-    let placed = place(scene);
-    let view = keep.unwrap_or_else(|| solve_view(scene, &placed));
+    let mut placed = place(scene);
+    let free = scene.first("window").filter(|w| ["x", "y"].iter().all(|k| w.given(k).is_none()) && w.said("near").is_none());
+    let window = free.and_then(|w| placed.get_mut(&w.id));
+    let settled = window.map(|p| {
+        if let Some((x, y)) = keep.and_then(|v| v.window) {
+            (p.at.x, p.at.y) = (x, y);
+        }
+        (p.at.x, p.at.y)
+    });
+    let view = View { window: settled, ..keep.unwrap_or_else(|| solve_view(scene, &placed)) };
     let cam = view.camera();
     let light = Light::new(&scene.light);
     let palette = Palette::new(&scene.palette);
@@ -748,6 +765,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// From above, a wide bowl's flowers stood behind it: they went by another measure of depth.
+    #[test]
+    fn flowers_stand_in_the_vessel_from_every_height() {
+        for form in ["bowl", "bottle", "round"] {
+            for camera in ["low", "eye", "high", "top"] {
+                let s = Scene::new(&json!({"camera": camera, "things": ["table", {"kind": "vase", "form": form, "on": "table"}, {"kind": "bouquet", "in": "vase", "count": 9}]})).unwrap();
+                let d = compile(&s, None).unwrap();
+                let vase = d.units.iter().position(|u| u.key == "vase").unwrap();
+                assert!(d.units.iter().skip(vase).filter(|u| u.key.starts_with("bouquet.")).count() == 9, "{form} {camera}");
+            }
+        }
+    }
 
     #[test]
     fn things_on_one_table_stand_beside_each_other() {

@@ -351,11 +351,12 @@ impl Scene {
     pub fn choose(&mut self) {
         // A tree with nothing said about where it is stands outdoors.
         let has = |k: &str| self.first(k).is_some();
-        if has("tree") && !["land", "wall", "window", "door", "table"].into_iter().any(has) {
-            if let Ok(land) = thing(&json!("land"), &self.things) {
-                self.things.insert(0, land);
-                imply(&mut self.things, &self.light);
-            }
+        if has("tree")
+            && !["land", "wall", "window", "door", "table"].into_iter().any(has)
+            && let Ok(land) = thing(&json!("land"), &self.things)
+        {
+            self.things.insert(0, land);
+            imply(&mut self.things, &self.light);
         }
         for t in &mut self.things {
             for k in ["pose", "along"] {

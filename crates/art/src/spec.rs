@@ -115,6 +115,7 @@ const FIGURE_PARAMS: &[Param] = &[
     p("glow", Holds::Switch(true), "robot: the small light in its chest"),
     p("antenna", Holds::Switch(true), "robot: the bent aerial"),
     word("hair", &["auto", "short", "bob", "bun", "none"], "a person's hair"),
+    p("hairColor", Holds::Color, "colour of the hair; an elder's is pale of itself"),
     word("wears", &["coat", "shirt", "dress"], "a person's clothes"),
     p("color", Holds::Color, "main colour (palette role `body`)"),
     p("color2", Holds::Color, "second colour (palette role `body2`)"),
@@ -196,7 +197,7 @@ pub const KINDS: &[Kind] = &[
         params: &[
             p("floor", Holds::Switch(true), "draw a floor"),
             p("color", Holds::Color, "palette role `wall`"),
-            num("wear", 0.0, 1.0, 0.3, "marks in the plaster"),
+            num("wear", 0.0, 1.0, 0.0, "marks in the plaster"),
         ],
         members: &[],
     },
@@ -269,7 +270,7 @@ pub const KINDS: &[Kind] = &[
         doc: "A cat: crouched to jump, or sitting",
         also: &["mèo", "con mèo"],
         params: &[
-            word("pose", &["crouch", "sit"], "`crouch` gathers the haunches to jump"),
+            word("pose", &["sit", "crouch"], "`crouch` gathers the haunches to jump"),
             num("height", 8.0, 80.0, 25.0, "cm at the shoulder"),
             num("tension", 0.0, 1.0, 0.7, "how far the crouch is wound up"),
             p("faces", Holds::Word(&["right", "left"]), "which way it looks"),
@@ -498,6 +499,8 @@ pub fn unknown<'a>(what: &str, word: &str, of: impl IntoIterator<Item = &'a str>
 
 /// Everyday words, in English and Vietnamese, for the words settings take.
 const SAME: &[(&str, &[&str])] = &[
+    ("elder", &["old", "elderly", "senior", "aged", "grandmother", "grandma", "grandfather", "grandpa", "già", "lớn tuổi", "ông", "bà"]),
+    ("adult", &["grown", "grown-up", "middle-aged", "người lớn", "trưởng thành"]),
     ("defeated", &["sad", "lonely", "depressed", "dejected", "sorrowful", "heartbroken", "melancholy", "buồn", "buồn bã", "cô đơn", "thất vọng"]),
     ("waiting", &["wait", "patient", "longing", "expecting", "đợi", "chờ", "chờ đợi", "đang đợi", "mong chờ"]),
     ("hopeful", &["hope", "expectant", "optimistic", "hy vọng", "hi vọng"]),
@@ -537,7 +540,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("mood", &["feeling", "feels", "emotion", "expression", "cảm xúc", "tâm trạng"]),
     ("pose", &["posture", "action", "doing", "stance", "tư thế", "dáng"]),
     ("color", &["colour", "fill", "màu"]),
-    ("wind", &["bent", "windswept", "windblown", "leaning"]),
+    ("wind", &["bent", "bend", "lean", "windswept", "windblown", "leaning"]),
+    ("build", &["age", "body", "tuổi"]),
     ("age", &["old", "aged", "weathered", "già", "cũ"]),
 ];
 
@@ -608,11 +612,26 @@ pub fn tidy(given: &mut Map<String, Value>, tables: &[&[Param]]) {
             }
             continue;
         };
-        let Some(v) = given.remove(&k) else { continue };
+        let Some(mut v) = given.remove(&k) else { continue };
+        if let (true, Some(years)) = (name == "build", v.as_f64()) {
+            v = if years < 14.0 {
+                "child"
+            } else if years > 62.0 {
+                "elder"
+            } else {
+                "adult"
+            }
+            .into();
+        }
         given.insert(name.into(), v);
         if let Some(side) = side {
             given.insert("side".into(), side.into());
         }
+    }
+    // "Grey" is a colour of hair, not a cut.
+    if let Some(c) = given.get("hair").and_then(Value::as_str).and_then(|w| listed(PAINTS, w)).filter(|_| find("hairColor").is_some()) {
+        given.remove("hair");
+        given.entry("hairColor").or_insert_with(|| c.into());
     }
     let mut moves: Vec<(&str, &str, &str)> = Vec::new();
     for q in tables.iter().flat_map(|t| t.iter()) {
@@ -754,6 +773,8 @@ mod tests {
         };
         use serde_json::json;
         assert_eq!(read("tree", json!({"bent": true})), json!({"wind": 0.7}));
+        assert_eq!(read("figure", json!({"age": "old", "hair": "grey"})), json!({"build": "elder", "hairColor": "#8b8c8a"}));
+        assert_eq!(read("figure", json!({"age": 8})), json!({"build": "child"}));
         assert_eq!(read("umbrella", json!({"color": "Red"})), json!({"color": "#b5382f"}));
         assert_eq!(read("cat", json!({"behind": "tree", "mood": "sitting"})), json!({"near": "tree", "side": "behind", "pose": "sit"}));
         assert_eq!(

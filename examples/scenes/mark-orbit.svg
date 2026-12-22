@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="400" data-vc-units="points" viewBox="0 0 400 400">
+  <title>Untitled-9</title>
+  <g id="Layer_1" data-name="Layer 1">
+  </g>
+  <g id="Scene">
+    <g id="Distance">
+      <g id="Paper" data-art="paper">
+        <rect id="Paper-2" data-name="Paper" x="0" y="0" width="400" height="400" fill="#f0e8d8"/>
+      </g>
+    </g>
+    <g id="Subjects">
+      <g id="Mark" data-art="mark">
+        <path id="Ring" d="M100.05 200 C100.05 144.799 144.799 100.05 200 100.05 C209.149 100.05 218.01 101.279 226.429 103.581 C218.062 111.025 212.233 121.26 210.403 132.825 C207.012 132.304 203.537 132.034 200 132.034 C162.463 132.034 132.034 162.463 132.034 200 C132.034 237.537 162.463 267.966 200 267.966 C237.537 267.966 267.966 237.537 267.966 200 C267.966 196.463 267.696 192.988 267.175 189.597 C278.74 187.767 288.975 181.938 296.419 173.571 C298.721 181.99 299.95 190.851 299.95 200 C299.95 255.201 255.201 299.95 200 299.95 C144.799 299.95 100.05 255.201 100.05 200 Z" fill="#2f2a2b"/>
+        <circle id="Core" cx="200" cy="200" r="16.792" fill="#2f2a2b"/>
+        <circle id="Satellite" cx="259.367" cy="140.633" r="33.583" fill="#c2452d"/>
+      </g>
+    </g>
+  </g>
+</svg>

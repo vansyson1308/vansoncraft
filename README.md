@@ -134,6 +134,28 @@ exposes to agents, and exported by VansonCraft's own renderer. The source files 
 </tr>
 </table>
 
+## Pictures from words
+
+Say what is in a picture and how it relates. VansonCraft works out how the things are built, how they stand, bend and
+take light, and draws ordinary editable shapes. Then change one thing in words, in English or Vietnamese: only that is
+drawn again, and what you changed by hand stays yours. It runs in the app, the CLI and MCP (`draw_scene`,
+`revise_scene`, `scene_help`), with no model or service inside. How it works, a benchmark with small and strong models
+and what it can't draw: [`docs/art/`](docs/art/README.md); pictures and their scenes:
+[`examples/scenes/`](examples/scenes/README.md).
+
+<table>
+<tr>
+<td width="46%" valign="top">
+  <img src="examples/scenes/vase.png" alt="A ceramic vase of wildflowers on a wooden table beside a window in the late afternoon" width="100%">
+  <p align="center"><sub><b>Five things and an hour</b>: wall, window, table, vase, flowers, late afternoon</sub></p>
+</td>
+<td width="54%" valign="top">
+  <img src="examples/scenes/robot.png" alt="A small robot sits alone on a long bench in the rain, holding a paper boat" width="100%">
+  <p align="center"><sub><b>Feeling in the posture</b>: a robot whose mood is <code>waiting</code></sub></p>
+</td>
+</tr>
+</table>
+
 ## Drawing with agents, after Harold Speed
 
 VansonCraft adds a drawing method for agents, grounded in a full reading of Harold Speed's *The

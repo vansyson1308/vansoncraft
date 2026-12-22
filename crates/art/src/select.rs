@@ -62,9 +62,12 @@ fn pick(word: &str, of: &[Seen]) -> Option<String> {
     }
 }
 
+/// Changes with real members in their paths, and what each place-word stood for.
+pub type Meant = (Map<String, Value>, BTreeMap<String, String>);
+
 /// `changes` with every place-word in their paths replaced by the member it means now, and what
 /// each stood for.
-pub fn resolve(scene: &Scene, view: Option<View>, changes: &Map<String, Value>) -> Result<(Map<String, Value>, BTreeMap<String, String>), Error> {
+pub fn resolve(scene: &Scene, view: Option<View>, changes: &Map<String, Value>) -> Result<Meant, Error> {
     let mut out = Map::new();
     let mut meant = BTreeMap::new();
     let mut drawn: Option<Drawn> = None;
