@@ -29,7 +29,7 @@ pub fn ground(ctx: &Ctx) -> PathData {
         );
     }
     let (w, h) = (ctx.scene.width, ctx.scene.height);
-    let y = horizon(ctx).clamp(-h, h);
+    let y = crate::space::between(horizon(ctx), -h, h);
     curve::polygon(&[Point::new(0.0, y.max(0.0)), Point::new(w, y.max(0.0)), Point::new(w, h), Point::new(0.0, h)])
 }
 
@@ -67,7 +67,7 @@ pub fn land(ctx: &Ctx, t: &Thing, out: &mut Out) {
     if ctx.narrative() && ctx.light.dir.dot(ctx.cam.toward()) < -0.05 && ctx.light.elevation < 35.0 && ctx.light.contrast() > 1.0 {
         // Where the light comes from, as near to it as the page goes.
         let from = ctx.view.target + v3(ctx.light.dir.x, 0.0, ctx.light.dir.z).unit() * 1.0e5;
-        let x = ctx.cam.see(from).map_or(w * 0.5, |s| s.at.x).clamp(w * 0.06, w * 0.94);
+        let x = crate::space::between(ctx.cam.see(from).map_or(w * 0.5, |s| s.at.x), w * 0.06, w * 0.94);
         let c = ctx.light.key_color();
         let stops = vec![(0.0, tone::mix(c, haze, 0.15), 0.85), (0.30, tone::mix(c, haze, 0.45), 0.42), (1.0, haze, 0.0)];
         let fill = Fill::Radial { center: Point::new(x, hy), radius: w * 0.62, flat: 0.8, stops };
@@ -306,7 +306,7 @@ fn paving(ctx: &Ctx, color: vansoncraft_color::Color, lit: f64, g: &mut Unit) {
             if pts.len() < 2 {
                 return;
             }
-            let w = (0.9 * ctx.cam.scale_at(a.lerp(b, 0.5))).clamp(0.2, ctx.look.pen * 1.4);
+            let w = crate::space::between(0.9 * ctx.cam.scale_at(a.lerp(b, 0.5)), 0.2, ctx.look.pen * 1.4);
             n += 1;
             g.line(format!("joint{n}"), "Joint", Role::Detail, &pts, joint, w, &[]);
             if let Some(q) = g.pieces.last_mut() {

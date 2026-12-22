@@ -233,6 +233,17 @@ pub fn cast(p: V3, dir: V3, y: f64) -> V3 {
     v3(p.x - dir.x / up * h, y, p.z - dir.z / up * h)
 }
 
+/// `v` within `a` and `b`. Unlike `clamp`, limits that came out crossed or not a number don't panic.
+pub fn between(v: f64, a: f64, b: f64) -> f64 {
+    if v < a {
+        a
+    } else if v > b {
+        b
+    } else {
+        v
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

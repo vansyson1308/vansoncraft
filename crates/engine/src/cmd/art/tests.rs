@@ -351,3 +351,16 @@ fn a_new_pose_keeps_the_character() {
         }
     }
 }
+
+#[test]
+fn drawing_a_scene_again_keeps_what_was_protected() {
+    let mut s = Session::new();
+    run(&mut s, "art.draw", vase());
+    run(&mut s, "art.revise", json!({"protect": ["vase"], "look": false}));
+    let st = run(&mut s, "art.draw", vase());
+    assert_eq!(run(&mut s, "art.status", json!({}))["protected"], json!(["vase"]), "{st}");
+    let mut open = vase();
+    open["protect"] = json!([]);
+    run(&mut s, "art.draw", open);
+    assert_eq!(run(&mut s, "art.status", json!({}))["protected"], json!([]));
+}

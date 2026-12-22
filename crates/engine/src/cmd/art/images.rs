@@ -61,21 +61,19 @@ impl Image {
     }
     /// L* as grey, in three steps when `steps`.
     fn grey(mut self, steps: bool) -> Self {
-        for p in self.px.chunks_exact_mut(4) {
-            if let [r, g, b, _] = p {
-                let lin = |v: u8| (f64::from(v) / 255.0).powf(2.2);
-                let y = 0.2126 * lin(*r) + 0.7152 * lin(*g) + 0.0722 * lin(*b);
-                let l = if y > 0.008_856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y };
-                let l = match steps {
-                    true if l < 36.0 => 18.0,
-                    true if l < 66.0 => 52.0,
-                    true => 88.0,
-                    false => l,
-                };
-                let f = (l + 16.0) / 116.0;
-                let v = (f.powi(3).max(0.0).powf(1.0 / 2.2) * 255.0).round().clamp(0.0, 255.0) as u8;
-                (*r, *g, *b) = (v, v, v);
-            }
+        for [r, g, b, _] in self.px.as_chunks_mut::<4>().0 {
+            let lin = |v: u8| (f64::from(v) / 255.0).powf(2.2);
+            let y = 0.2126 * lin(*r) + 0.7152 * lin(*g) + 0.0722 * lin(*b);
+            let l = if y > 0.008_856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y };
+            let l = match steps {
+                true if l < 36.0 => 18.0,
+                true if l < 66.0 => 52.0,
+                true => 88.0,
+                false => l,
+            };
+            let f = (l + 16.0) / 116.0;
+            let v = (f.powi(3).max(0.0).powf(1.0 / 2.2) * 255.0).round().clamp(0.0, 255.0) as u8;
+            (*r, *g, *b) = (v, v, v);
         }
         self
     }

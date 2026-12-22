@@ -413,7 +413,7 @@ pub fn grain(
                     let push = (-(dx * dx)).exp();
                     zz += push * knot.2 * 1.25 * if dz >= 0.0 { 1.0 } else { -1.0 } * (-(dz.abs() - 0.4).max(0.0) * 0.55).exp();
                 }
-                at(x, zz.clamp(z0 + wide * 0.02, z1 - wide * 0.02))
+                at(x, crate::space::between(zz, z0 + wide * 0.02, z1 - wide * 0.02))
             })
             .collect();
         let w = ctx.look.pen * if ink { 0.35 } else { c.range(0.5, 1.5) };

@@ -90,6 +90,9 @@ words → scene → placing → construction → light and shadow → shapes →
 - The scene is stored with the drawing in the native file. A revision compiles it again and merges
   three versions: what was drawn, what stands there now, what would be drawn. Equal parts are not touched; parts a
   person changed are kept, or redrawn where they were moved to; both-changed parts are reported.
+- What counts as changed by hand: a shape, a look, a lock, a name, a mask, a note, a move to another layer, a deletion.
+  It is remembered while the thing is out of the picture, so taking a flower away and bringing it back finds it as it
+  was left. A locked layer protects everything on it. `art.resolve` with `redraw` is the way to give a part back.
 - `crates/engine/src/cmd/art.rs` is the command layer: one undo step each, bounded pictures in replies.
 
 ## Vietnamese

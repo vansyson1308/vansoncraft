@@ -114,6 +114,7 @@ pub(super) fn draw(s: &mut Session, p: &Value) -> Result<Value> {
     let mut scene = scene_in(p, C)?;
     let look = on(p, "look", true, C)?;
     let said = p.get("size").or_else(|| p.get("scene").and_then(|s| s.get("size"))).is_some_and(|v| !v.is_null());
+    let unprotect = p.get("protect").or_else(|| p.get("scene").and_then(|s| s.get("protect"))).is_some();
     // Everything that can be wrong with the scene is, before a document is made for it.
     images::drawn(&scene, None).map_err(no(C))?;
     if s.active().is_none() {
@@ -127,6 +128,12 @@ pub(super) fn draw(s: &mut Session, p: &Value) -> Result<Value> {
             (Some(at), _) => Some(settle(d, &mut scene, at, said)),
             (None, Some(o)) => {
                 scene.at = o.at;
+                // What was protected stays so until something else is said about it.
+                if !unprotect {
+                    scene
+                        .protect
+                        .extend(o.protect.iter().filter(|k| scene.named(k.split('.').next().unwrap_or(k)).is_some()).cloned().collect::<Vec<_>>());
+                }
                 if !said {
                     (scene.width, scene.height) = (o.width, o.height);
                 }

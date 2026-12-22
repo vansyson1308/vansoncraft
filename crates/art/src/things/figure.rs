@@ -164,7 +164,7 @@ fn two<T: Copy>(v: &[T; 2], i: usize) -> T {
 /// straight and the end comes as near as it can.
 fn bend(a: V3, target: V3, l1: f64, l2: f64, pole: V3) -> (V3, V3) {
     let d = target - a;
-    let reach = d.len().clamp((l1 - l2).abs() + 0.01, (l1 + l2) * 0.998);
+    let reach = crate::space::between(d.len(), (l1 - l2).abs() + 0.01, (l1 + l2) * 0.998);
     let dir = d.unit_or(DOWN);
     let end = a + dir * reach;
     let x = (reach * reach + l1 * l1 - l2 * l2) / (2.0 * reach);

@@ -545,7 +545,7 @@ fn highlight(ctx: &Ctx, t: &Thing, v: &Turned, body: &PathData, share: f64, unit
         .max_by(|a, b| v.normal(*a, phi).dot(half).total_cmp(&v.normal(*b, phi).dot(half)));
     let Some(best) = best else { return };
     let away = v.turn_away(best);
-    let phi = phi.clamp(-away * 0.74, away * 0.74);
+    let phi = crate::space::between(phi, -away * 0.74, away * 0.74);
     if v.ctx.sun_at(v.base + UP * best) < 0.5 && ctx.light.contrast() > 1.0 {
         return;
     }

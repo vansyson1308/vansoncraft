@@ -84,9 +84,9 @@ impl View {
         json!(v)
     }
     pub fn from_json(v: &Value) -> Option<Self> {
-        let n: Vec<f64> = v.as_array()?.iter().filter_map(Value::as_f64).filter(|n| n.is_finite()).collect();
+        let n: Vec<f64> = v.as_array()?.iter().filter_map(Value::as_f64).filter(|n| n.abs() < 1e7).collect();
         let [x, y, z, distance, azimuth, height, pitch, parallel, k, ox, oy, rest @ ..] = n.as_slice() else { return None };
-        (*distance > 0.0 && *k > 0.0).then(|| Self {
+        (*distance > 1e-3 && *k > 1e-6).then(|| Self {
             target: v3(*x, *y, *z),
             distance: *distance,
             azimuth: *azimuth,
@@ -438,7 +438,7 @@ fn view_from(scene: &Scene, placed: &BTreeMap<String, Placed>, back: f64) -> (Vi
         Some("top") => 56.0,
         _ => habit.down,
     };
-    let height = n("height").unwrap_or(distance * down.to_radians().tan()).clamp(-distance * 3.0, distance * 3.0);
+    let height = crate::space::between(n("height").unwrap_or(distance * down.to_radians().tan()), -distance * 3.0, distance * 3.0);
     // Looking steeply down with an upright picture plane would stretch things: tip the camera.
     let pitch = n("pitch").unwrap_or(0.0).max(if word == Some("top") { 40.0 } else { 0.0 }) + if word == Some("high") { 14.0 } else { 0.0 };
     let mut view = View {
