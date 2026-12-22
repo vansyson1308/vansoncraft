@@ -162,7 +162,7 @@ pub fn solve(scene: &Scene, t: &Thing, placed: &BTreeMap<String, Placed>) -> Rig
     let s = shape(t);
     let h = height(t);
     let (right, front) = facing(place.turn);
-    let az = scene.camera.get("azimuth").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+    let az = super::azimuth(scene);
     let page_right = RIGHT.turned(UP, az);
     // The body's own direction that is the picture's right.
     let side = if right.dot(page_right) >= -0.02 { right } else { -right };

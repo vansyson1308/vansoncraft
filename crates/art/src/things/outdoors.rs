@@ -704,11 +704,19 @@ pub fn tree(ctx: &Ctx, t: &Thing, out: &mut Out) {
     let r0 = h * (0.026 + 0.030 * t.num("age"));
     let mut parts: Vec<PathData> = branches.iter().filter(|b| b.level < keep).map(shape).collect();
     for q in [-1.0, -0.35, 0.8] {
-        let a = place.at + right * (q * r0 * 0.4) + UP * (r0 * 1.3);
-        let b = place.at + right * (q * r0 * 2.3) + ctx.cam.toward() * (r0 * 0.5) + UP * (r0 * 0.05);
-        parts.push(curve::round_hull(&[solid::ball_at(ctx, a, r0 * 0.65), solid::ball_at(ctx, b, r0 * 0.16)]));
+        let fore = ctx.cam.toward() * (r0 * (0.9 - q * q * 0.5));
+        let balls = [(0.35, 2.4, 0.62), (0.75, 1.0, 0.52), (1.35, 0.42, 0.34), (2.5, 0.06, 0.10)]
+            .map(|(out, up, r)| solid::ball_at(ctx, place.at + right * (q * r0 * out) + fore * (out * 0.4) + UP * (r0 * up), r0 * r));
+        parts.extend(balls.windows(2).map(curve::round_hull));
     }
-    let all = union(&parts);
+    // It goes into the ground, it doesn't end there: nothing of it shows below the line where it enters.
+    let entry = steps(24).map(|s| {
+        let x = (s - 0.5) * 7.0;
+        place.at + right * (x * r0) + ctx.cam.toward() * (r0 * (0.62 + 0.16 * (x * 2.6).cos()))
+    });
+    let (wide, high) = (right * (h * 3.0), UP * (h * 3.0));
+    let above: Vec<V3> = entry.chain([place.at + wide, place.at + wide + high, place.at - wide + high, place.at - wide]).collect();
+    let all = within(&union(&parts), &curve::polygon(&ctx.seen(&above)));
     let mid = place.at + UP * (h * 0.3);
     let form = solid::rounded(ctx, Form::new("wood", "Trunk", all, bark, 0.7), mid, r0 * 0.8 * ctx.cam.scale_at(mid)).edged(solid::away(ctx), 1.1);
     p.form(&mut u, &form);

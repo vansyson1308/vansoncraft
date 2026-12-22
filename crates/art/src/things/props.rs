@@ -93,6 +93,45 @@ pub fn bench(ctx: &Ctx, t: &Thing, out: &mut Out) {
     out.units.push(u);
 }
 
+/// A table seen from across the room: legs, rails and a top. (Under a still life only its boards
+/// show: `room::table`.)
+pub fn whole_table(ctx: &Ctx, t: &Thing, out: &mut Out) {
+    let place = ctx.at(&t.id);
+    let l = Local::new(&place);
+    let p = ctx.painter();
+    let (hw, h, hd) = (place.half.x, t.num("height"), place.half.z);
+    let wood = ctx.role(t, "color", "ground");
+    let leg_wood = tone::shift(wood, -0.05, 1.0, 0.0);
+    let mut c = Chance::new(ctx.scene.seed, &format!("{}/boards", t.id));
+    let mut u = Unit::new(t.id.clone(), "Table", Plane::Subject, behind(ctx, &place) + 2.0);
+    let thick = 1.6;
+    let (a, b, w) = (hw * 0.93, hd * 0.86, 2.6);
+    let leg = |x: f64, z: f64| l.block((x, (h - thick * 2.0) * 0.5, z), (w, (h - thick * 2.0) * 0.5, w), 0.6);
+    let rail = h - thick * 2.0 - 5.0;
+    let mut parts: Vec<(String, &str, Block, Color)> = vec![
+        ("backLeg1".into(), "Leg", leg(-a, -b), leg_wood),
+        ("backLeg2".into(), "Leg", leg(a, -b), leg_wood),
+        ("backRail".into(), "Rail", l.block((0.0, rail, -b), (a, 5.0, 1.2), 0.4), leg_wood),
+        ("sideRail1".into(), "Rail", l.block((-a, rail, 0.0), (1.2, 5.0, b), 0.4), leg_wood),
+        ("sideRail2".into(), "Rail", l.block((a, rail, 0.0), (1.2, 5.0, b), 0.4), leg_wood),
+        ("frontRail".into(), "Rail", l.block((0.0, rail, b), (a, 5.0, 1.2), 0.4), leg_wood),
+        ("frontLeg1".into(), "Leg", leg(-a, b), leg_wood),
+        ("frontLeg2".into(), "Leg", leg(a, b), leg_wood),
+    ];
+    let n = t.num("planks").round().clamp(1.0, 12.0) as usize;
+    let each = hd * 2.0 / n as f64;
+    for i in 0..n {
+        let z = -hd + each * (i as f64 + 0.5);
+        parts.push((format!("board{}", i + 1), "Board", l.block((0.0, h - thick, z), (hw, thick, each * 0.5 - 0.15), 0.4), board(wood, &mut c)));
+    }
+    for (key, name, b, color) in &parts {
+        p.form(&mut u, &solid::block(ctx, key, name, b, *color));
+        cast_box(ctx, out, &t.id, b);
+    }
+    out.note(&t.id, "contact", true, "stands on four legs");
+    out.units.push(u);
+}
+
 /// Points of a rounded slab, slightly out of true with age.
 pub fn chair(ctx: &Ctx, t: &Thing, out: &mut Out) {
     let place = ctx.at(&t.id);

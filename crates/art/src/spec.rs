@@ -507,10 +507,19 @@ pub fn check(at: &str, given: &Map<String, Value>, tables: &[&[Param]], also: &[
             return Err(unknown(&format!("setting of {at}"), k, names));
         };
         if !v.is_null() {
-            check_value(&format!("{at}.{k}"), v, q.holds)?;
+            check_value(&format!("{at}.{k}"), v, q.holds).map_err(|e| elsewhere(e, k, v, tables))?;
         }
     }
     Ok(())
+}
+
+/// A word that is no choice here may be one of another setting: `pose: "knock"` is a hand's.
+fn elsewhere(e: Error, k: &str, v: &Value, tables: &[&[Param]]) -> Error {
+    let takes = |q: &&Param| q.name != k && matches!(q.holds, Holds::Word(of) if v.as_str().is_some_and(|w| of.contains(&w)));
+    match (e, tables.iter().flat_map(|t| t.iter()).find(takes)) {
+        (Error::Scene(m), Some(q)) => Error::Scene(format!("{m} It is a choice of `{}`.", q.name)),
+        (e, _) => e,
+    }
 }
 
 fn check_value(at: &str, v: &Value, holds: Holds) -> Result<(), Error> {

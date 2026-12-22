@@ -93,7 +93,7 @@ fn stand(scene: &Scene, t: &Thing, placed: &std::collections::BTreeMap<String, P
     let at = placed.get(&v.id)?;
     let ves = vessel::Vessel::new(v);
     let l = Light::new(&scene.light);
-    let az = scene.camera.get("azimuth").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+    let az = super::azimuth(scene);
     let toward = v3(0.0, 0.0, 1.0).turned(UP, az);
     Some(Stand {
         mouth: at.at + UP * (ves.height - 0.2),
@@ -309,7 +309,9 @@ pub fn draw(ctx: &Ctx, t: &Thing, out: &mut Out) {
                 })
                 .collect::<Vec<_>>(),
         );
-        out.gesture.push((key.clone(), ctx.seen(&b.stem.iter().step_by(3).copied().collect::<Vec<_>>())));
+        // From the water to the middle of the head.
+        let line: Vec<V3> = b.stem.iter().step_by(3).copied().chain([b.head() + b.axis * (b.radius() * 0.45)]).collect();
+        out.gesture.push((key.clone(), ctx.seen(&line)));
         out.guide(&key, curve::ring(&ring(ctx, b.head(), b.axis, b.radius(), 32)));
         let lean = (b.head() - b.stem.first().copied().unwrap_or_default()).unit().cross(UP).len().asin().to_degrees();
         out.note(

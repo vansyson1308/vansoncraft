@@ -52,6 +52,9 @@ pub fn waits_for(scene: &Scene, t: &Thing) -> Vec<String> {
 /// Which way a thing faces when nobody says: someone on a long bench sits a little towards the
 /// empty part of it, which also shows the line of the back.
 pub fn turned(scene: &Scene, t: &Thing) -> f64 {
+    if at_door(scene, t) {
+        return 180.0;
+    }
     let on = t.said("on").and_then(|i| scene.thing(i));
     match (t.kind.id, on.map(|s| s.kind.id)) {
         ("figure", Some("bench")) => t.given("along").map_or(0.0, |a| if a.abs() < 0.05 { 0.0 } else { -a.signum() * 26.0 }),
@@ -61,6 +64,45 @@ pub fn turned(scene: &Scene, t: &Thing) -> f64 {
         ("figure", _) if t.word("pose") == "crouch" => 38.0,
         _ => 0.0,
     }
+}
+
+/// Whether the picture's subject stands on it: then it is a still life's ground, seen close.
+pub fn holds_subject(scene: &Scene, t: &Thing) -> bool {
+    let on_floor = |o: &Thing| {
+        matches!(o.kind.id, "figure" | "cat" | "chair" | "bench" | "door" | "tree" | "bag" | "umbrella" | "vase" | "boat" | "solid")
+            && ["on", "in", "near"].iter().all(|k| o.said(k).is_none())
+            && holder(scene, o).is_none()
+    };
+    // Someone standing beside it means that we see the floor.
+    if scene.things.iter().any(on_floor) {
+        return false;
+    }
+    let mut at = subject(scene);
+    for _ in 0..=scene.things.len() {
+        let Some(s) = at else { return false };
+        if s.id == t.id {
+            return true;
+        }
+        at = s.said("on").or_else(|| s.said("in")).and_then(|i| scene.thing(i));
+    }
+    false
+}
+
+/// Whether it is all on a table, seen so close that no floor shows.
+pub fn still_life(scene: &Scene) -> bool {
+    scene.things.iter().any(|t| t.kind.id == "table" && holds_subject(scene, t))
+}
+
+/// Whether someone has raised a hand to knock and there is a door to knock at.
+fn at_door(scene: &Scene, t: &Thing) -> bool {
+    t.kind.id == "figure" && scene.first("door").is_some() && ["leftHand", "rightHand"].iter().any(|k| t.said(k) == Some("knock"))
+}
+
+/// Which way round we stand, in degrees.
+pub fn azimuth(scene: &Scene) -> f64 {
+    let said = scene.camera.get("azimuth").and_then(serde_json::Value::as_f64);
+    // From straight behind, neither the face nor the hand at the door would show.
+    said.unwrap_or(if scene.things.iter().any(|t| at_door(scene, t)) { -46.0 } else { 0.0 })
 }
 
 /// Who holds a thing.
@@ -123,6 +165,14 @@ pub fn back(scene: &Scene, placed: &BTreeMap<String, Placed>) -> f64 {
 /// Things that place themselves by the others: the window goes where the light that reaches the
 /// subject comes in.
 pub fn settle(scene: &Scene, placed: &mut BTreeMap<String, Placed>) {
+    // A cat faces what it has its eye on.
+    let right = page_right(scene);
+    for t in scene.things.iter().filter(|t| t.kind.id == "cat" && t.given("turn").is_none()) {
+        let goal = t.said("looksAt").and_then(|i| placed.get(i)).map(|g| g.at);
+        if let (Some(g), Some(p)) = (goal, placed.get_mut(&t.id)) {
+            p.turn = if (g - p.at).dot(right) < 0.0 { 180.0 } else { 0.0 };
+        }
+    }
     let mut z = wall_z(placed, scene);
     if scene.first("door").is_some() {
         // Room before a door for whoever stands at it, and for an arm that hasn't touched it yet.
@@ -169,7 +219,7 @@ pub fn subject(scene: &Scene) -> Option<&Thing> {
 
 pub fn habit(scene: &Scene, t: &Thing) -> Habit {
     match t.kind.id {
-        "vase" => Habit { distance: 3.6, down: 15.0, fill: 0.70, place: (0.545, 0.515) },
+        "vase" => Habit { distance: 3.6, down: if still_life(scene) || t.said("on").is_none() { 15.0 } else { 9.0 }, fill: 0.70, place: (0.545, 0.515) },
         "figure" if t.said("on").and_then(|i| scene.thing(i)).is_some_and(|s| s.kind.id == "bench") => {
             // Someone alone on a long seat: the empty part of it belongs in the picture.
             let along = t.given("along").unwrap_or(0.0);
@@ -215,7 +265,7 @@ pub fn extent(scene: &Scene, t: &Thing, placed: &BTreeMap<String, Placed>) -> Ve
 
 /// The picture's right, before the camera is solved.
 fn page_right(scene: &Scene) -> V3 {
-    RIGHT.turned(UP, scene.camera.get("azimuth").and_then(serde_json::Value::as_f64).unwrap_or(0.0))
+    RIGHT.turned(UP, azimuth(scene))
 }
 
 pub fn beam(ctx: &Ctx) -> Option<Beam> {
@@ -230,10 +280,10 @@ pub fn receivers(ctx: &Ctx) -> Vec<Receiver> {
         let mut c = p.corners();
         c.truncate(4);
         let pts: Vec<V3> = c.iter().map(|q| v3(q.x, y, q.z)).collect();
-        let (plane, depth) = if t.kind.id == "table" { (Plane::Shadows, ctx.depth(p.at)) } else { (Plane::Subject, props::behind(ctx, &p) + 1.9) };
+        let (plane, depth) = if t.kind.id == "table" && holds_subject(ctx.scene, t) { (Plane::Shadows, ctx.depth(p.at)) } else { (Plane::Subject, props::behind(ctx, &p) + 1.9) };
         v.push(Receiver { id: t.id.clone(), y, region: curve::polygon(&ctx.cam.polygon(&pts)), plane, depth });
     }
-    if ctx.scene.first("table").is_none() && ctx.scene.first("mark").is_none() {
+    if !still_life(ctx.scene) && ctx.scene.first("mark").is_none() {
         v.push(Receiver { id: "ground".into(), y: 0.0, region: outdoors::ground(ctx), plane: Plane::Shadows, depth: 1e6 });
     }
     v

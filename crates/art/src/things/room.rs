@@ -42,8 +42,8 @@ pub fn wall(ctx: &Ctx, t: Option<&Thing>, z: f64, out: &mut Out) {
         },
     };
     unit.add("wall", "Wall", Role::Mass, ctx.page(), fill);
-    if t.is_none_or(|t| t.flag("floor")) && !ctx.scene.things.iter().any(|t| t.kind.id == "table") {
-        let floor = poly(ctx, &quad(v3(-3000.0, 0.0, z), v3(3000.0, 0.0, z), v3(3000.0, 0.0, 400.0), v3(-3000.0, 0.0, 400.0)));
+    if t.is_none_or(|t| t.flag("floor")) && !super::still_life(ctx.scene) {
+        let floor = poly(ctx, &quad(v3(-3000.0, 0.0, z), v3(3000.0, 0.0, z), v3(3000.0, 0.0, 1.0e5), v3(-3000.0, 0.0, 1.0e5)));
         let c = ctx.palette.role("ground");
         let floor = within(&floor, &ctx.page());
         if ctx.look.family != Family::Ink {
@@ -280,6 +280,9 @@ fn curtain(ctx: &Ctx, o: &Opening, deep: f64, unit: &mut Unit) {
 
 /// The table: boards side by side, each its own piece of wood, with grain along it.
 pub fn table(ctx: &Ctx, t: &Thing, out: &mut Out) {
+    if !super::holds_subject(ctx.scene, t) {
+        return super::props::whole_table(ctx, t, out);
+    }
     let place = ctx.at(&t.id);
     let y = place.top.unwrap_or(place.at.y);
     let (hw, hd) = (place.half.x, place.half.z);

@@ -85,6 +85,9 @@ pub fn resolve(scene: &Scene, view: Option<View>, changes: &Map<String, Value>) 
             drawn = Some(compile(scene, view)?);
         }
         let seen = drawn.as_ref().map(|d| members(d, &t.id)).unwrap_or_default();
+        if seen.is_empty() && PICKS.iter().any(|p| p.0 == word || p.1.contains(&word)) {
+            return Err(Error::Scene(format!("no telling which of `{}` is the {word} one: none of it is in the picture. Name it by number (`{}.1`) or bring it into the frame (`camera.subject`).", t.id, t.id)));
+        }
         let Some(n) = pick(word, &seen) else {
             let all = t.kind.params.iter().map(|p| p.name).chain(PICKS.iter().map(|p| p.0));
             return Err(spec::unknown(&format!("setting of `{}`, nor a way to pick one of them,", t.id), word, all.collect::<Vec<_>>()));

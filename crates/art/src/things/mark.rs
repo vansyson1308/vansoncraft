@@ -58,13 +58,14 @@ pub fn draw(ctx: &Ctx, t: &Thing, out: &mut Out) {
         "wave" => {
             for i in 0..n {
                 let y = 0.62 - 1.24 * i as f64 / (n - 1).max(1) as f64;
-                // Sixty-degree arcs: they meet at one slope, and rows can lie close.
+                // Arcs of 120 degrees, cut along the radius they share: they meet at one slope, end to end.
                 let k = 1.0 / 3.0;
                 let (r, down) = (k / 0.75_f64.sqrt(), k / 3.0_f64.sqrt());
                 let bow = |x: f64, up: bool| {
                     let s = if up { 1.0 } else { -1.0 };
-                    let half = poly(&[(x - k, y - s * down), (x + k, y - s * down), (x + k, y + s * 2.0), (x - k, y + s * 2.0)]);
-                    within(&minus(&circle(x, y - s * down, r + w * 0.35), &circle(x, y - s * down, r - w * 0.35)), &half)
+                    let c = y - s * down;
+                    let half = poly(&[(x, c), (x + 4.0 * k, c + 4.0 * s * down), (x - 4.0 * k, c + 4.0 * s * down)]);
+                    within(&minus(&circle(x, c, r + w * 0.35), &circle(x, c, r - w * 0.35)), &half)
                 };
                 let line = union(&[bow(-2.0 * k, true), bow(0.0, false), bow(2.0 * k, true)]);
                 if i == 0 { second.push(("Wave", line)) } else { main.push(("Wave", line)) }

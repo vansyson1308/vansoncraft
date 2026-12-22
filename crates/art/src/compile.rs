@@ -318,12 +318,48 @@ pub fn place(scene: &Scene) -> BTreeMap<String, Placed> {
             if out.contains_key(&t.id) || things::waits_for(scene, t).iter().any(|i| !out.contains_key(i)) {
                 continue;
             }
-            let p = place_one(scene, t, &out);
+            let mut p = place_one(scene, t, &out);
+            make_room(scene, t, &mut p, &out);
             out.insert(t.id.clone(), p);
         }
     }
     things::settle(scene, &mut out);
     out
+}
+
+/// Nobody said where on the table it goes: beside what is there already, not inside it. A small
+/// thing goes a little in front, a big one a little behind.
+fn make_room(scene: &Scene, t: &Thing, p: &mut Placed, done: &BTreeMap<String, Placed>) {
+    let loose = |t: &Thing| {
+        !matches!(t.kind.id, "wall" | "window" | "door" | "land" | "rain" | "mark" | "bouquet") && things::holder(scene, t).is_none() && t.said("in").is_none()
+    };
+    let told = ["x", "z", "along"].iter().any(|k| t.given(k).is_some()) || t.said("near").is_some();
+    if told || !loose(t) {
+        return;
+    }
+    let there: Vec<&Placed> =
+        scene.things.iter().filter(|o| o.id != t.id && o.said("on") == t.said("on") && loose(o)).filter_map(|o| done.get(&o.id)).collect();
+    let Some(first) = there.first() else { return };
+    let clash =
+        |at: V3| there.iter().any(|o| (at.x - o.at.x).abs() < (p.half.x + o.half.x) * 0.98 && (at.z - o.at.z).abs() < (p.half.z + o.half.z) * 0.98);
+    if !clash(p.at) {
+        return;
+    }
+    let (right, front) = match p.half.y / first.half.y.max(0.1) {
+        r if r < 0.45 => (0.85, 0.55),
+        r if r > 2.2 => (0.8, -0.6),
+        _ => (1.0, 0.0),
+    };
+    let gap = p.half.x.min(first.half.x).mul_add(0.35, 1.0).min(40.0);
+    let step = v3((p.half.x + first.half.x + gap) * right, 0.0, (p.half.z + first.half.z + gap) * front);
+    let spot = (0..24).map(|i| {
+        let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let far = 1.0 + 0.3 * f64::from(i / 2);
+        first.at + v3(step.x * side * far, 0.0, step.z * far)
+    });
+    if let Some(s) = spot.into_iter().find(|s| !clash(*s)) {
+        (p.at.x, p.at.z) = (s.x, s.z);
+    }
 }
 
 fn place_one(scene: &Scene, t: &Thing, done: &BTreeMap<String, Placed>) -> Placed {
@@ -361,6 +397,14 @@ fn place_one(scene: &Scene, t: &Thing, done: &BTreeMap<String, Placed>) -> Place
 
 /// The camera that shows the subject as asked, or as such a subject is usually best seen.
 fn solve_view(scene: &Scene, placed: &BTreeMap<String, Placed>) -> View {
+    let (view, back) = view_from(scene, placed, 1.0);
+    // Room for the others comes from walking back, not only from a wider lens.
+    if back > 1.3 && !scene.camera.contains_key("distance") { view_from(scene, placed, back.min(5.0)).0 } else { view }
+}
+
+/// The view from `back` times as far as its subject needs, and how much smaller the subject had to
+/// be for the others to fit.
+fn view_from(scene: &Scene, placed: &BTreeMap<String, Placed>, back: f64) -> (View, f64) {
     let c = &scene.camera;
     let n = |k: &str| c.get(k).and_then(Value::as_f64);
     let subject = things::subject(scene);
@@ -376,7 +420,7 @@ fn solve_view(scene: &Scene, placed: &BTreeMap<String, Placed>) -> View {
     let habit = subject.map(|t| things::habit(scene, t)).unwrap_or_default();
     let target = (lo + hi) * 0.5;
     let span = (hi.y - lo.y).max((hi.x - lo.x) * 0.7).max(1.0);
-    let distance = n("distance").unwrap_or(span * habit.distance);
+    let distance = n("distance").unwrap_or(span * habit.distance * back);
     let word = c.get("view").and_then(Value::as_str);
     let down: f64 = match word {
         Some("low") => -9.0,
@@ -390,21 +434,72 @@ fn solve_view(scene: &Scene, placed: &BTreeMap<String, Placed>) -> View {
     let mut view = View {
         target,
         distance,
-        azimuth: n("azimuth").unwrap_or(0.0),
+        azimuth: things::azimuth(scene),
         height,
         pitch,
         parallel: c.get("projection").and_then(Value::as_str) == Some("parallel"),
         frame: Frame::default(),
     };
     let seen = view.camera().line(&pts);
-    let Some(b) = bounds(&seen) else { return view };
+    let Some(b) = bounds(&seen) else { return (view, 1.0) };
     let fill = n("fill").unwrap_or(habit.fill);
     let k =
         (scene.height * fill / b.height().max(1e-6)).min(if n("fill").is_some() { f64::INFINITY } else { scene.width * 0.86 / b.width().max(1e-6) });
     let (px, py) = (n("placeX").unwrap_or(habit.place.0), n("placeY").unwrap_or(habit.place.1));
     let mid = b.center();
     view.frame = Frame { k, ox: scene.width * px - mid.x * k, oy: scene.height * py - mid.y * k };
-    view
+    if n("fill").is_none() {
+        let free = (n("placeX").is_none(), n("placeY").is_none());
+        for t in company(scene, subject) {
+            let bare = View { frame: Frame::default(), ..view };
+            view.frame = let_in(scene, view.frame, b, &bare.camera().line(&things::extent(scene, t, placed)), free);
+        }
+    }
+    (view, k / view.frame.k.max(1e-9))
+}
+
+/// The others in the picture: whoever was named belongs in the frame, not only the subject. What
+/// the subject rests on may run out of it, as a table does in a still life.
+fn company<'a>(scene: &'a Scene, subject: Option<&'a Thing>) -> impl Iterator<Item = &'a Thing> {
+    let under = subject.and_then(|s| s.said("on"));
+    scene.things.iter().filter(move |t| {
+        !matches!(t.kind.id, "wall" | "window" | "land" | "rain" | "mark" | "bouquet" | "tree")
+            // A table is seen by what stands on it.
+            && !(things::top(t).is_some() && scene.things.iter().any(|o| o.said("on") == Some(t.id.as_str())))
+            && Some(t.id.as_str()) != under
+            && subject.is_none_or(|s| s.id != t.id)
+            && things::holder(scene, t).is_none()
+    })
+}
+
+/// The frame drawn back and moved, no more than it takes, until `pts` (camera units) are in it
+/// with the subject. One so far off that the subject would shrink to nothing stays out.
+fn let_in(scene: &Scene, f: Frame, subject: Rect, pts: &[Point], free: (bool, bool)) -> Frame {
+    let Some(b) = bounds(pts) else { return f };
+    let (mx, my) = (scene.width * 0.06, scene.height * 0.06);
+    let all = b.union(subject);
+    let k = f.k.min((scene.width - 2.0 * mx) / all.width().max(1e-6)).min((scene.height - 2.0 * my) / all.height().max(1e-6));
+    if k < f.k * 0.28 {
+        return f;
+    }
+    // Drawn back about the subject, then slid until both edges are in. The further back, the more
+    // it is a picture of them together: their middle goes to the middle.
+    let c = subject.center();
+    let far = ((f.k / k - 1.0) / 1.2).clamp(0.0, 1.0);
+    let toward = |at: f64, c: f64, all: f64, page: f64| at + (page - (all - c) * k - at) * far;
+    let cx = toward(c.x * f.k + f.ox, c.x, all.center().x, scene.width * 0.5);
+    let cy = toward(c.y * f.k + f.oy, c.y, all.center().y, scene.height * 0.56);
+    let slide = |o: f64, lo: f64, hi: f64, from: f64, to: f64, free: bool| {
+        if !free {
+            return o;
+        }
+        o + (from - (lo * k + o)).max(0.0) - ((hi * k + o) - to).max(0.0)
+    };
+    Frame {
+        k,
+        ox: slide(cx - c.x * k, all.x0, all.x1, mx, scene.width - mx, free.0),
+        oy: slide(cy - c.y * k, all.y0, all.y1, my, scene.height - my, free.1),
+    }
 }
 
 pub fn bounds(pts: &[Point]) -> Option<Rect> {
@@ -619,4 +714,28 @@ pub fn facing(deg: f64) -> (V3, V3) {
 /// The straight-down direction, for hanging things.
 pub const fn hang() -> V3 {
     DOWN
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn things_on_one_table_stand_beside_each_other() {
+        let s = Scene::new(&json!({"things": ["table", {"kind": "vase", "on": "table"}, {"id": "petals", "kind": "petals", "on": "table", "count": 1},
+            {"id": "second", "kind": "vase", "on": "table"}, {"kind": "chair"}, {"kind": "person"}]}))
+        .unwrap();
+        let at = place(&s);
+        let apart = |a: &str, b: &str| {
+            let (a, b) = (at[a], at[b]);
+            (a.at.x - b.at.x).abs() >= (a.half.x + b.half.x) * 0.98 || (a.at.z - b.at.z).abs() >= (a.half.z + b.half.z) * 0.98
+        };
+        for (a, b) in [("vase", "petals"), ("vase", "second"), ("table", "chair"), ("table", "person"), ("chair", "person")] {
+            assert!(apart(a, b), "{a} is inside {b}");
+        }
+        assert_eq!((at["vase"].at.x, at["vase"].at.z), (at["table"].at.x, at["table"].at.z), "the first keeps its place");
+        assert_eq!(at["petals"].at.y, at["vase"].at.y);
+    }
 }
