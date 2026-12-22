@@ -65,6 +65,26 @@ pub struct Piece {
     pub role: Role,
 }
 
+impl Piece {
+    /// The piece somewhere else, gradient and all.
+    pub fn moved(&self, by: (f64, f64)) -> Self {
+        let mut q = self.clone();
+        if by != (0.0, 0.0) {
+            let a = vansoncraft_geom::Affine::translate(by);
+            q.path.transform(a);
+            match &mut q.fill {
+                Fill::Linear { from, to, .. } => {
+                    *from = a * *from;
+                    *to = a * *to;
+                }
+                Fill::Radial { center, .. } => *center = a * *center,
+                _ => {}
+            }
+        }
+        q
+    }
+}
+
 /// Where a unit belongs front to back, before depth sorts it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Plane {

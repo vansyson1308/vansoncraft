@@ -56,6 +56,9 @@ pub fn turned(scene: &Scene, t: &Thing) -> f64 {
     match (t.kind.id, on.map(|s| s.kind.id)) {
         ("figure", Some("bench")) => t.given("along").map_or(0.0, |a| if a.abs() < 0.05 { 0.0 } else { -a.signum() * 26.0 }),
         ("chair", _) => -24.0,
+        // A stride seen from the front is no stride.
+        ("figure", _) if matches!(t.word("pose"), "walk" | "run") => 58.0,
+        ("figure", _) if t.word("pose") == "crouch" => 38.0,
         _ => 0.0,
     }
 }

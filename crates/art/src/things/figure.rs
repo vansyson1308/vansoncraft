@@ -133,6 +133,9 @@ pub struct Rig {
     pub off: f64,
     pub mass: V3,
     sits: bool,
+    /// The leg the line of the body runs down, and how far it leaves the middle for it.
+    carries: usize,
+    leans_on: f64,
 }
 
 fn two<T: Copy>(v: &[T; 2], i: usize) -> T {
@@ -196,7 +199,9 @@ pub fn solve(scene: &Scene, t: &Thing, placed: &BTreeMap<String, Placed>) -> Rig
     if pose != "sit" && t.given("lean").is_none() {
         // Lean against the load until the weight is over the feet.
         for _ in 0..24 {
-            let o = rig.mass - (rig.foot[0] + rig.foot[1]) * 0.5;
+            // The weight goes over the feet, nearer the one that carries it.
+            let (a, b) = (two(&rig.foot, weight_on(load)), two(&rig.foot, 1 - weight_on(load)));
+            let o = rig.mass - a.lerp(b, 0.5 - 0.22 * at_ease(t, pose));
             let (fwd, lat) = (o.dot(front), o.dot(side));
             let slack = if pose == "run" {
                 0.10
@@ -272,6 +277,7 @@ fn build(t: &Thing, s: &Shape, h: f64, place: Placed, pose: &str, m: &Mood, side
     let seat_r = if s.robot { 0.075 } else { 0.070 } * h;
     let stand = ground + leg + ankle;
     let pelvis = place.at
+        + side * (at_ease(t, pose) * 0.024 * h * if weight_on(load) == 0 { -1.0 } else { 1.0 })
         + UP * match pose {
             "sit" => seat_r,
             "crouch" => (stand - ground) * 0.52,
@@ -292,10 +298,18 @@ fn build(t: &Thing, s: &Shape, h: f64, place: Placed, pose: &str, m: &Mood, side
     let tr = (side - mid * side.dot(mid)).unit();
     let trunk_axes = [tr, mid, square(tr, mid, front)];
     let shrug = m.lift * 0.022 * h;
-    let shoulder_mid = neck - high * (0.045 * h);
-    let shoulder = [-1.0, 1.0]
-        .map(|q: f64| shoulder_mid + tr * (q * s.shoulder * h) + UP * (shrug + q * m.drop * 0.030 * h) + front * (m.curl.max(0.0) / 60.0 * 0.05 * h));
-    let hip = [-1.0, 1.0].map(|q: f64| pelvis + side * (q * s.hip * h));
+    // Shoulders slope from the neck; a machine's sit square.
+    let shoulder_mid = neck - high * (if s.robot { 0.045 } else { 0.070 } * h);
+    let shoulder = [-1.0, 1.0].map(|q: f64| {
+        shoulder_mid
+            + tr * (q * s.shoulder * h)
+            + UP * (shrug + q * (m.drop * 0.030 - at_ease(t, pose) * 0.010 * if weight_on(load) == 0 { -1.0 } else { 1.0 }) * h)
+            + front * (m.curl.max(0.0) / 60.0 * 0.05 * h)
+    });
+    // Standing at ease, the hip over the straight leg rides up and out.
+    let ease = at_ease(t, pose);
+    let over = if weight_on(load) == 0 { -1.0 } else { 1.0 };
+    let hip = [-1.0, 1.0].map(|q: f64| pelvis + side * (q * s.hip * h) + UP * (q * over * ease * 0.012 * h));
     let mut rig = Rig {
         h,
         shape: *s,
@@ -320,12 +334,36 @@ fn build(t: &Thing, s: &Shape, h: f64, place: Placed, pose: &str, m: &Mood, side
         off: 0.0,
         mass: pelvis,
         sits,
+        carries: weight_on(load),
+        leans_on: if pose == "stand" { at_ease(t, pose) } else { 1.0 },
     };
-    legs(t, &mut rig, pose, (thigh, shin, ankle), ground, place);
+    legs(t, &mut rig, pose, (thigh, shin, ankle), (ground, weight_on(load)), place);
     arms(t, &mut rig, pose, load);
     rig.head = neck + high.lerp(UP, 0.35).unit() * ((s.neck + s.head * 0.5) * h);
     rig.mass = mass(&rig, load);
     rig
+}
+
+/// The leg that carries a standing body: the one away from what it holds.
+fn weight_on(load: (f64, Hand, bool, bool)) -> usize {
+    usize::from(load.0 > 0.0 && load.1 == Hand::Left)
+}
+
+/// How far a standing body lets its weight down on one leg. Nobody at ease stands on both alike.
+fn at_ease(t: &Thing, pose: &str) -> f64 {
+    if !matches!(pose, "stand" | "lean") || t.said("holds").is_some_and(|_| t.word("mood") == "afraid") {
+        return 0.0;
+    }
+    let of = |m: &str| match m {
+        "waiting" | "tired" => 1.0,
+        "curious" | "calm" => 0.8,
+        "hopeful" | "defeated" => 0.6,
+        "hesitant" => 0.45,
+        "proud" | "joyful" => 0.3,
+        _ => 0.12,
+    };
+    let k = t.num("moodAmount").min(1.0);
+    of("calm") + (of(t.word("mood")) - of("calm")) * k
 }
 
 /// The third direction of a frame, on the same side as `front`.
@@ -334,7 +372,7 @@ fn square(side: V3, up: V3, front: V3) -> V3 {
     if n.dot(front) < 0.0 { -n } else { n }
 }
 
-fn legs(t: &Thing, rig: &mut Rig, pose: &str, (thigh, shin, ankle): (f64, f64, f64), ground: f64, place: Placed) {
+fn legs(t: &Thing, rig: &mut Rig, pose: &str, (thigh, shin, ankle): (f64, f64, f64), (ground, carries): (f64, usize), place: Placed) {
     let (front, side, h) = (rig.front, rig.side, rig.h);
     let stride = t.or(
         "stride",
@@ -378,7 +416,11 @@ fn legs(t: &Thing, rig: &mut Rig, pose: &str, (thigh, shin, ankle): (f64, f64, f
             "crouch" => (v3(hip.x, ground + ankle, hip.z) + side * (q * 0.05 * h) + front * (0.08 * h), (front + side * (q * 0.5)).unit(), front),
             _ => {
                 let apart = if pose == "lean" { 0.07 } else { 0.022 };
-                (v3(hip.x, ground + ankle, hip.z) + side * (q * apart * h) + front * (q * 0.02 * h), front, (front + side * (q * 0.24)).unit())
+                let ease = at_ease(t, pose);
+                // The leg with no weight on it stands out and forward, its knee let go.
+                let (out, on) = if i == carries { (-0.012 * ease, 0.0) } else { (0.034 * ease, 0.055 * ease) };
+                let foot = v3(hip.x, ground + ankle, hip.z) + side * (q * (apart + out) * h) + front * ((q * 0.02 + on) * h);
+                (foot, (front + side * (q * 0.35 * ease)).unit(), (front + side * (q * (0.24 + 0.4 * if i == carries { 0.0 } else { ease }))).unit())
             }
         };
         let (knee, foot) = bend(hip, target, thigh, shin, pole);
@@ -420,6 +462,8 @@ fn arms(t: &Thing, rig: &mut Rig, pose: &str, load: (f64, Hand, bool, bool)) {
                 (_, "joyful") => "raise",
                 (_, "proud") => "hip",
                 (_, "afraid") => "chin",
+                ("stand" | "lean", "waiting" | "hesitant") if !holds && i != weight_on(load) => "fold",
+                ("stand" | "lean", "curious") if i != weight_on(load) => "chin",
                 _ => "hang",
             }
         });
@@ -448,10 +492,17 @@ fn arms(t: &Thing, rig: &mut Rig, pose: &str, load: (f64, Hand, bool, bool)) {
             // The fist is up and forward, and stops short.
             "knock" => (sh + front * (arm * 0.60) + UP * (0.085 * h) - out * (0.02 * h), (DOWN + out * 0.4).unit()),
             "carry" => (sh + front * (0.105 * h) - UP * (0.055 * h) - out * (0.01 * h), (DOWN + out * 0.55).unit()),
+            // Across the body, holding its own other arm.
+            "fold" => {
+                (two(&rig.shoulder, 1 - i) + DOWN * (arm * 0.50) + front * (0.075 * h) + out * (0.010 * h), (DOWN + out * 0.35 + front * 0.1).unit())
+            }
+            _ if i != weight_on(load) && at_ease(t, pose) > 0.2 => {
+                (sh + DOWN * (arm * 0.90) + out * (0.030 * h) + front * (0.095 * h), (-front + out * 0.7).unit())
+            }
             _ => (sh + DOWN * (arm * 0.965) + out * (0.045 * h) + front * (0.035 * h), (-front + out * 0.4).unit()),
         };
         let (target, pole) = if matches!(pose, "walk" | "run") && matches!(does, "hang") {
-            let swing = if pose == "run" { 0.95 } else { 0.42 } * if i == 1 { -1.0 } else { 1.0 };
+            let swing = if pose == "run" { 0.95 } else { 0.62 } * if i == 1 { -1.0 } else { 1.0 };
             let up = if pose == "run" { 0.55 } else { 0.95 };
             (sh + DOWN * (arm * up) + front * (arm * swing * 0.62) + out * (0.03 * h), (-front + DOWN * 0.3).unit())
         } else {
@@ -597,6 +648,12 @@ pub fn size(t: &Thing) -> V3 {
     }
 }
 
+/// Several people in one picture don't all wear one colour.
+fn main_role(scene: &Scene, t: &Thing) -> &'static str {
+    let n = scene.things.iter().filter(|o| o.kind.id == "figure").position(|o| o.id == t.id).unwrap_or(0);
+    ["body", "glaze", "stone", "petal", "wood"].get(n % 5).copied().unwrap_or("body")
+}
+
 struct Colors {
     main: Color,
     second: Color,
@@ -605,7 +662,7 @@ struct Colors {
 
 pub fn draw(ctx: &Ctx, t: &Thing, out: &mut Out) {
     let r = solve(ctx.scene, t, ctx.placed);
-    let c = Colors { main: ctx.role(t, "color", "body"), second: ctx.role(t, "color2", "body2"), skin: ctx.palette.role("skin") };
+    let c = Colors { main: ctx.role(t, "color", main_role(ctx.scene, t)), second: ctx.role(t, "color2", "body2"), skin: ctx.palette.role("skin") };
     let far = ctx.depth(r.pelvis);
     let d = |p: V3| ctx.depth(p);
     let key = |s: &str| format!("{}.{s}", t.id);
@@ -669,7 +726,10 @@ fn shadow(ctx: &Ctx, t: &Thing, r: &Rig, out: &mut Out) {
 }
 
 fn report(ctx: &Ctx, t: &Thing, r: &Rig, out: &mut Out) {
-    let line: Vec<V3> = vec![r.head + r.head_axes[1] * (r.shape.head * r.h * 0.4), r.neck, r.chest, r.pelvis, two(&r.knee, 1), two(&r.foot, 1)];
+    // The line runs down between the legs of someone standing square, and down the leg that
+    // carries the weight of someone at ease.
+    let leg = |v: &[V3; 2]| two(v, 0).lerp(two(v, 1), 0.5).lerp(two(v, r.carries), r.leans_on);
+    let line: Vec<V3> = vec![r.head + r.head_axes[1] * (r.shape.head * r.h * 0.4), r.neck, r.chest, r.pelvis, leg(&r.knee), leg(&r.foot)];
     out.gesture.push((t.id.clone(), smooth_line(&ctx.seen(&line))));
     for i in 0..2 {
         out.gesture.push((t.id.clone(), smooth_line(&ctx.seen(&[two(&r.shoulder, i), two(&r.elbow, i), two(&r.hand, i)]))));
@@ -1085,7 +1145,8 @@ fn trunk(ctx: &Ctx, t: &Thing, r: &Rig, c: &Colors, u: &mut Unit) {
     let waist = r.pelvis.lerp(r.neck, 0.42);
     let foot = r.pelvis + hang * (hem * h);
     let ring = |m: V3, w: f64, rad: f64| -> Vec<(Point, f64)> { [-1.0, 1.0].iter().map(|q| solid::ball_at(ctx, m + side * (q * w), rad)).collect() };
-    let top = ring(r.neck - r.trunk_axes[1] * (0.055 * h), s * 0.74, 0.046 * h);
+    let mut top = ring(r.neck - r.trunk_axes[1] * (0.078 * h), s * 0.66, 0.046 * h);
+    top.push(solid::ball_at(ctx, r.neck - r.trunk_axes[1] * (0.040 * h), 0.038 * h));
     let mid = ring(waist, s * 0.42, 0.058 * h);
     let low = ring(foot, flare * h * 0.55, 0.055 * h);
     let shape = crate::paint::union(&[curve::round_hull(&[top.as_slice(), &mid].concat()), curve::round_hull(&[mid.as_slice(), &low].concat())]);

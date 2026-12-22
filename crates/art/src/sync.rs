@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use vansoncraft_doc::{Document, Node, NodeId, NodeKind};
-use vansoncraft_geom::{Affine, PathData, Point, Vec2};
+use vansoncraft_geom::{PathData, Point, Vec2};
 
 use crate::Error;
 use crate::chance::{FNV_START, fnv};
@@ -156,6 +156,10 @@ impl Kept {
     pub fn root(&self) -> NodeId {
         NodeId(self.root)
     }
+    /// Every unit's key, those given up or deleted by hand included.
+    pub fn units(&self) -> Vec<String> {
+        self.units.keys().cloned().collect()
+    }
     /// Every unit's key and object, front to back order aside.
     pub fn objects(&self) -> impl Iterator<Item = (&str, NodeId)> {
         self.units.iter().filter(|(_, g)| !g.gone).map(|(k, g)| (k.as_str(), NodeId(g.id)))
@@ -202,23 +206,6 @@ fn shape_print(n: &Node) -> Option<u64> {
 
 fn look_print(n: &Node) -> u64 {
     fnv(print(&*n.appearance), format!("{:.4}/{:?}/{}", n.opacity, n.blend, n.visible).as_bytes())
-}
-
-fn shifted(p: &Piece, by: (f64, f64)) -> Piece {
-    let mut q = p.clone();
-    if by != (0.0, 0.0) {
-        let a = Affine::translate(by);
-        q.path.transform(a);
-        match &mut q.fill {
-            crate::paint::Fill::Linear { from, to, .. } => {
-                *from = a * *from;
-                *to = a * *to;
-            }
-            crate::paint::Fill::Radial { center, .. } => *center = a * *center,
-            _ => {}
-        }
-    }
-    q
 }
 
 fn object(doc: &mut Document, p: &Piece) -> Node {
@@ -476,7 +463,7 @@ fn pieces(doc: &mut Document, g: &mut Group, u: &Unit, report: &mut Report) -> b
         if g.dropped.contains(&p.key) {
             continue;
         }
-        let new = object(doc, &shifted(p, g.moved));
+        let new = object(doc, &p.moved(g.moved));
         let (shape, look) = (shape_print(&new).unwrap_or(0), look_print(&new));
         let Some(laid) = g.pieces.get(&p.key).copied() else {
             let at = place_for(doc, g, u, &p.key);
@@ -657,6 +644,7 @@ pub fn theirs(doc: &Document, k: &Kept) -> Vec<(String, &'static str)> {
 mod tests {
     use super::*;
     use crate::scene::Scene;
+    use vansoncraft_geom::Affine;
 
     fn scene() -> Scene {
         Scene::new(&json!({"size": [400, 480], "seed": 3, "light": "lateAfternoon", "things": [

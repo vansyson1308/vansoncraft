@@ -432,7 +432,9 @@ pub fn compile(scene: &Scene, keep: Option<View>) -> Result<Drawn, Error> {
     }
     things::reflect(&ctx, &mut out);
     shadows(&ctx, &mut out);
+    emphasise(&ctx, &mut out);
     tidy(&ctx, &mut out);
+    set_down(scene, &mut out);
     let paper = things::paper(&ctx);
     Ok(Drawn { units: out.units, gesture: out.gesture, guides: out.guides, notes: out.notes, view, look, paper, placed: placed.clone() })
 }
@@ -498,6 +500,85 @@ fn patches(ctx: &Ctx, b: &Beam, y: f64) -> PathData {
         })
         .collect();
     union(&panes)
+}
+
+/// The lightness what stands behind the subjects has, by area.
+fn ground_tone(out: &Out) -> Option<Color> {
+    let mut sum = [0.0; 4];
+    for p in out.units.iter().filter(|u| u.plane < Plane::Shadows).flat_map(|u| &u.pieces) {
+        let color = match &p.fill {
+            Fill::Flat(c) => *c,
+            Fill::Linear { stops, .. } | Fill::Radial { stops, .. } => match (stops.first(), stops.last()) {
+                (Some(a), Some(b)) => tone::mix(a.1, b.1, 0.5),
+                _ => continue,
+            },
+            Fill::None => continue,
+        };
+        let a = crate::paint::area(&p.path) * p.opacity;
+        let rgb = color.to_rgb();
+        for (s, v) in sum.iter_mut().zip([rgb[0], rgb[1], rgb[2], 1.0]) {
+            *s += f64::from(v) * a;
+        }
+    }
+    let [r, g, b, a] = sum;
+    (a > 0.0).then(|| Color::rgb((r / a) as f32, (g / a) as f32, (b / a) as f32))
+}
+
+/// Set a thing's colours apart from the ground behind it, or closer to it.
+fn emphasise(ctx: &Ctx, out: &mut Out) {
+    let asks: BTreeMap<&str, f64> = ctx.scene.things.iter().map(|t| (t.id.as_str(), t.num("emphasis"))).filter(|(_, e)| e.abs() > 0.01).collect();
+    if asks.is_empty() {
+        return;
+    }
+    let Some(ground) = ground_tone(out) else { return };
+    let level = tone::lightness(ground);
+    for u in &mut out.units {
+        let Some(e) = asks.get(u.thing()).copied() else { continue };
+        // The unit moves as one, so its own light and shade stay as they were to each other.
+        let own: Vec<f64> = u
+            .pieces
+            .iter()
+            .filter(|p| p.role == crate::paint::Role::Mass)
+            .filter_map(|p| match &p.fill {
+                Fill::Flat(c) => Some(tone::lightness(*c)),
+                _ => None,
+            })
+            .collect();
+        let mean = if own.is_empty() { 0.5 } else { own.iter().sum::<f64>() / own.len() as f64 };
+        let away = if mean >= level { 1.0 } else { -1.0 };
+        let change = |c: &mut Color| {
+            *c = if e > 0.0 { tone::shift(*c, 0.14 * e * away, 1.0 + 0.35 * e, 0.0) } else { tone::mix(*c, ground, -0.55 * e) };
+        };
+        for p in &mut u.pieces {
+            match &mut p.fill {
+                Fill::Flat(c) => change(c),
+                Fill::Linear { stops, .. } | Fill::Radial { stops, .. } => stops.iter_mut().for_each(|s| change(&mut s.1)),
+                Fill::None => {}
+            }
+            if e < 0.0
+                && let Some(m) = &mut p.mark
+            {
+                change(&mut m.color);
+            }
+        }
+    }
+}
+
+/// Move the finished drawing to where the scene stands in the document.
+fn set_down(scene: &Scene, out: &mut Out) {
+    if scene.at == (0.0, 0.0) {
+        return;
+    }
+    let a = vansoncraft_geom::Affine::translate(scene.at);
+    for p in out.units.iter_mut().flat_map(|u| &mut u.pieces) {
+        *p = p.moved(scene.at);
+    }
+    for (_, l) in &mut out.gesture {
+        l.iter_mut().for_each(|p| *p = a * *p);
+    }
+    for (_, g) in &mut out.guides {
+        g.transform(a);
+    }
 }
 
 /// Leave out what can't be seen, and sort back to front.

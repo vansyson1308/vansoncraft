@@ -96,6 +96,8 @@ pub struct Scene {
     pub title: String,
     pub width: f64,
     pub height: f64,
+    /// Where its top left corner is in the document.
+    pub at: (f64, f64),
     pub seed: u64,
     pub brief: Map<String, Value>,
     pub style: Map<String, Value>,
@@ -194,7 +196,7 @@ fn thing(v: &Value, taken: &[Thing]) -> Result<Thing, Error> {
 impl Scene {
     pub fn new(v: &Value) -> Result<Self, Error> {
         let m = v.as_object().ok_or_else(|| Error::Scene("a scene must be an object".into()))?;
-        const KEYS: [&str; 11] = ["version", "title", "size", "seed", "brief", "style", "light", "camera", "palette", "protect", "things"];
+        const KEYS: [&str; 12] = ["version", "title", "size", "at", "seed", "brief", "style", "light", "camera", "palette", "protect", "things"];
         for k in m.keys() {
             if !KEYS.contains(&k.as_str()) {
                 return Err(spec::unknown("part of a scene", k, KEYS));
@@ -213,6 +215,16 @@ impl Scene {
                 match (side(0), side(1)) {
                     (Some(w), Some(h)) => (w, h),
                     _ => return Err(Error::Scene("`size` must be [width, height] in points, each from 50 to 8000".into())),
+                }
+            }
+        };
+        let at = match m.get("at") {
+            None | Some(Value::Null) => (0.0, 0.0),
+            Some(v) => {
+                let n = |i: usize| v.get(i).and_then(Value::as_f64).filter(|n| n.abs() <= 100_000.0);
+                match (n(0), n(1)) {
+                    (Some(x), Some(y)) => (x, y),
+                    _ => return Err(Error::Scene("`at` must be [x, y] in points".into())),
                 }
             }
         };
@@ -255,7 +267,7 @@ impl Scene {
                 .ok_or_else(|| Error::Scene("`protect` must be a list of thing ids".into()))?,
         };
         let title = m.get("title").and_then(Value::as_str).unwrap_or("Scene").chars().take(120).collect();
-        let s = Self { title, width: size.0, height: size.1, seed, brief, style, light, camera, palette, protect, things };
+        let s = Self { title, width: size.0, height: size.1, at, seed, brief, style, light, camera, palette, protect, things };
         s.check_links()?;
         Ok(s)
     }
@@ -296,6 +308,14 @@ impl Scene {
     pub fn thing(&self, id: &str) -> Option<&Thing> {
         self.things.iter().find(|t| t.id == id)
     }
+    /// A thing by its id, or by its kind when there is only one of that kind.
+    pub fn named(&self, word: &str) -> Option<&Thing> {
+        self.thing(word).or_else(|| {
+            let k = spec::kind(word)?.id;
+            let mut of = self.things.iter().filter(|t| t.kind.id == k);
+            of.next().filter(|_| of.next().is_none())
+        })
+    }
     /// The first thing of a kind.
     pub fn first(&self, kind: &str) -> Option<&Thing> {
         self.things.iter().find(|t| t.kind.id == kind)
@@ -307,6 +327,9 @@ impl Scene {
         m.insert("version".into(), crate::VERSION.into());
         m.insert("title".into(), self.title.clone().into());
         m.insert("size".into(), json!([self.width, self.height]));
+        if self.at != (0.0, 0.0) {
+            m.insert("at".into(), json!([self.at.0, self.at.1]));
+        }
         m.insert("seed".into(), self.seed.into());
         for (k, v) in [("brief", &self.brief), ("style", &self.style), ("light", &self.light), ("camera", &self.camera), ("palette", &self.palette)] {
             if !v.is_empty() {
@@ -351,7 +374,7 @@ impl Scene {
             }
             return Ok(());
         }
-        if matches!(first, "title" | "size" | "seed" | "protect" | "brief" | "style" | "light" | "camera" | "palette") {
+        if matches!(first, "title" | "size" | "at" | "seed" | "protect" | "brief" | "style" | "light" | "camera" | "palette") {
             // `style: "ink"` keeps the rest of the style; an object is merged in.
             let word = match first {
                 "style" => Some("family"),
@@ -367,7 +390,14 @@ impl Scene {
             return merge_at(whole, &keys, value, path);
         }
         let things = whole.get_mut("things").and_then(Value::as_array_mut).ok_or_else(|| Error::Scene("the scene has no things".into()))?;
-        let Some(i) = things.iter().position(|t| t.get("id").and_then(Value::as_str) == Some(first)) else {
+        let named = |id: &str| things.iter().position(|t| t.get("id").and_then(Value::as_str) == Some(id));
+        // The kind will do for a name when there is only one of it.
+        let only = || {
+            let k = spec::kind(first)?.id;
+            let mut of = things.iter().enumerate().filter(|(_, t)| t.get("kind").and_then(Value::as_str) == Some(k));
+            of.next().filter(|_| of.next().is_none()).map(|(i, _)| i)
+        };
+        let Some(i) = named(first).or_else(only) else {
             let names: Vec<&str> = self.things.iter().map(|t| t.id.as_str()).chain(["style", "light", "camera", "palette", "brief"]).collect();
             return Err(spec::unknown("thing or part of the scene", first, names));
         };

@@ -66,6 +66,7 @@ pub const PLACING: &[Param] = &[
     num("x", -5000.0, 5000.0, AUTO, "cm to the right of the scene's middle, instead of a relationship"),
     num("y", -500.0, 5000.0, AUTO, "cm above the ground, instead of `on`"),
     num("z", -20000.0, 2000.0, AUTO, "cm towards the viewer (negative: farther away)"),
+    num("emphasis", -1.0, 1.0, 0.0, "how much it asks to be looked at: above 0 parts its colours from what is around it, below 0 lets it sink back"),
     num("turn", -360.0, 360.0, AUTO, "degrees it is turned to the viewer's right (0 faces the viewer)"),
 ];
 
@@ -84,7 +85,7 @@ const FLOWER_MEMBER: &[Param] = &[
     p("gone", Holds::Switch(false), "leave it out"),
 ];
 
-const LIMB: &[&str] = &["auto", "rest", "knee", "bench", "hold", "reach", "raise", "chin", "hip", "point", "knock", "wave", "hang", "carry"];
+const LIMB: &[&str] = &["auto", "rest", "knee", "bench", "hold", "reach", "raise", "chin", "hip", "point", "knock", "wave", "hang", "carry", "fold"];
 
 const FIGURE_PARAMS: &[Param] = &[
     word("build", &["child", "robot", "adult", "elder"], "body type and proportions"),

@@ -88,6 +88,8 @@ pub mod shortcutset;
 pub(crate) mod slices;
 pub mod spelling;
 mod stroke;
+// Illustration from intentions (docs/art/): scenes, revisions, critiques.
+mod art;
 // Drawing studies after Harold Speed (docs/speed/): value, balance, line and proportion studies,
 // block-in and hatching.
 pub(crate) mod study;
@@ -393,6 +395,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(importmatches::specs());
         v.extend(addons::specs());
         v.extend(study::specs());
+        v.extend(art::specs());
         v.extend(agentdraw::specs());
         // Last, so the reference it writes ends with its own section.
         v.extend(apiref::specs());

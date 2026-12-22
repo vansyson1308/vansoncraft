@@ -18,6 +18,18 @@ pub(crate) const FOLDER: &str = "{folder}";
 
 pub(crate) const RECIPES: &[Recipe] = &[
     Recipe {
+        topic: "draw-a-scene",
+        title: "A picture from a description, and one thing in it changed",
+        summary: "A vase of wildflowers by a window drawn from words, then only the flower on the left made older.",
+        steps: r##"[
+            {"tool": "draw_scene", "arguments": {"things": ["wall", "window", "table", {"kind": "vase", "on": "table"}, {"kind": "bouquet", "id": "flowers", "in": "vase", "count": 7}], "light": "lateAfternoon", "brief": "a quiet late afternoon", "size": [600, 720]}, "why": "say what is there and how it relates; the engine works out construction, balance, contact and light"},
+            {"tool": "scene_help", "arguments": {"problem": "make the flower on the left feel heavier and older"}, "why": "a problem in plain words becomes changes for this scene"},
+            {"tool": "revise_scene", "arguments": {"changes": {"flowers.leftmost.age": 0.85, "flowers.leftmost.weight": 2.6, "flowers.leftmost.bend": 0.8}, "why": "the left flower should feel heavier and older"}, "why": "only that flower is redrawn; the reply says what changed and why"},
+            {"tool": "scene_help", "arguments": {"critique": true}, "why": "measured problems, if any; stop when there is nothing worth changing"}
+        ]"##,
+        notes: "Vietnamese works too: {\"problem\": \"Cho bức tranh bớt hoàn hảo và gần gũi hơn\"}. Shapes a person changed by hand are never overwritten.",
+    },
+    Recipe {
         topic: "soft-glow",
         title: "A soft glow that fades out at every edge",
         summary: "An ellipse filled with a radial gradient from a colour to the same colour at opacity 0.",

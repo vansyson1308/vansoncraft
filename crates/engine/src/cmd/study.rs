@@ -22,6 +22,7 @@
 //! step each and never touch the objects they start from.
 
 mod construct;
+pub(crate) use construct::construction_layer;
 mod geometry;
 mod lines;
 mod raster;
@@ -106,7 +107,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Hatch",
             [],
             None,
-            "{ids?: [id…] (default the selection: closed paths, compound paths or groups of them), spacing=4 (pt between lines, 0.25–1000), angle=45 (degrees, 0: level, counter-clockwise as seen), cross?: bool (a second set across the first), crossAngle?: degrees (the second set's angle, counter-clockwise as seen; default angle + 90), weight=0.5 (pt), color=\"#000000\", inset=0 (pt each line stops short of the outline), minLength=0 (pt: shorter lines are left out, such as specks where a line grazes the shape), jitter=0 (0–0.5 of the spacing each line is moved by, from seed), seed=1, maxLines=2000 (at most 20000; more lines than this is an error, not a cut)} lines inside each object's fill area, clipped to it exactly as editable paths in a group above the object (its recipe in the group's data), as one undo step → {groups: [id…], lines}",
+            "{ids?: [id…] (default the selection: closed paths, compound paths or groups of them), spacing=4 (pt between lines, 0.25–1000), angle=45 (degrees, 0: level, counter-clockwise as seen), bend=0 (−1…1: how far lines bow, as a share of the shape's extent along them, so that they run round a form instead of across the page; 0.15 suits a vase seen from a little above, negative bows them the other way), cross?: bool (a second set across the first), crossAngle?: degrees (the second set's angle, counter-clockwise as seen; default angle + 90), weight=0.5 (pt), color=\"#000000\", inset=0 (pt each line stops short of the outline), minLength=0 (pt: shorter lines are left out, such as specks where a line grazes the shape), jitter=0 (0–0.5 of the spacing each line is moved by, from seed), seed=1, maxLines=2000 (at most 20000; more lines than this is an error, not a cut)} lines inside each object's fill area, clipped to it exactly as editable paths in a group above the object (its recipe in the group's data), as one undo step → {groups: [id…], lines}",
             has_doc,
             construct::hatch
         ),

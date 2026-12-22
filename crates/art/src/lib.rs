@@ -12,13 +12,17 @@
 
 pub mod chance;
 pub mod compile;
+pub mod critic;
 pub mod curve;
+pub mod lessons;
 pub mod node;
 pub mod paint;
 pub mod scene;
+pub mod select;
 pub mod solid;
 pub mod space;
 pub mod spec;
+pub mod stage;
 pub mod sync;
 pub mod things;
 pub mod tone;
