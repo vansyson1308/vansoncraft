@@ -56,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Revise a Scene",
             [],
             None,
-            "{changes: {path: value} (\"robot.mood\": \"hopeful\", \"light\": \"morning\", \"flowers.leftmost.age\": 0.8, \"boat.emphasis\": 0.7, \"things.+\": {kind…} adds a thing, \"rain\": null removes one, null on a setting puts its default back), why?: what was wrong, evidence?: what shows it, expect?: what should follow, protect?: [id…] (from now on left exactly as drawn), back?: n (instead of changes: undo revision n and all after it), name=\"scene\", try=false (true: show it, change nothing), look=true (before and after side by side)} change some things and leave the rest: only the parts that differ are redrawn, art someone changed by hand stays theirs, one undo step → {revision, meant? (which one \"leftmost\" was), changed: {part: why}, added, removed, untouched, keptByHand, held, solved, appeared, left (measured problems), next, pngBase64?}",
+            "{changes: {setting: value} (\"robot.mood\": \"hopeful\", \"light\": \"morning\", \"flowers.leftmost.age\": 0.8, \"boat.emphasis\": 0.7, \"things.+\": {kind…} adds a thing, \"rain\": null removes one, null on a setting puts its default back), why?: what was wrong, evidence?: what shows it, expect?: what should follow, protect?: [id…] (from now on left exactly as drawn), back?: n (instead of changes: undo revision n and all after it), name=\"scene\", try=false (true: show it, change nothing), look=true (before and after side by side)} change some things and leave the rest: only the parts that differ are redrawn, art someone changed by hand stays theirs, one undo step → {revision, meant? (which one \"leftmost\" was), changed: {part: why}, added, removed, untouched, keptByHand, held, solved, appeared, left (measured problems), next, pngBase64?}",
             has_doc,
             draw::revise
         ),
@@ -65,7 +65,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Explore Versions",
             [],
             None,
-            "{vary?: composition|gesture|light|palette|style|view|variation (default composition), versions?: [{path: value}…] (your own instead, 2–8), scene?: {…} (a scene as for art.draw that isn't drawn yet; default the one in the document), stage?: color|shapes|silhouette|gesture|gray|values (default what the question needs), name=\"scene\", maxSide=1200} several versions on one sheet, numbered by dots, nothing changed: compare before deciding → {versions: [{n, changes, idea}], next, pngBase64}",
+            "{vary?: composition|gesture|light|palette|style|view|variation (default composition), versions?: [{setting: value}…] (your own instead, 2–8), scene?: {…} (a scene as for art.draw that isn't drawn yet; default the one in the document), stage?: color|shapes|silhouette|gesture|gray|values (default what the question needs), name=\"scene\", maxSide=1200} several versions on one sheet, numbered by dots, nothing changed: compare before deciding → {versions: [{n, changes, idea}], next, pngBase64}",
             always,
             think::explore
         ),
@@ -92,7 +92,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Drawing Advice",
             [],
             None,
-            "{problem?: plain words, in English or Vietnamese (\"looks stiff\", \"trông cứng quá\"), of?: id of the thing it is about, name=\"scene\", limit=3 (1–8)} what a drawing teacher would try, written as changes for this scene; no problem → the list of lessons → {lessons: [{id, topic, principle, helps, notWhen, lookAt, changes?, expect, check, mistake}], next}",
+            "{problem?: plain words (in English or Vietnamese: \"looks stiff\", \"trông cứng quá\"), of?: id of the thing it is about, name=\"scene\", limit=3 (1–8)} what a drawing teacher would try, written as changes for this scene; no problem → the list of lessons → {lessons: [{id, topic, principle, helps, notWhen, lookAt, changes?, expect, check, mistake}], next}",
             always,
             think::advise
         ),

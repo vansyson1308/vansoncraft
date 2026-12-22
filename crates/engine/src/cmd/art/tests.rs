@@ -239,6 +239,7 @@ fn trying_changes_nothing_and_looking_shows_every_stage() {
 
 #[test]
 fn mistakes_say_what_to_do_instead() {
+    assert!(err(&mut Session::new(), "art.explore", json!({})).contains("give a `scene`"));
     let mut s = Session::new();
     let e = err(&mut s, "art.draw", json!({"things": ["helicopter"]}));
     assert!(e.contains("no construction knowledge of `helicopter`") && e.contains("solid"), "{e}");

@@ -178,7 +178,10 @@ pub(super) fn explore(s: &mut Session, p: &Value) -> Result<Value> {
     let (scene, view) = match fresh {
         Some(v) => (scene_in(v, C)?, None),
         None => {
-            let (k, sc) = kept(&s.doc()?.doc, &name, C)?;
+            let Some(st) = s.active() else {
+                return Err(bad(C, "nothing is drawn yet: give a `scene`, as for art.draw ({\"things\": [...]}), or draw one first"));
+            };
+            let (k, sc) = kept(&st.doc, &name, C)?;
             (sc, k.view)
         }
     };
