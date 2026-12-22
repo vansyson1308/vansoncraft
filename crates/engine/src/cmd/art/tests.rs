@@ -185,8 +185,9 @@ fn a_second_picture_gets_its_own_artboard() {
     assert_eq!(r["artboard"], 1);
     let first = groups(&doc(&s));
     let r = run(&mut s, "art.revise", json!({"name": "second", "changes": {"tree.wind": 0.8}, "look": false}));
-    // The leaves turn, the ones it loses fly, and the shadow follows.
-    assert!(r["changed"].as_object().unwrap().keys().all(|k| k.starts_with("tree") || k == "shadow.ground"), "{r}");
+    // The leaves turn, the ones it loses fly, the same wind goes through the grass and the clouds, and the shadow follows.
+    let moves = |k: &String| k.starts_with("tree") || k.starts_with("land.") || k == "shadow.ground";
+    assert!(r["changed"].as_object().unwrap().keys().all(moves), "{r}");
     let cat = find(&doc(&s), "Cat", "");
     assert_eq!(first.get(&cat.0), groups(&doc(&s)).get(&cat.0));
 }
@@ -286,4 +287,42 @@ fn strokes_take_life_and_give_it_back() {
     let r = run(&mut s, "art.construct", json!({}));
     let layer = NodeId(r["layer"].as_u64().unwrap());
     assert_eq!(doc(&s).node(layer).unwrap().children().unwrap().len() as u64, r["lines"].as_u64().unwrap());
+}
+
+/// The scenes of `examples/scenes`: the briefs this family of commands was built against.
+#[test]
+fn every_brief_draws_whole_and_exports_as_vectors() {
+    let briefs: Vec<Value> = serde_json::from_str(include_str!("../../../../../examples/scenes/briefs.json")).unwrap();
+    for b in &briefs {
+        let (name, mut scene) = (b["name"].as_str().unwrap(), b["scene"].clone());
+        scene["look"] = json!(false);
+        let mut s = Session::new();
+        let r = run(&mut s, "art.draw", scene);
+        assert_eq!(r["checks"]["failed"], json!([]), "{name}: {r}");
+        let d = doc(&s);
+        let (mut paths, mut other) = (0, vec![]);
+        d.walk(|n| match n.kind {
+            NodeKind::Path { .. } | NodeKind::Compound { .. } => paths += 1,
+            NodeKind::Group { .. } | NodeKind::Layer { .. } => {}
+            _ => other.push(n.name.clone()),
+        });
+        assert!(paths >= 3 && other.is_empty(), "{name}: {paths} paths and {other:?}");
+    }
+}
+
+/// The same character in another pose is the same character: its parts keep their names and colours.
+#[test]
+fn a_new_pose_keeps_the_character() {
+    let mut s = Session::new();
+    run(&mut s, "art.draw", json!({"size": [400, 500], "look": false, "things": ["land", {"kind": "child", "id": "kid"}]}));
+    let names = |s: &Session| -> std::collections::BTreeSet<String> { groups(&doc(s)).values().map(|v| v.0.clone()).filter(|n| !n.is_empty()).collect() };
+    let was = names(&s);
+    for pose in ["walk", "run", "crouch"] {
+        let r = run(&mut s, "art.revise", json!({"changes": {"kid.pose": pose}, "look": false}));
+        assert!(r["changed"].to_string().contains("kid"), "{pose}: {r}");
+        let now = names(&s);
+        for part in ["Head", "Coat", "Leg", "Shoe"] {
+            assert_eq!(was.iter().any(|n| n.contains(part)), now.iter().any(|n| n.contains(part)), "{pose}: {part}");
+        }
+    }
 }

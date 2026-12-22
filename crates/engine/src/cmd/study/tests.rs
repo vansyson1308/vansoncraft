@@ -289,6 +289,22 @@ fn hatch_lays_clipped_lines_inside_the_fill_area() {
 }
 
 #[test]
+fn hatch_bends_round_a_form_and_stays_inside_it() {
+    let mut s = session(200.0, 200.0);
+    let r = filled(&mut s, "shape.rectangle", 0.0, 0.0, 100.0, 100.0, "#ffffff");
+    let mut tall = |bend: f64| {
+        let v = s.execute("study.hatch", &json!({"ids": [r], "spacing": 10, "angle": 0, "bend": bend})).unwrap();
+        let b = hatch_lines(&s, v["groups"][0].as_u64().unwrap());
+        assert!(b.iter().all(|b| b.x0 >= -1e-6 && b.y0 >= -1e-6 && b.x1 <= 100.0 + 1e-6 && b.y1 <= 100.0 + 1e-6), "{b:?}");
+        b.iter().map(|b| b.height()).fold(0.0, f64::max)
+    };
+    let (straight, bowed, other) = (tall(0.0), tall(0.15), tall(-0.15));
+    assert!(straight < 1e-6 && near(bowed, 15.0, 1.5) && near(bowed, other, 1e-6), "{straight} {bowed} {other}");
+    let e = s.execute("study.hatch", &json!({"ids": [r], "bend": 3})).unwrap_err().to_string();
+    assert!(e.contains("bend"), "{e}");
+}
+
+#[test]
 fn hatch_follows_the_fill_rule_around_holes() {
     let mut s = session(200.0, 200.0);
     // The inner square runs the other way: a hole under the non-zero rule.

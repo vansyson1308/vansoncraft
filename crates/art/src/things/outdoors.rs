@@ -50,6 +50,9 @@ pub fn land(ctx: &Ctx, t: &Thing, out: &mut Out) {
     // With the sun nearly down, the upper sky is out of its light already.
     let low = 1.0 - curve::ease(12.0, 24.0, ctx.light.elevation);
     let sky = ctx.light.on(ctx.palette.role("sky"), 0.75 - 0.68 * low, 1.2 - 0.25 * low);
+    // Overhead the night has begun: deep blue, through violet, down to the last warm light.
+    let sky = tone::mix(sky, vansoncraft_color::Color::rgb8(0x36, 0x40, 0x6e), 0.80 * low);
+    let between = tone::mix(tone::mix(sky, haze, 0.42), vansoncraft_color::Color::rgb8(0x9a, 0x6a, 0x8c), 0.55 * low);
     let mut u = Unit::new(format!("{}.sky", t.id), "Sky", Plane::Far, 2e6);
     let fill = match ctx.look.family {
         Family::Ink => Fill::Flat(ctx.look.paper),
@@ -57,7 +60,7 @@ pub fn land(ctx: &Ctx, t: &Thing, out: &mut Out) {
         Family::Narrative => Fill::Linear {
             from: Point::new(w * 0.5, 0.0),
             to: Point::new(w * 0.5, hy.max(1.0)),
-            stops: vec![(0.0, sky, 1.0), (0.55, tone::mix(sky, haze, 0.42), 1.0), (1.0, tone::mix(sky, haze, 0.92), 1.0)],
+            stops: vec![(0.0, sky, 1.0), (0.55, between, 1.0), (1.0, tone::mix(sky, haze, 0.92), 1.0)],
         },
     };
     u.add("sky", "Sky", Role::Mass, ctx.page(), fill);
