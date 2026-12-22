@@ -703,10 +703,20 @@ pub fn tree(ctx: &Ctx, t: &Thing, out: &mut Out) {
     // The foot spreads into roots that grip the ground.
     let r0 = h * (0.026 + 0.030 * t.num("age"));
     let mut parts: Vec<PathData> = branches.iter().filter(|b| b.level < keep).map(shape).collect();
+    let trunk = branches.first().map(|b| b.pts.as_slice()).unwrap_or_default();
+    // The trunk's middle at a height: a leaning tree's roots start where it is, not over its foot.
+    let core = |up: f64| {
+        let k = trunk.windows(2).find_map(|w| {
+            let [(a, _), (b, _)] = w else { return None };
+            let rise = b.y - a.y;
+            (b.y - place.at.y >= up && rise > 1e-6).then(|| a.lerp(*b, ((place.at.y + up - a.y) / rise).clamp(0.0, 1.0)))
+        });
+        k.unwrap_or(place.at + UP * up)
+    };
     for q in [-1.0, -0.35, 0.8] {
         let fore = ctx.cam.toward() * (r0 * (0.9 - q * q * 0.5));
-        let balls = [(0.35, 2.4, 0.62), (0.75, 1.0, 0.52), (1.35, 0.42, 0.34), (2.5, 0.06, 0.10)]
-            .map(|(out, up, r)| solid::ball_at(ctx, place.at + right * (q * r0 * out) + fore * (out * 0.4) + UP * (r0 * up), r0 * r));
+        let balls = [(0.12, 2.6, 0.55), (0.55, 1.1, 0.50), (1.25, 0.42, 0.34), (2.5, 0.06, 0.10)]
+            .map(|(out, up, r)| solid::ball_at(ctx, core(r0 * up) + right * (q * r0 * out) + fore * (out * 0.4), r0 * r));
         parts.extend(balls.windows(2).map(curve::round_hull));
     }
     // It goes into the ground, it doesn't end there: nothing of it shows below the line where it enters.

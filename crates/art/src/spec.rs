@@ -496,6 +496,51 @@ pub fn unknown<'a>(what: &str, word: &str, of: impl IntoIterator<Item = &'a str>
     Error::Scene(format!("no {what} `{word}`.{hint} There are: {}.", all.join(", ")))
 }
 
+/// Everyday words, in English and Vietnamese, for the words settings take.
+const SAME: &[(&str, &[&str])] = &[
+    ("defeated", &["sad", "lonely", "depressed", "dejected", "sorrowful", "heartbroken", "melancholy", "buồn", "buồn bã", "cô đơn", "thất vọng"]),
+    ("waiting", &["wait", "patient", "longing", "expecting", "đợi", "chờ", "chờ đợi", "đang đợi", "mong chờ"]),
+    ("hopeful", &["hope", "expectant", "optimistic", "hy vọng", "hi vọng"]),
+    ("calm", &["neutral", "peaceful", "relaxed", "serene", "content", "tender", "gentle", "quiet", "bình yên", "bình thản", "thư thái", "dịu dàng"]),
+    ("hesitant", &["nervous", "unsure", "shy", "anxious", "uncertain", "worried", "do dự", "ngập ngừng", "lo lắng", "ngại ngùng"]),
+    ("curious", &["interested", "wondering", "thoughtful", "tò mò"]),
+    ("proud", &["confident", "brave", "determined", "tự hào", "tự tin", "kiêu hãnh"]),
+    ("tired", &["exhausted", "weary", "sleepy", "mệt", "mệt mỏi", "kiệt sức"]),
+    ("joyful", &["happy", "excited", "cheerful", "playful", "vui", "vui vẻ", "hạnh phúc", "phấn khích"]),
+    ("afraid", &["scared", "frightened", "fearful", "sợ", "sợ hãi"]),
+    ("sit", &["sitting", "seated", "ngồi"]),
+    ("stand", &["standing", "đứng"]),
+    ("walk", &["walking", "đi", "đi bộ", "bước đi"]),
+    ("run", &["running", "chạy"]),
+    ("crouch", &["crouching", "crouched", "jump", "jumping", "cúi", "khom"]),
+    ("lean", &["leaning", "dựa", "tựa"]),
+    ("lateAfternoon", &["afternoon", "late afternoon", "sunset", "golden hour", "goldenhour", "chiều", "chiều muộn", "buổi chiều", "hoàng hôn"]),
+    ("morning", &["sunrise", "dawn", "early morning", "sáng", "buổi sáng", "bình minh"]),
+    ("noon", &["midday", "day", "daylight", "sunny", "trưa", "buổi trưa", "nắng"]),
+    ("overcast", &["cloudy", "grey", "gray", "foggy", "nhiều mây", "âm u"]),
+    ("rain", &["rainy", "raining", "storm", "mưa", "trời mưa"]),
+    ("morningAfterRain", &["after rain", "after the rain", "morning after rain", "sau mưa", "sáng sau mưa", "sau cơn mưa"]),
+    ("dusk", &["evening", "twilight", "chạng vạng", "chập tối"]),
+    ("night", &["midnight", "moonlight", "đêm", "ban đêm", "buổi tối"]),
+    ("ink", &["pen", "sketch", "line", "pen and ink", "mực", "bút mực", "nét mực"]),
+    ("minimal", &["minimalist", "flat", "simple", "tối giản"]),
+    ("narrative", &["storybook", "illustration", "painterly", "minh họa", "kể chuyện"]),
+];
+
+/// Settings that take a word, with everyday words put into the table's own.
+pub fn tidy(given: &mut Map<String, Value>, tables: &[&[Param]]) {
+    for q in tables.iter().flat_map(|t| t.iter()) {
+        let Holds::Word(of) = q.holds else { continue };
+        let Some(w) = given.get(q.name).and_then(Value::as_str).filter(|w| !of.contains(w)) else { continue };
+        let low = w.trim().to_lowercase();
+        let own = of.iter().find(|o| o.to_lowercase() == low);
+        let same = || SAME.iter().find(|(o, also)| of.contains(o) && also.contains(&low.as_str())).map(|s| &s.0);
+        if let Some(o) = own.or_else(same) {
+            given.insert(q.name.into(), (*o).into());
+        }
+    }
+}
+
 /// Check `given` against a table; `at` says where it stands ("things.vase").
 pub fn check(at: &str, given: &Map<String, Value>, tables: &[&[Param]], also: &[&str]) -> Result<(), Error> {
     for (k, v) in given {
@@ -504,7 +549,7 @@ pub fn check(at: &str, given: &Map<String, Value>, tables: &[&[Param]], also: &[
         }
         let Some(q) = tables.iter().flat_map(|t| t.iter()).find(|q| q.name == k) else {
             let names: Vec<&str> = tables.iter().flat_map(|t| t.iter()).map(|q| q.name).chain(also.iter().copied()).collect();
-            return Err(unknown(&format!("setting of {at}"), k, names));
+            return Err(elsewhere(unknown(&format!("setting of {at}"), k, names), k, v, tables));
         };
         if !v.is_null() {
             check_value(&format!("{at}.{k}"), v, q.holds).map_err(|e| elsewhere(e, k, v, tables))?;
@@ -517,7 +562,7 @@ pub fn check(at: &str, given: &Map<String, Value>, tables: &[&[Param]], also: &[
 fn elsewhere(e: Error, k: &str, v: &Value, tables: &[&[Param]]) -> Error {
     let takes = |q: &&Param| q.name != k && matches!(q.holds, Holds::Word(of) if v.as_str().is_some_and(|w| of.contains(&w)));
     match (e, tables.iter().flat_map(|t| t.iter()).find(takes)) {
-        (Error::Scene(m), Some(q)) => Error::Scene(format!("{m} It is a choice of `{}`.", q.name)),
+        (Error::Scene(m), Some(q)) => Error::Scene(format!("{m} {v} is a choice of `{}`.", q.name)),
         (e, _) => e,
     }
 }

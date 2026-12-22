@@ -19,6 +19,9 @@ pub struct Thing {
     pub id: String,
     pub kind: &'static Kind,
     pub params: Map<String, Value>,
+    /// What the rest of the scene makes likely and nobody contradicted: someone on a bench sits,
+    /// ground in the rain is wet. Never saved with the scene.
+    pub implied: Map<String, Value>,
 }
 
 fn default_num(tables: &[&'static [Param]], name: &str) -> f64 {
@@ -27,9 +30,13 @@ fn default_num(tables: &[&'static [Param]], name: &str) -> f64 {
 }
 
 impl Thing {
+    /// The setting as said, or as the scene implies it.
+    fn get(&self, name: &str) -> Option<&Value> {
+        self.params.get(name).or_else(|| self.implied.get(name))
+    }
     /// The setting, or `None` when it is left for the scene to work out.
     pub fn given(&self, name: &str) -> Option<f64> {
-        self.params.get(name).and_then(Value::as_f64)
+        self.get(name).and_then(Value::as_f64)
     }
     /// The setting, its default, or 0 when it has none (use [`Self::given`] for those).
     pub fn num(&self, name: &str) -> f64 {
@@ -40,7 +47,7 @@ impl Thing {
         self.given(name).unwrap_or(auto)
     }
     pub fn said(&self, name: &str) -> Option<&str> {
-        self.params.get(name).and_then(Value::as_str)
+        self.get(name).and_then(Value::as_str)
     }
     /// The word given, or the table's first.
     pub fn word(&self, name: &str) -> &str {
@@ -53,8 +60,7 @@ impl Thing {
         self.params.get(name).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
     }
     pub fn flag(&self, name: &str) -> bool {
-        self.params
-            .get(name)
+        self.get(name)
             .and_then(Value::as_bool)
             .unwrap_or_else(|| self.kind.params.iter().any(|q| q.name == name && matches!(q.holds, Holds::Switch(true))))
     }
@@ -175,6 +181,7 @@ fn thing(v: &Value, taken: &[Thing]) -> Result<Thing, Error> {
     {
         params.insert(k.into(), v.into());
     }
+    spec::tidy(&mut params, &[kind.params, spec::PLACING]);
     let at = format!("things.{id}");
     spec::check(&at, &params, &[kind.params, spec::PLACING], if kind.members.is_empty() { &[] } else { &["members"] })?;
     if let Some(ms) = params.get("members") {
@@ -190,7 +197,57 @@ fn thing(v: &Value, taken: &[Thing]) -> Result<Thing, Error> {
             spec::check(&format!("{at}.{n}"), v, &[kind.members], &[])?;
         }
     }
-    Ok(Thing { id, kind, params })
+    Ok(Thing { id, kind, params, implied: Map::new() })
+}
+
+/// Fill in each thing's [`Thing::implied`].
+fn imply(things: &mut [Thing], light: &Map<String, Value>) {
+    let wet = things.iter().any(|t| t.kind.id == "rain") || matches!(light.get("time").and_then(Value::as_str), Some("rain" | "morningAfterRain"));
+    // What bends the tree bends the grass.
+    let wind = things.iter().find(|t| t.kind.id == "tree").and_then(|t| t.given("wind"));
+    let seats: Vec<(String, &str)> = things.iter().filter(|t| matches!(t.kind.id, "bench" | "chair")).map(|t| (t.id.clone(), t.kind.id)).collect();
+    let seated: Vec<Option<(String, &str)>> = things
+        .iter()
+        .map(|t| t.said("on").filter(|_| t.kind.id == "figure").and_then(|on| seats.iter().find(|s| s.0 == on)).cloned())
+        .collect();
+    for (t, seat) in things.iter_mut().zip(&seated) {
+        let mut m = Map::new();
+        match (t.kind.id, seat) {
+            ("land", _) => {
+                if wet {
+                    m.insert("wet".into(), json!(0.7));
+                }
+                if let Some(w) = wind {
+                    m.insert("wind".into(), json!(w));
+                }
+            }
+            ("boat", _) if wet => {
+                m.insert("wet".into(), json!(0.5));
+            }
+            ("figure", Some((on, kind))) => {
+                m.insert("pose".into(), "sit".into());
+                let waits = matches!(t.said("mood"), Some("waiting" | "hopeful" | "defeated"));
+                let alone = seated.iter().flatten().filter(|s| s.0 == *on).count() == 1;
+                if *kind == "bench" && waits && alone {
+                    empty_place(t, &mut m);
+                }
+            }
+            _ => {}
+        }
+        t.implied = m;
+    }
+}
+
+/// Someone who waits on a bench leaves a place, and the hand that is free is the one near it.
+fn empty_place(t: &Thing, m: &mut Map<String, Value>) {
+    let along = t.given("along").unwrap_or(-0.5);
+    m.insert("along".into(), json!(along));
+    if along.abs() < 0.05 || ["leftHand", "rightHand", "holdWith"].iter().any(|k| t.params.contains_key(*k)) {
+        return;
+    }
+    let (near, far) = if along < 0.0 { ("rightHand", "left") } else { ("leftHand", "right") };
+    m.insert(near.into(), "bench".into());
+    m.insert("holdWith".into(), far.into());
 }
 
 impl Scene {
@@ -232,13 +289,16 @@ impl Scene {
             None | Some(Value::Null) => 1,
             Some(v) => v.as_u64().ok_or_else(|| Error::Scene("`seed` must be a whole number from 0".into()))?,
         };
-        let (brief, style, light, camera) = (
+        let (brief, mut style, mut light, mut camera) = (
             part_or_word(m, "brief", "idea")?,
             part_or_word(m, "style", "family")?,
             part_or_word(m, "light", "time")?,
             part_or_word(m, "camera", "view")?,
         );
         let palette = part_or_word(m, "palette", "name")?;
+        for (part, table) in [(&mut style, spec::STYLE), (&mut light, spec::LIGHT), (&mut camera, spec::CAMERA)] {
+            spec::tidy(part, &[table]);
+        }
         spec::check("brief", &brief, &[spec::BRIEF], &[])?;
         spec::check("style", &style, &[spec::STYLE], &[])?;
         spec::check("light", &light, &[spec::LIGHT], &[])?;
@@ -266,10 +326,28 @@ impl Scene {
                 .and_then(|a| a.iter().map(|s| s.as_str().map(str::to_string)).collect::<Option<BTreeSet<_>>>())
                 .ok_or_else(|| Error::Scene("`protect` must be a list of thing ids".into()))?,
         };
+        imply(&mut things, &light);
         let title = m.get("title").and_then(Value::as_str).unwrap_or("Scene").chars().take(120).collect();
         let s = Self { title, width: size.0, height: size.1, at, seed, brief, style, light, camera, palette, protect, things };
         s.check_links()?;
         Ok(s)
+    }
+
+    /// Choose what a new picture leaves open and a later change must not touch: its local colours.
+    /// They suit the light it is first drawn in, then belong to the things. Where someone sits stays
+    /// too: a change of mood is no change of place.
+    pub fn choose(&mut self) {
+        for t in &mut self.things {
+            for k in ["pose", "along"] {
+                if let (Some(v), false) = (t.implied.get(k), t.params.contains_key(k)) {
+                    t.params.insert(k.into(), v.clone());
+                }
+            }
+        }
+        if !self.palette.contains_key("name") {
+            let grey = matches!(self.light.get("time").and_then(Value::as_str), Some("rain" | "overcast" | "night" | "morningAfterRain"));
+            self.palette.insert("name".into(), if grey { "harbour" } else { "clay" }.into());
+        }
     }
 
     /// Every id a setting names is there, and nothing rests on itself by way of others.
@@ -460,6 +538,22 @@ fn merge_at(into: &mut Map<String, Value>, keys: &[&str], value: &Value, path: &
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_seat_is_sat_on_and_rain_wets_the_ground() {
+        let mut s = Scene::new(&json!({"light": "mưa", "things": ["land", "bench", {"kind": "robot", "on": "bench", "mood": "Lonely", "holds": "boat"}, "boat", "rain"]}))
+            .unwrap();
+        let r = s.thing("robot").unwrap();
+        assert_eq!((r.word("pose"), r.word("mood"), r.said("rightHand"), r.given("along")), ("sit", "defeated", Some("bench"), Some(-0.5)));
+        assert_eq!(s.thing("land").unwrap().num("wet"), 0.7);
+        assert!(!s.to_json().to_string().contains("along"), "what is only implied is not saved as said");
+        s.choose();
+        let after = s.with(&json!({"robot.mood": "proud", "light": "morning"}).as_object().unwrap().clone()).unwrap();
+        assert_eq!(after.thing("robot").unwrap().given("along"), Some(-0.5), "a change of mood moves nobody");
+        assert_eq!(after.palette["name"], "harbour", "a change of light repaints nothing");
+        let told = Scene::new(&json!({"things": ["bench", {"kind": "robot", "on": "bench", "pose": "stand"}]})).unwrap();
+        assert_eq!(told.thing("robot").unwrap().word("pose"), "stand", "what is said wins");
+    }
+
     use super::*;
 
     fn vase() -> Scene {

@@ -35,7 +35,9 @@ pub(super) fn scene_in(p: &Value, c: &'static str) -> Result<Scene> {
             "`things` lists what is in the picture, such as [\"table\", {\"kind\": \"vase\", \"on\": \"table\"}, {\"kind\": \"bouquet\", \"in\": \"vase\"}]; art.capabilities lists what can be drawn",
         ));
     }
-    Scene::new(&Value::Object(m)).map_err(no(c))
+    let mut scene = Scene::new(&Value::Object(m)).map_err(no(c))?;
+    scene.choose();
+    Ok(scene)
 }
 
 /// Where a new scene goes: the artboard it takes over, or a rectangle for a new one.

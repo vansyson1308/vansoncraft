@@ -642,7 +642,7 @@ fn emphasise(ctx: &Ctx, out: &mut Out) {
         let mean = if own.is_empty() { 0.5 } else { own.iter().sum::<f64>() / own.len() as f64 };
         let away = if mean >= level { 1.0 } else { -1.0 };
         let change = |c: &mut Color| {
-            *c = if e > 0.0 { tone::shift(*c, 0.14 * e * away, 1.0 + 0.35 * e, 0.0) } else { tone::mix(*c, ground, -0.55 * e) };
+            *c = if e > 0.0 { tone::shift(*c, 0.24 * e * away, 1.0 + 0.45 * e, 0.0) } else { tone::mix(*c, ground, -0.55 * e) };
         };
         for p in &mut u.pieces {
             match &mut p.fill {
@@ -691,6 +691,11 @@ fn tidy(ctx: &Ctx, out: &mut Out) {
                 && b.y1 >= page.y0
                 && b.y0 <= page.y1
         });
+    }
+    // Clean outlines: no two anchors on one spot, for whoever edits them next.
+    for s in out.units.iter_mut().flat_map(|u| &mut u.pieces).flat_map(|p| &mut p.path.subpaths) {
+        vansoncraft_pathops::addons::merge_duplicate_anchors(s, 0.02);
+        vansoncraft_pathops::addons::retract_tiny_handles(s, 0.01);
     }
     out.units.retain(|u| !u.pieces.is_empty());
     // Stable: units made in order at one depth stay in it.

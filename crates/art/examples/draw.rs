@@ -11,10 +11,11 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&a[1]).unwrap()).unwrap();
     let t = std::time::Instant::now();
-    let scene = match vansoncraft_art::scene::Scene::new(&v) {
+    let mut scene = match vansoncraft_art::scene::Scene::new(&v) {
         Ok(s) => s,
         Err(e) => panic!("{e}"),
     };
+    scene.choose();
     let d = vansoncraft_art::compile::compile(&scene, None).unwrap();
     let took = t.elapsed();
     let mut doc = Document::new(scene.width, scene.height);
