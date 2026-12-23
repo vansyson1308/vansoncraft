@@ -35,6 +35,30 @@ pub(crate) const SYNONYMS: &[Synonym] = &[
     fx("stylize.roundCorners", &["round corners effect", "hiệu ứng bo góc"]),
     fx("distort.roughen", &["roughen", "rough edges", "jagged", "làm nhám", "răng cưa"]),
     fx("warp.arc", &["warp", "arc", "bend", "uốn cong", "làm cong", "bẻ cong"]),
+    // Pictures from a description.
+    syn(
+        "art.draw",
+        &[
+            "illustration",
+            "picture",
+            "paint a picture",
+            "character",
+            "scenery",
+            "still life",
+            "vẽ tranh",
+            "vẽ minh họa",
+            "bức tranh",
+            "nhân vật",
+            "phong cảnh",
+            "tĩnh vật",
+        ],
+    ),
+    syn("art.revise", &["change pose", "change mood", "make older", "sửa tranh", "đổi dáng", "đổi cảm xúc", "đổi ánh sáng"]),
+    syn("art.explore", &["thumbnails", "compare compositions", "variations", "so sánh bố cục", "phác thảo nhỏ"]),
+    syn("art.look", &["silhouette", "gesture", "squint", "bóng dáng", "xem bóng đen"]),
+    syn("art.critique", &["review drawing", "what is wrong", "phê bình", "góp ý"]),
+    syn("art.advise", &["looks stiff", "how to improve", "drawing lesson", "trông cứng", "dạy vẽ", "học vẽ"]),
+    syn("art.stroke", &["expressive line", "line weight", "hand drawn line", "nét tay", "nét đậm nhạt"]),
     // Shapes and corners.
     syn(
         "object.setLiveShape",

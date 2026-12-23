@@ -249,13 +249,16 @@ fn tool_schemas_are_valid() {
         "doc_diff",
         "doc_lint",
         "howto",
+        "draw_scene",
+        "revise_scene",
+        "scene_help",
     ] {
         assert!(names.contains(want), "missing tool {want}");
     }
     assert_eq!(
         tools.len(),
-        38,
-        "parity docs (docs/target-app-parity.md) list 38 MCP tools: 33 (#6460), find_command, checkpoint, doc_diff, doc_lint and howto"
+        41,
+        "parity docs (docs/target-app-parity.md) list 41 MCP tools: 33 (#6460), find_command, checkpoint, doc_diff, doc_lint, howto, draw_scene, revise_scene and scene_help"
     );
 }
 

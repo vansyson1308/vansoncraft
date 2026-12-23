@@ -56,6 +56,17 @@ habits that keep the work safe.
 
 ## 4. Draw
 
+- **A picture of things, people or places: `draw_scene`.** Say what is in it and how it relates
+  (`{"things": ["bench", {"kind": "robot", "on": "bench", "mood": "waiting"}], "light": "rain"}`); the engine works out
+  construction, pose, balance, contact, perspective and light, and lays down editable vector shapes. Don't work out
+  coordinates for such a picture yourself. `revise_scene {changes: {"robot.mood": "hopeful"}}` changes one thing and
+  keeps the rest, hand-made changes included; `scene_help {problem: "trông cứng quá"}` turns a problem said in English
+  or Vietnamese into changes; `scene_help {}` lists what can be drawn. A kind that isn't known is refused with a way
+  round it. Read `vansoncraft://method/scenes`. Without these tools (an older client), the same commands run through
+  `run_command`: `art.draw`, `art.revise`, `art.advise`, `art.look`, `art.explore`, `art.critique`, `art.status`,
+  `art.resolve`, `art.capabilities`.
+- Everything else (a sign, a diagram, a layout, a finish by hand on top of a scene) uses the tools below.
+
 - Shapes and paths: `draw_shape {shape, …}`, `draw_path {points | d}`, and `path.create {through: [[x, y]…]}` for a
   smooth curve through points (one anchor at each).
 - Paint: `set_paint {fill, stroke, strokeWidth, ids?}`, or `paint.setFill` / `paint.setStroke` for gradients,

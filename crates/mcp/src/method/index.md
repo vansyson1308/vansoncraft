@@ -7,6 +7,7 @@ applying. Read only the topic you need: `vansoncraft://method/{topic}`.
 
 | Topic | Read it when |
 |---|---|
+| `scenes` | drawing a picture of things, people or places from a description (not from the book: how VansonCraft's own scene tools work) |
 | `procedure` | starting any drawing: the order of work and the review loop |
 | `line` | building contours and curves; checking a line drawing |
 | `mass` | organising lights, half tones and darks; a tone or "mass" study |

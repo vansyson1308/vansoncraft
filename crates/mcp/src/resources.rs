@@ -32,6 +32,7 @@ const GUIDE: &str = include_str!("../../../AGENT_GUIDE.md");
 /// The drawing-method topics, compiled in: short notes an agent reads one at a time instead of
 /// the whole book (`docs/speed/traceability.md` traces each line to the reading ledger).
 pub static METHOD_TOPICS: &[(&str, &str)] = &[
+    ("scenes", include_str!("method/scenes.md")),
     ("procedure", include_str!("method/procedure.md")),
     ("line", include_str!("method/line.md")),
     ("mass", include_str!("method/mass.md")),

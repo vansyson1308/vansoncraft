@@ -43,6 +43,8 @@ vansoncraft-scriptcheck = { workspace = true }
 vansoncraft-js = { workspace = true }
 # The commands' parameter schemas (schemas.rs).
 vansoncraft-apischema = { workspace = true }
+# Drawing knowledge behind the art.* commands.
+vansoncraft-art = { workspace = true }
 image = { workspace = true }
 jxl-oxide = { workspace = true }
 jxl-color = { workspace = true }

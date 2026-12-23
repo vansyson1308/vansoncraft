@@ -69,7 +69,7 @@ fn above(d: &Document, src: NodeId) -> Option<(Option<NodeId>, usize)> {
 
 /// The top-level template layer named [`CONSTRUCTION`], made (locked, not printing, on top) when
 /// the document has none.
-fn construction_layer(d: &mut Document) -> Result<NodeId> {
+pub(crate) fn construction_layer(d: &mut Document) -> Result<NodeId> {
     if let Some(l) = d.layers.iter().find(|l| l.name.as_deref() == Some(CONSTRUCTION) && matches!(l.kind, NodeKind::Layer { template: true, .. })) {
         return Ok(l.id);
     }
@@ -217,6 +217,38 @@ struct Hatching {
     inset: f64,
     jitter: f64,
     seed: u64,
+    /// How far lines bow, as a share of the shape's extent along them: positive bows them down
+    /// the page as seen at `angle` 0, the way a rounded form seen from above carries them.
+    bend: f64,
+}
+
+/// A line of hatching: its two ends, or more points when it bows.
+type HatchLine = Vec<Point>;
+/// Points that carry one bowed line.
+const BOW_POINTS: usize = 9;
+
+/// The bow at `x` across `b`: a parabola, 0 at both sides and `depth` in the middle.
+fn bow(x: f64, b: vansoncraft_geom::Rect, depth: f64) -> f64 {
+    let half = (b.width() * 0.5).max(1e-9);
+    let u = (x - b.center().x) / half;
+    depth * (1.0 - u * u)
+}
+
+/// A shape's rings with points added so that no straight run is longer than `most`: a straight
+/// edge has to bend with the lines that are clipped to it.
+fn finer(shape: &Shape, most: f64) -> Shape {
+    let mut s = shape.clone();
+    for r in s.parts.iter_mut().flat_map(|p| &mut p.rings) {
+        let n = r.points.len();
+        let mut out = Vec::with_capacity(n * 2);
+        for (i, a) in r.points.iter().enumerate() {
+            let Some(b) = r.points.get((i + 1) % n) else { continue };
+            let k = ((b.x - a.x).abs() / most).ceil().clamp(1.0, 64.0) as usize;
+            out.extend((0..k).map(|j| a.lerp(*b, j as f64 / k as f64)));
+        }
+        r.points = out;
+    }
+    s
 }
 
 /// A small, fixed pseudo-random sequence (SplitMix64): the same seed gives the same lines on
@@ -239,7 +271,7 @@ fn settle(p: Point, b: vansoncraft_geom::Rect) -> Point {
 }
 
 /// The hatching lines inside `shape`, in document coordinates.
-fn hatch_lines(shape: &Shape, h: &Hatching, cap: usize) -> std::result::Result<Vec<(Point, Point)>, String> {
+fn hatch_lines(shape: &Shape, h: &Hatching, cap: usize) -> std::result::Result<Vec<HatchLine>, String> {
     let Some(bounds) = shape.bounds() else { return Ok(Vec::new()) };
     let mut out = Vec::new();
     let mut rng = h.seed;
@@ -247,6 +279,10 @@ fn hatch_lines(shape: &Shape, h: &Hatching, cap: usize) -> std::result::Result<V
         // Turned so that lines at `deg` (as seen) run level.
         let a = deg.to_radians();
         let turned = rotated(shape, a);
+        let Some(flat) = turned.bounds() else { continue };
+        // Bowed lines are straight ones in a shape bowed the other way.
+        let depth = h.bend * flat.width();
+        let turned = if depth == 0.0 { turned } else { finer(&turned, flat.width() / 48.0).map(|p| Point::new(p.x, p.y - bow(p.x, flat, depth))) };
         let Some(b) = turned.bounds() else { continue };
         let rows = ((b.height() / h.spacing).ceil()).max(0.0);
         if rows * turned.point_count() as f64 > MAX_SCAN_WORK || rows > 1e6 {
@@ -266,7 +302,10 @@ fn hatch_lines(shape: &Shape, h: &Hatching, cap: usize) -> std::result::Result<V
                     if out.len() >= cap {
                         return Err(format!("the hatching needs more than {cap} lines (maxLines): raise `spacing` or `maxLines`"));
                     }
-                    out.push((settle(back(x0, y), bounds), settle(back(x1, y), bounds)));
+                    let n = if depth == 0.0 { 2 } else { BOW_POINTS };
+                    let at = |i: usize| x0 + (x1 - x0) * i as f64 / (n - 1) as f64;
+                    let straight = depth == 0.0;
+                    out.push((0..n).map(at).map(|x| settle(back(x, if straight { y } else { y + bow(x, flat, depth) }), bounds)).collect());
                 }
             }
         }
@@ -297,13 +336,14 @@ pub(super) fn hatch(s: &mut Session, p: &Value) -> Result<Value> {
     let inset = num(p, "inset", 0.0, 0.0, 1000.0, C)?;
     let min_length = num(p, "minLength", 0.0, 0.0, 1000.0, C)?;
     let jitter = num(p, "jitter", 0.0, 0.0, 0.5, C)?;
+    let bend = num(p, "bend", 0.0, -1.0, 1.0, C)?;
     let seed = whole(p, "seed", 1, 0, u64::MAX, C)?;
     let max_lines = whole(p, "maxLines", 2000, 1, HARD_MAX_LINES, C)? as usize;
     let mut angles = vec![angle];
     if cross {
         angles.push(cross_angle);
     }
-    let h = Hatching { spacing, min_length, angles, inset, jitter, seed };
+    let h = Hatching { spacing, min_length, angles, inset, jitter, seed, bend };
     let doc = s.doc()?.doc.clone();
     let mut budget = MAX_POINTS;
     let mut sets = Vec::new();
@@ -320,7 +360,7 @@ pub(super) fn hatch(s: &mut Session, p: &Value) -> Result<Value> {
         }
         sets.push((*id, lines));
     }
-    let recipe = vec![
+    let mut recipe = vec![
         ("study".to_string(), "hatch".to_string()),
         ("version".to_string(), "1".to_string()),
         ("spacing".to_string(), format!("{}", r3(spacing))),
@@ -333,6 +373,9 @@ pub(super) fn hatch(s: &mut Session, p: &Value) -> Result<Value> {
         ("weight".to_string(), format!("{}", r3(weight))),
         ("color".to_string(), color.to_hex()),
     ];
+    if bend != 0.0 {
+        recipe.push(("bend".to_string(), format!("{}", r3(bend))));
+    }
     let groups = s.edit("Hatch", |d, sel| {
         let mut groups = Vec::new();
         for (src, lines) in &sets {
@@ -344,8 +387,9 @@ pub(super) fn hatch(s: &mut Session, p: &Value) -> Result<Value> {
             data.push(("source".to_string(), src.0.to_string()));
             g.edit_attrs(|a| a.data = data);
             d.insert(parent, index, g)?;
-            for (a, b) in lines {
-                let n = line_node(d, polyline(&[*a, *b], false), color, weight, "Hatch line".to_string(), Vec::new());
+            for l in lines {
+                let path = if l.len() == 2 { polyline(l, false) } else { vansoncraft_art::curve::open(l) };
+                let n = line_node(d, path, color, weight, "Hatch line".to_string(), Vec::new());
                 d.insert(Some(gid), usize::MAX, n)?;
             }
             groups.push(gid);

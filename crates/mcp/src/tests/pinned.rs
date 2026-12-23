@@ -21,6 +21,8 @@ fn args(name: &str, dir: &std::path::Path) -> Value {
         "create_graph" => json!({"x": 10, "y": 10, "width": 100, "height": 80, "rows": [[1, 2]]}),
         "draw_path" => json!({"d": "M0 0 L10 10"}),
         "draw_shape" => json!({"shape": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10}),
+        "draw_scene" => json!({"things": ["table", "vase"]}),
+        "revise_scene" => json!({"changes": {"vase.height": 30}}),
         "export" => json!({"path": dir.join("out.svg").to_string_lossy()}),
         "pathfinder" => json!({"operation": "unite"}),
         "pointer_gesture" => json!({"events": [{"kind": "down", "x": 1, "y": 1}, {"kind": "up", "x": 2, "y": 2}]}),

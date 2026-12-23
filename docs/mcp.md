@@ -1,6 +1,6 @@
 # VansonCraft MCP server
 
-> **Last updated:** 2026-11-29 · **Change:** `hint` and `related` in a failed call; `find_command` reads decomposed Vietnamese and skips zero-width characters; previously: `vansoncraft://guide`, the agent guide; previously: drawing helpers for agents (`path.create {through}`, `guide.layout`, `artboard.preset`, `effect.preset`); previously: `howto {topic?}`, worked recipes run by the tests; previously: `checkpoint`, `doc_diff`, `doc_lint`, `command_batch {dry_run}` (`engine.check`); previously: `text.fontList` `variable` and `source`, `font.coverage`; previously: `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
+> **Last updated:** 2026-12-22 · **Change:** `draw_scene`, `revise_scene` and `scene_help`: pictures from what is in them, not from coordinates; previously: `hint` and `related` in a failed call; `find_command` reads decomposed Vietnamese and skips zero-width characters; previously: `vansoncraft://guide`, the agent guide; previously: drawing helpers for agents (`path.create {through}`, `guide.layout`, `artboard.preset`, `effect.preset`); previously: `howto {topic?}`, worked recipes run by the tests; previously: `checkpoint`, `doc_diff`, `doc_lint`, `command_batch {dry_run}` (`engine.check`); previously: `text.fontList` `variable` and `source`, `font.coverage`; previously: `find_command`: the commands for what you want, in plain English or Vietnamese words (diacritics optional, small typos forgiven), with each command's Vietnamese label; previously: `doc_inspect {mode: "summary"}`, `fillPaint`/`strokePaint`, `_meta.elapsedMs`, `expect_document` on every tool that changes a document; previously: `--launch` starts the app when needed (`automationRoots` in `app.identity`, the window's question); typed connect errors; previously: `setup --apply` for every client, settings edited in place, `--record`/`--remove-recorded`, extensions in `doctor`; previously: an SVG VansonCraft writes reopens with its faces, paths and units (`data-vc-*`, `clean`); previously: `request_id` on every tool (a retried call runs once); `doc_inspect` with no document open, `documents`, `recentRequests`; `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`); previously: radial gradients from the MCP tools fit the ellipse of their object (`fit`); the keys of objects inside params are checked (`gradient.type` → did you mean `gradient.kind`?); previously: `setup` and `doctor`; `--connect` checks the app's identity; `expect_document` checked by the app as each command runs; previously: drawing-method resources and prompts (docs/speed/), `render_preview` regions and value views, `doc_inspect` backend, headless-fallback notice, atomic `command_batch` rollback; existing response shapes retained.
 
 `vansoncraft-cli mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio
 (newline-delimited JSON-RPC 2.0; see [Protocol](#protocol) for version negotiation). Agents use it to
@@ -1155,6 +1155,33 @@ rank results; their scale may change with the catalogue):
 | `in tài liệu` | `file.print` (Print, In), `text.fonts`, `document.export` |
 | `make text bigger` | `type.size.increase` (Increase Font Size, Tăng cỡ chữ), `object.scale`, `type.size.decrease` |
 | `rename layer` | `layer.setProps` (Layer Options…, Tùy chọn lớp…), `ui.rename` (`ui: true`), `artboard.rename` |
+## Drawing a scene from words
+
+Three tools, listed first by `tools/list`, draw pictures of things, people and places without coordinates. What they
+stand on, the design and the limits: [art/README.md](art/README.md). The same commands are `art.*` for `run_command`,
+the desktop app and the CLI.
+
+| Tool | Arguments | Runs |
+|---|---|---|
+| `draw_scene` | `things` (required; words or `{kind, id?, …settings}`), `light`, `style`, `palette`, `camera`, `brief`, `size`, `seed`, `title`, `name`, `protect` | `art.draw` |
+| `revise_scene` | `changes` (`{"robot.mood": "hopeful", "rain": null}`), `why`, `try`, `back`, `protect`, `name` | `art.revise` |
+| `scene_help` | one of `problem`, `kind`, `part`, `stage`, `explore`, `critique`, `status`; nothing lists what can be drawn | `art.advise`, `art.capabilities`, `art.look`, `art.explore`, `art.critique`, `art.status` |
+
+- **Units:** centimetres and degrees for things, points for `size`. Amounts such as `age`, `wind` and `emphasis` go
+  from 0 to 1 unless `scene_help {kind}` says otherwise.
+- **Replies** carry a picture (one PNG of bounded size; `look: false` leaves it out), what was drawn or changed
+  and why, failed checks, and `next`: tool calls that make sense now, including "stop".
+- **A revision** draws again only what differs. `keptByHand` lists shapes a person changed, `held` parts that are
+  protected. `{back: n}` undoes revision `n` and what followed.
+- **Mistakes** name what was meant: an unknown setting gives the nearest one, an unknown kind says so and offers `solid`.
+- A client without prompts or resources loses nothing: the same guidance comes from `scene_help`.
+
+```json
+{"name": "draw_scene", "arguments": {"things": ["wall", "window", "table", {"kind": "vase", "on": "table"}, {"kind": "bouquet", "id": "flowers", "in": "vase"}], "light": "lateAfternoon"}}
+{"name": "revise_scene", "arguments": {"changes": {"flowers.leftmost.age": 0.85, "flowers.leftmost.bend": 0.8}, "why": "older and heavier"}}
+{"name": "scene_help", "arguments": {"problem": "Nhân vật này trông cứng quá."}}
+```
+
 ## Drawing helpers for agents
 
 Four commands put a whole construction in place in one call (PLAN.md, batch C). Each one that
@@ -10584,6 +10611,7 @@ the error text. The interactive fallback applies only to ordinary File > Save, n
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | `draw_scene`, `revise_scene`, `scene_help` (41 tools); method topic `scenes`; recipe `draw-a-scene`. |
 | 2026-11-29 | `hint` and `related` in a failed call: a JSON block after the error's text and its notes, for an unknown command or MCP tool, bad params, a command that can't run now, no document and a stale id. `find_command` composes decomposed Vietnamese vowels, skips zero-width characters and direction marks, and returns an id listed twice once. The lint's hints are `addon.cleanup.fix {scope: "document", kinds}` and `addon.cleanup.show {scope: "document", kind}`. |
 | 2026-11-29 | Batch B part 3: `checkpoint {action}` (copies of the document kept while it is open; a restore is one undo step made as Undo makes its own), `doc_diff` (whole objects compared, moves by relative order, the document's own properties), `doc_lint` (Health Check over the document plus overflow and hairline), `command_batch {dry_run}` (`engine.check`: keys only; options, drawing steps and references checked; never keyed). `checkpoint` takes `expect_document`. 37 tools. |
 | 2026-11-28 | VC-15: `request_id` on every tool; a retried call runs once (`replayed`); `recentRequests`/`lastRequestId`. VC-10: `open_file` of an open file (`alreadyOpen`, `reload`, `discardChanges`), `document.reload`. VC-06: `doc_inspect` with no document open; `documents`. `radialFit` in `app.identity` gates `fit`. |

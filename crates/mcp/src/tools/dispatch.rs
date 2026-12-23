@@ -84,6 +84,52 @@ pub(super) fn backend_info(b: &dyn Backend) -> Value {
     info
 }
 
+/// A command's reply. A picture in it (`study.render`, `art.look`, `study.values {image}`) goes back
+/// as an image the model can look at, not as base64 text it can't read.
+fn with_picture(mut reply: Value) -> Result<ToolResult, String> {
+    match reply.as_object_mut().and_then(|o| o.remove("pngBase64")) {
+        Some(Value::String(encoded)) => {
+            let png = vansoncraft_format::base64_decode(&encoded).ok_or("the command returned bad base64")?;
+            Ok(image_result(&png, reply))
+        }
+        _ => Ok(ToolResult::json(&reply)),
+    }
+}
+
+/// The `art.*` query that `scene_help`'s arguments ask for.
+fn scene_help(a: &Args) -> Result<(&'static str, Value), String> {
+    const ASKS: [(&str, &str, &str); 7] = [
+        ("problem", "art.advise", "problem"),
+        ("critique", "art.critique", ""),
+        ("status", "art.status", ""),
+        ("explore", "art.explore", "vary"),
+        ("stage", "art.look", "stage"),
+        ("kind", "art.capabilities", "kind"),
+        ("part", "art.capabilities", "part"),
+    ];
+    let said = |k: &str| a.get(k).filter(|v| !v.is_null() && **v != Value::Bool(false));
+    let asked: Vec<_> = ASKS.iter().filter(|q| said(q.0).is_some()).collect();
+    let mut p = Map::new();
+    let command = match asked.as_slice() {
+        [] if said("of").is_some() => "art.look",
+        [] => "art.capabilities",
+        [(key, command, param)] => {
+            if let (Some(v), false) = (said(key), param.is_empty()) {
+                p.insert((*param).into(), v.clone());
+            }
+            command
+        }
+        many => return Err(format!("ask one thing at a time: {}", many.iter().map(|q| q.0).collect::<Vec<_>>().join(" or "))),
+    };
+    for k in ["of", "name"] {
+        let takes = if k == "of" { matches!(command, "art.advise" | "art.look") } else { command != "art.capabilities" };
+        if let Some(v) = said(k).filter(|_| takes) {
+            p.insert(k.into(), v.clone());
+        }
+    }
+    Ok((command, Value::Object(p)))
+}
+
 fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, String> {
     let j = |v: Value| Ok(ToolResult::json(&v));
     match name {
@@ -123,19 +169,16 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             };
             let method = if name == "invoke_menu" && b.has_ui() { "ui.menu.invoke" } else { "engine.execute" };
             let request = json!({"command": cmd, "params": params});
-            let mut reply = match pin {
+            with_picture(match pin {
                 Some(uid) => Pinned { inner: b, uid }.call(method, request)?,
                 None => b.call(method, request)?,
-            };
-            // A picture in the reply (`study.render`, `study.values {image}`, `study.compare {image}`)
-            // goes back as an image the model can look at, not as base64 text it can't read.
-            match reply.as_object_mut().and_then(|o| o.remove("pngBase64")) {
-                Some(Value::String(encoded)) => {
-                    let png = vansoncraft_format::base64_decode(&encoded).ok_or("the command returned bad base64")?;
-                    Ok(image_result(&png, reply))
-                }
-                _ => j(reply),
-            }
+            })
+        }
+        "draw_scene" => with_picture(exec(b, "art.draw", Value::Object(a.clone()))?),
+        "revise_scene" => with_picture(exec(b, "art.revise", Value::Object(a.clone()))?),
+        "scene_help" => {
+            let (command, params) = scene_help(a)?;
+            with_picture(exec(b, command, params)?)
         }
         "doc_inspect" | "inspect_document" => j(doc_inspect(b, a)?),
         "ui_inspect" | "inspect_ui" => {

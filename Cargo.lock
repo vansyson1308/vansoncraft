@@ -6393,6 +6393,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "vansoncraft-art"
+version = "0.26.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vansoncraft-color",
+ "vansoncraft-doc",
+ "vansoncraft-geom",
+ "vansoncraft-pathops",
+ "vansoncraft-render",
+]
+
+[[package]]
 name = "vansoncraft-brush"
 version = "0.26.0"
 dependencies = [
@@ -6524,6 +6539,7 @@ dependencies = [
  "thiserror 2.0.21",
  "vansoncraft-affinity",
  "vansoncraft-apischema",
+ "vansoncraft-art",
  "vansoncraft-brush",
  "vansoncraft-cad",
  "vansoncraft-color",

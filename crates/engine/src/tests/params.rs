@@ -702,6 +702,9 @@ fn every_object_inside_a_value_is_accounted_for() {
     // data; or their description doesn't name each key yet (with the reason).
     const OPEN: &[(&str, &str, &str)] = &[
         ("addon.color.filter", "params", "an effect's params"),
+        ("art.explore", "scene", "a scene, refused setting by setting by the command"),
+        ("art.explore", "versions", "settings of the scene, refused one by one by the command"),
+        ("art.revise", "changes", "settings of the scene, refused one by one by the command"),
         ("artboard.setProps", "artboards", "not yet checked against the code that reads each artboard's fields"),
         ("brush.new", "params", "the brush's definition fields"),
         ("brush.options", "params", "the brush's fields"),

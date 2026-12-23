@@ -107,19 +107,21 @@ fn tool(name: &str, title: &str, desc: &str, mut schema: Value, read_only: bool)
 /// besides `command_batch`, `command_run`, `run_command` and `invoke_menu`, which read it
 /// themselves: `call_tool` takes it out of their arguments and pins every request they make to
 /// that document ([`crate::backend::Pinned`]).
-pub(crate) const PINNED_TOOLS: [&str; 18] = [
+pub(crate) const PINNED_TOOLS: [&str; 20] = [
     "add_text",
     "answer_dialog",
     "apply_effect",
     "checkpoint",
     "create_graph",
     "draw_path",
+    "draw_scene",
     "draw_shape",
     "export",
     "pathfinder",
     "pointer_gesture",
     "press_key",
     "redo",
+    "revise_scene",
     "save_file",
     "set_paint",
     "text_wrap",
@@ -144,8 +146,89 @@ pub fn tool_definitions() -> Vec<Value> {
     tools
 }
 
+/// The tools that draw from intentions: `art.draw`, `art.revise` and the queries round them. Their
+/// arguments are the commands' own params, checked by the engine.
+fn scene_tools() -> Vec<Value> {
+    // Not an `enum`: "sunset" and "buổi chiều" are understood too, and a strict client would refuse them.
+    let words = |of: &[&str], what: &str| json!({"description": format!("{what}. Words: {}", of.join(", ")), "anyOf": [{"type": "string", "examples": of}, {"type": "object"}]});
+    let kinds: Vec<&str> = vec![
+        "vase", "bouquet", "petals", "table", "wall", "window", "door", "bench", "chair", "robot", "person", "child", "man", "woman", "cat", "boat",
+        "umbrella", "bag", "tree", "land", "rain", "solid", "mark",
+    ];
+    vec![
+        tool(
+            "draw_scene",
+            "Draw a scene",
+            "Draw a picture from what is in it. Say the things and how they relate; the engine builds them, poses them, balances them, puts them in perspective under one light and lays them down as editable vector shapes. Start here for any illustration: don't work out coordinates. Example: {\"things\": [\"land\", \"bench\", {\"kind\": \"robot\", \"on\": \"bench\", \"along\": -0.5, \"mood\": \"waiting\", \"holds\": \"boat\"}, \"boat\", \"rain\"], \"light\": \"rain\", \"brief\": \"waiting for someone who may not come back\"}. Every setting has a default: give only what matters. A kind that isn't listed is refused, never faked. scene_help {kind} lists a kind's settings. The reply shows the picture and says what to do next. (command art.draw)",
+            obj(
+                json!({
+                    "things": {"type": "array", "minItems": 1, "maxItems": 60, "description": format!("What is in the picture. Each is a kind, or {{kind, id?, …settings}} placed by relationship: on, in, near + side, holds, along (−1…1), looksAt; sizes in cm. Kinds: {}", kinds.join(", ")), "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}},
+                    "light": words(&["studio", "lateAfternoon", "morning", "noon", "overcast", "rain", "morningAfterRain", "dusk", "night"], "The hour, or {time, azimuth, elevation, strength, fill, …}"),
+                    "style": words(&["narrative", "ink", "minimal"], "How it is drawn, or {family, line, hatch, detail, organic} (0–1 each)"),
+                    "palette": words(&["clay", "harbour", "meadow", "ochre", "mono"], "Local colours, or {name, roles: {role: \"#rrggbb\"}}"),
+                    "camera": words(&["eye", "low", "high", "top"], "Where we stand, or {view, subject, placeX, placeY, fill (0–1), azimuth, …}"),
+                    "brief": json!({"description": "What it is about, in a sentence, or {idea, premise, feeling, focus, leaveOut}", "anyOf": [{"type": "string"}, {"type": "object"}]}),
+                    "size": {"type": "array", "items": {"type": "number", "minimum": 50, "maximum": 8000}, "minItems": 2, "maxItems": 2, "description": "[width, height] in points (default: the empty artboard's, else 1000 × 1200)"},
+                    "seed": {"type": "integer", "minimum": 0, "description": "Another number gives another natural variation"},
+                    "title": string("Name of the layer and the document"),
+                    "name": string("Which scene of the document (default `scene`): a second picture needs its own name"),
+                    "look": {"type": "boolean", "description": "Send the picture back (default true)"}
+                }),
+                &["things"],
+            ),
+            false,
+        ),
+        tool(
+            "revise_scene",
+            "Revise a scene",
+            "Change some things in a drawn scene and keep the rest: only what differs is redrawn, and shapes the person changed by hand are never overwritten. {\"changes\": {\"robot.mood\": \"hopeful\"}}, {\"changes\": {\"flowers.leftmost.age\": 0.85, \"flowers.leftmost.bend\": 0.8}}, {\"changes\": {\"light\": \"morningAfterRain\", \"rain\": null}}. The reply lists each changed part with the reason, what stayed, and before and after side by side. scene_help {problem: \"looks stiff\"} (English or Vietnamese) gives changes for a problem said in words. (command art.revise)",
+            obj(
+                json!({
+                    "changes": {"type": "object", "description": "{path: value}: \"id.setting\", \"id.2.setting\" or \"id.leftmost.setting\" for one of several, \"light\", \"style.detail\", \"camera.view\", \"things.+\": {kind…} to add; null puts a default back, or removes a whole thing"},
+                    "why": string("What was wrong"),
+                    "evidence": string("What shows it"),
+                    "expect": string("What should follow"),
+                    "protect": {"type": "array", "items": {"type": "string"}, "description": "Ids left exactly as drawn from now on"},
+                    "back": {"type": "integer", "minimum": 1, "description": "Instead of changes: go back to before this revision"},
+                    "try": {"type": "boolean", "description": "Show it without keeping it (default false)"},
+                    "name": string("Which scene (default `scene`)"),
+                    "look": {"type": "boolean", "description": "Send before and after back (default true)"}
+                }),
+                &[],
+            ),
+            false,
+        ),
+        tool(
+            "scene_help",
+            "Look at, critique or ask about a scene",
+            "Help with a scene; changes nothing. One of: {kind: \"vase\"} a kind's settings with ranges and an example ({} lists every kind); {problem: \"trông cứng quá\"} what a drawing teacher would try, as changes for this scene; {stage: \"silhouette\"} the picture at one stage of drawing (gesture, silhouette, construction, shapes, values, gray, color, or sheet for all); {explore: \"composition\"} several versions on one sheet (composition, gesture, light, palette, style, view, variation); {critique: true} measured problems, each with changes to try; {status: true} what is drawn, what the person changed by hand, past revisions. (commands art.capabilities, art.advise, art.look, art.explore, art.critique, art.status)",
+            obj(
+                json!({
+                    "kind": string("A kind of thing, in English or Vietnamese"),
+                    "part": {"type": "string", "enum": ["style", "light", "camera", "palette", "brief", "placing", "stages", "picks", "scene"], "description": "The settings of one part of a scene"},
+                    "problem": string("What is wrong, in your own words"),
+                    "of": string("The thing the problem or the look is about"),
+                    "stage": {"type": "string", "enum": ["gesture", "silhouette", "construction", "shapes", "values", "gray", "color", "sheet"]},
+                    "explore": {"type": "string", "enum": ["composition", "gesture", "light", "palette", "style", "view", "variation"]},
+                    "critique": {"type": "boolean"},
+                    "status": {"type": "boolean"},
+                    "name": string("Which scene (default `scene`)")
+                }),
+                &[],
+            ),
+            true,
+        ),
+    ]
+}
+
 /// All tools, in `tools/list` order.
 fn all_tools() -> Vec<Value> {
+    let mut all = scene_tools();
+    all.extend(drawing_tools());
+    all
+}
+
+fn drawing_tools() -> Vec<Value> {
     let empty = || obj(json!({}), &[]);
     vec![
         tool(
