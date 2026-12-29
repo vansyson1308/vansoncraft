@@ -98,6 +98,16 @@ fn art_under_other_art_is_not_sewn() {
 }
 
 #[test]
+fn art_covered_up_to_its_edge_leaves_no_strip_there() {
+    // The upper shape covers the left half of the lower one, edges and all.
+    let s = sewn(&[area(BLUE, vec![rect(0.0, 0.0, 50.0, 30.0)]), area(RED, vec![rect(0.0, 0.0, 25.0, 30.0)])]);
+    let blue = needles(&s, BLUE);
+    let hidden = blue.iter().filter(|p| p.x < 23.5).count();
+    assert!(hidden * 50 < blue.len(), "{hidden} of {} blue stitches are under the red shape", blue.len());
+    assert!(blue.iter().any(|p| p.x < 24.8), "no margin under the red shape");
+}
+
+#[test]
 fn a_thin_shape_sits_on_top_of_what_is_under_it() {
     let below = area(RED, vec![rect(0.0, 0.0, 60.0, 40.0)]);
     let line = area(BLUE, vec![rect(5.0, 20.0, 50.0, 1.0)]);

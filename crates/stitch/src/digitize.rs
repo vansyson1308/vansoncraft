@@ -47,6 +47,8 @@ const SHORT: f64 = 1.0;
 /// Only the parts of a shape at least this large, once shrunk by [`UNDERLAP`], cut what is under
 /// them, mm².
 const COVER: f64 = 4.0;
+/// Strips of hidden art that show less than this wide, mm, don't show: shared edges leave them.
+const SLIVER: f64 = 0.1;
 /// How far a simplified outline may lie from the shape's, mm: finer than any machine's 0.1 mm steps.
 const DETAIL: f64 = 0.02;
 /// Colors closer than this (CIEDE2000) sew in one thread.
@@ -240,6 +242,14 @@ fn clip_line(points: Vec<Point>, closed: bool, area: &[Polygon], inside: bool) -
     parts.into_iter().map(|p| (p, false)).collect()
 }
 
+/// What of `polys` is left under `above`, the shapes over it shrunk by [`UNDERLAP`]: what shows and
+/// the margin beside it. Where an edge of `polys` is hidden too there is nothing to run on from,
+/// so no strip is left along it.
+fn uncovered(polys: &[Polygon], above: &[Polygon]) -> Vec<Polygon> {
+    let shows = poly::offset(&poly::difference(polys, &poly::offset(above, UNDERLAP)), -SLIVER / 2.0);
+    poly::intersection(&poly::difference(polys, above), &poly::offset_round(&shows, UNDERLAP + SLIVER))
+}
+
 /// Takes from each piece what the pieces above it cover, but for a margin under their edges.
 fn hide_covered(pieces: &mut Vec<Piece>) {
     let mut covers: Vec<(BBox, Vec<Polygon>)> = Vec::new();
@@ -260,7 +270,7 @@ fn hide_covered(pieces: &mut Vec<Piece>) {
         } else {
             match piece.ink {
                 Cut::Area(polys) => {
-                    let left = poly::difference(&polys, &above);
+                    let left = uncovered(&polys, &above);
                     if !left.is_empty() {
                         kept.push(Piece { color: piece.color, ink: Cut::Area(left) });
                     }
