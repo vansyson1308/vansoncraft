@@ -433,7 +433,13 @@ fn export_extensions_name_every_writable_format() {
             "wmf",
             "plt",
             "tga",
-            "psd"
+            "psd",
+            "dst",
+            "pes",
+            "jef",
+            "exp",
+            "vp3",
+            "xxx"
         ]
     );
     for e in exts {
@@ -469,7 +475,13 @@ fn formats_query_lists_readers_writers_and_options() {
             "wmf",
             "hpgl",
             "tga",
-            "psd"
+            "psd",
+            "dst",
+            "pes",
+            "jef",
+            "exp",
+            "vp3",
+            "xxx"
         ]
     );
     assert!(ids("readable").contains(&"tiff".to_string()) && ids("readable").contains(&"ait".to_string()));

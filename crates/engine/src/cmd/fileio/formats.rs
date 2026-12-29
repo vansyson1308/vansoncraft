@@ -1,7 +1,7 @@
 use super::super::unique_name;
 use super::{
-    Result, Session, TEMPLATE_FORMATS, UNSUPPORTED, Unsupported, Value, bad, dxf, eps, hpgl, json, metafile, native, pdf, screens, svg, text,
-    unsupported,
+    Result, Session, TEMPLATE_FORMATS, UNSUPPORTED, Unsupported, Value, bad, dxf, embroidery, eps, hpgl, json, metafile, native, pdf, screens, svg,
+    text, unsupported,
 };
 
 /// One option a format's encoder reads from the export params.
@@ -349,6 +349,11 @@ const fn reader(id: &'static str, label: &'static str, extensions: &'static [&'s
     Format { id, label, extensions, mime, read: true, write: false, raster, options: &[] }
 }
 
+/// An embroidery machine format: written, never read.
+const fn machine(id: &'static str, label: &'static str, extensions: &'static [&'static str]) -> Format {
+    Format { id, label, extensions, mime: "application/octet-stream", read: false, write: true, raster: false, options: embroidery::OPTIONS }
+}
+
 /// Every format VansonCraft reads or writes. Append-only: new formats go at the end.
 pub const FORMATS: &[Format] = &[
     Format {
@@ -520,6 +525,13 @@ pub const FORMATS: &[Format] = &[
     reader("heif", "HEIC/HEIF", &["heic", "heif"], "image/heic", true),
     // jxl-oxide reads a JPEG XL file's first frame, which is stored as PNG. Exports don't write it.
     reader("jxl", "JPEG XL", &["jxl"], "image/jxl", true),
+    // Embroidery machine files, written by `vansoncraft_cad::embroidery`; opening them isn't supported.
+    machine("dst", "DST Embroidery", &["dst"]),
+    machine("pes", "PES Embroidery", &["pes"]),
+    machine("jef", "JEF Embroidery", &["jef"]),
+    machine("exp", "EXP Embroidery", &["exp"]),
+    machine("vp3", "VP3 Embroidery", &["vp3"]),
+    machine("xxx", "XXX Embroidery", &["xxx"]),
 ];
 
 /// Every extension `document.open` reads (the "All readable files" filter of open dialogs).

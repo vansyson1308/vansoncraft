@@ -846,6 +846,9 @@ Place read `.emf` and `.wmf`; a paste of `image/emf` from a system clipboard ser
 HP-GL: Export As… lists it (`file.exportAs {format: "hpgl"}`); it has no options dialog, so `ui.dialog.confirm` asks
 for the path and writes the `.plt` file with the default options (one per artboard with Use Artboards).
 
+Embroidery: Export As… lists DST, PES, JEF, EXP, VP3 and XXX (`file.exportAs {format: "dst"}`…), as HP-GL without an
+options dialog: the file is written at the art's size in the document, for woven fabric.
+
 TIFF, BMP and Targa Options: Export As… with the TIFF, BMP or Targa format (`file.exportAs {format: "tiff"}`, then
 the save dialog) opens `tiffOptions`, `bmpOptions` or `tgaOptions`: the raster rows of PNG Options (`ppi`,
 `background`, `antiAlias`), then TIFF's `colorModel` (`rgb`, `cmyk`, `gray`; a CMYK document starts on `cmyk`),

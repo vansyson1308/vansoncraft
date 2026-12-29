@@ -68,6 +68,7 @@ pub const TABLE: &[(&str, Class)] = &[
     // Writes client settings files with format's atomic writer.
     ("agents", Class::Layer(4)),
     ("art", Class::Layer(4)),
+    ("stitch", Class::Standalone),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).

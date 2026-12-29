@@ -28,6 +28,7 @@
 
 mod clip;
 mod nest;
+pub(crate) mod painted;
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
@@ -66,9 +67,9 @@ const MAX_MASK_POINTS: usize = if cfg!(test) { 10_000 } else { 10_000_000 };
 /// evaluation of live art may make ([`vansoncraft_doc::live::MAX_GENERATED`]).
 const MAX_GENERATED: u64 = if cfg!(test) { 1_000 } else { vansoncraft_doc::live::MAX_GENERATED as u64 };
 
-const TEXT_OUTLINES: &str = "type is plotted as its glyph outlines";
+pub(crate) const TEXT_OUTLINES: &str = "type is plotted as its glyph outlines";
 const INLINE_GRAPHICS: &str = "inline graphics in type are left out";
-const IMAGES: &str = "placed images are left out: a pen draws only lines";
+pub(crate) const IMAGES: &str = "placed images are left out: a pen draws only lines";
 const MASKS: &str = "opacity masks are left out";
 const RASTER_FX: &str = "raster effects (shadows, glows, blurs, feathering) are left out";
 const STROKE_LOOK: &str = "stroke widths, dashes, brushes and arrowheads are left out: each path is drawn once along its own line";
@@ -606,6 +607,8 @@ struct Walk<'a> {
     /// The symbols whose art holds geometry effects ([`Walk::baked`]), or instances of such
     /// symbols.
     effect_symbols: HashSet<String>,
+    /// Collects what the art paints instead of the pen's lines ([`painted`]).
+    canvas: Option<painted::Canvas>,
 }
 
 impl<'a> Walk<'a> {
@@ -629,6 +632,7 @@ impl<'a> Walk<'a> {
             generated: 0,
             scratch: None,
             effect_symbols: effect_symbols(doc),
+            canvas: None,
         }
     }
 
@@ -679,6 +683,9 @@ impl<'a> Walk<'a> {
         if raster(&n.appearance.effects) || n.appearance.items.iter().any(|i| raster(i.effects())) {
             self.warn(RASTER_FX);
         }
+        if self.canvas.is_some() && n.opacity < 1.0 {
+            self.warn(painted::SHEER);
+        }
         match &n.kind {
             // Non-printing layers aren't plotted.
             NodeKind::Layer { children, printable, clip, .. } => {
@@ -716,7 +723,13 @@ impl<'a> Walk<'a> {
             NodeKind::Mesh(m) => {
                 let shown: Vec<[u8; 3]> = m.points.iter().filter(|p| p.opacity > 0.0).map(|p| rgb8(&p.color)).collect();
                 if !shown.is_empty() {
-                    self.draw(average(shown.into_iter()), &m.outline().to_bezpath(), true);
+                    let rgb = average(shown.into_iter());
+                    let outline = m.outline().to_bezpath();
+                    if self.canvas.is_some() {
+                        self.mesh(rgb, &outline);
+                    } else {
+                        self.draw(rgb, &outline, true);
+                    }
                 }
             }
             // Live blends, envelopes and repeats are drawn as their evaluated art, a level at a
@@ -824,7 +837,8 @@ impl<'a> Walk<'a> {
         // A stroke at 0% opacity isn't drawn, so the clipping path is drawn in its fill.
         let type_stroke = |s: &Node| matches!(&s.kind, NodeKind::Text(t) if t.runs.iter().any(|r| r.style.has_stroke()));
         paint.stroke = paint.stroke.filter(|s| top_stroke(s).is_some() || type_stroke(s));
-        if paint.stroke.is_none()
+        let painting = self.canvas.is_some();
+        if (paint.stroke.is_none() || painting)
             && let Some(fill) = &paint.fill
         {
             self.node(fill, false);
@@ -832,12 +846,18 @@ impl<'a> Walk<'a> {
         match vansoncraft_effects::clip_outline(first).map(|(bp, rule)| (self.rings(&bp), rule)) {
             Some((Some(rings), rule)) => {
                 let held: usize = rings.iter().map(Vec::len).sum();
+                if let Some(c) = &mut self.canvas {
+                    c.clips.push(Arc::new((rings.clone(), rule)));
+                }
                 if let Some(region) = Region::new(rings, rule) {
                     self.mask_points += held;
                     self.clips.push(region);
                     rest.iter().for_each(|c| self.node(c, false));
                     self.clips.pop();
                     self.mask_points -= held;
+                }
+                if let Some(c) = &mut self.canvas {
+                    c.clips.pop();
                 }
             }
             // A mask past the budget isn't built: the art it would clip is drawn unclipped by it.
@@ -849,8 +869,8 @@ impl<'a> Walk<'a> {
         }
         // Drawn whole where its stroke paints: a fill closes its outline, and type's characters
         // without a stroke are drawn too.
-        if paint.stroke.is_some() {
-            self.node(first, false);
+        if let Some(stroke) = &paint.stroke {
+            self.node(if painting { stroke } else { first }, false);
         }
     }
 
@@ -872,6 +892,9 @@ impl<'a> Walk<'a> {
     /// paints (visible, with a paint and some opacity). A filled path's every subpath is closed,
     /// as its fill closes it, also when its stroke gives the color.
     fn shape(&mut self, n: &Node, bp: &BezPath) {
+        if self.canvas.is_some() {
+            return self.paint(n, bp);
+        }
         if bp.elements().is_empty() {
             return;
         }

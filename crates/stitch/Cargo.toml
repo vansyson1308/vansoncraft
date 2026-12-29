@@ -1,0 +1,16 @@
+[package]
+name = "vansoncraft-stitch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "VansonCraft machine embroidery: shapes to stitches, and DST, PES, JEF, EXP, VP3 and XXX files"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+i_overlay = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }

@@ -8,6 +8,14 @@ What changed in each VansonCraft release, newest first. Releases and their files
 
 ### Added
 
+- **Embroidery machine files.** Export As, `document.export` and the `export` tool write the art as stitches for
+  embroidery machines: DST, PES, JEF, EXP, VP3 and XXX. Each fill and stroke becomes satin, rows of stitches or a running
+  line by its size, with underlay and pull compensation for the fabric; what later art covers is not sewn, close colors
+  join down to 15 threads, and shapes are ordered for few thread changes. `stitchWidth` sets the size in millimeters,
+  `fabric` the material and `fabricColor` the color left bare. `document.stitchPreview` draws the stitches on a layer of
+  their own first. The files read back stitch for stitch, but none has been sewn on a machine yet: sew a sample on scrap
+  fabric first (`docs/mcp.md` › Embroidery export).
+
 - **Pictures from words.** Say what is in a picture and how it relates, and VansonCraft works out construction,
   balance, contact, light and shadow and draws it as ordinary editable shapes. Then change one thing in words: only that
   is redrawn, and shapes you changed by hand stay yours. Eleven commands (`art.draw`, `art.revise`, `art.explore`,

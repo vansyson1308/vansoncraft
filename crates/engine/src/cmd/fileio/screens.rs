@@ -196,7 +196,7 @@ pub(super) fn name_without_device(name: &str) -> String {
 pub(crate) const ROW_KEYS: [&str; 7] = ["format", "scale", "ppi", "width", "height", "suffix", "folder"];
 
 /// The writable formats a format row can't name.
-pub(crate) const UNWRITTEN_FORMATS: [&str; 6] = ["template", "txt", "dxf", "emf", "wmf", "hpgl"];
+pub(crate) const UNWRITTEN_FORMATS: [&str; 12] = ["template", "txt", "dxf", "emf", "wmf", "hpgl", "dst", "pes", "jef", "exp", "vp3", "xxx"];
 
 /// One format row: what to write, at which size, with which suffix, into which sub-folder.
 struct Row {

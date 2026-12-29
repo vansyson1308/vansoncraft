@@ -86,7 +86,7 @@ fn parse(p: &Value) -> Result<HpglOptions> {
 }
 
 /// A `#rrggbb` color.
-fn hex(v: &Value) -> Option<[u8; 3]> {
+pub(super) fn hex(v: &Value) -> Option<[u8; 3]> {
     let s = v.as_str()?.strip_prefix('#').filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let byte = |i: usize| s.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok());
     Some([byte(0)?, byte(2)?, byte(4)?])

@@ -79,7 +79,13 @@ fn export_tool_lists_engine_formats_and_options() {
             "wmf",
             "hpgl",
             "tga",
-            "psd"
+            "psd",
+            "dst",
+            "pes",
+            "jef",
+            "exp",
+            "vp3",
+            "xxx"
         ])
     );
     for k in ["artboard", "range", "options"] {
