@@ -67,8 +67,8 @@ pub mod zip;
 use serde_json::{Value, json};
 
 pub use action_batch::batch_overwrites_one_file;
-use embroidery::is_embroidery;
 pub use dxf::{UNSUPPORTED, Unsupported, unsupported};
+use embroidery::is_embroidery;
 pub use encode::{ARTBOARD_PARAMS, ArtboardPick, Encoded, encode, encode_all, encode_with_warnings};
 pub(crate) use encode::{anti_alias, background, with_single_artboard};
 pub(crate) use export::with_artboard_fills;

@@ -34,7 +34,7 @@ pub const UNDERLAP: f64 = 0.6;
 /// The threads a design may use by default, as many as a large machine has needles.
 pub const MAX_THREADS: usize = 15;
 /// A line this wide or wider is satin, mm.
-const SATIN_LINE: f64 = 1.2;
+const SATIN_LINE: f64 = 1.0;
 /// A line this wide or wider, up to [`SATIN_LINE`], is a triple run, mm; a thinner one a single run.
 const TRIPLE_RUN: f64 = 0.6;
 /// Areas thinner than this are widened to [`WIDENED`], mm: a needle can't sew them.
@@ -47,6 +47,8 @@ const SHORT: f64 = 1.0;
 /// Only the parts of a shape at least this large, once shrunk by [`UNDERLAP`], cut what is under
 /// them, mm².
 const COVER: f64 = 4.0;
+/// How far a simplified outline may lie from the shape's, mm: finer than any machine's 0.1 mm steps.
+const DETAIL: f64 = 0.02;
 /// Colors closer than this (CIEDE2000) sew in one thread.
 const SAME_COLOR: f64 = 2.0;
 /// The most colors told apart before threads are joined.
@@ -187,6 +189,15 @@ fn regions(r: &Rings) -> Vec<Polygon> {
     }
 }
 
+/// `polys` with no more points than a needle can follow.
+fn simplified(polys: Vec<Polygon>) -> Vec<Polygon> {
+    let simple = |ring: Vec<Point>| {
+        let fewer = polyline::simplify_ring(&ring, DETAIL);
+        if fewer.len() >= 3 { fewer } else { ring }
+    };
+    polys.into_iter().map(|p| Polygon { outer: simple(p.outer), holes: p.holes.into_iter().map(simple).collect() }).collect()
+}
+
 /// `a` cleaned and cut by its clips.
 fn cut(a: &Art) -> Vec<Piece> {
     let clips = a.clips.iter().map(|c| regions(c));
@@ -199,7 +210,7 @@ fn cut(a: &Art) -> Vec<Piece> {
                 }
                 area = poly::intersection(&area, &clip);
             }
-            if area.is_empty() { Vec::new() } else { vec![Piece { color: a.color, ink: Cut::Area(area) }] }
+            if area.is_empty() { Vec::new() } else { vec![Piece { color: a.color, ink: Cut::Area(simplified(area)) }] }
         }
         Ink::Line { points, closed, width } => {
             if points.len() < 2 || !width.is_finite() || !points.iter().all(|p| p.is_finite()) {
@@ -247,7 +258,6 @@ fn hide_covered(pieces: &mut Vec<Piece>) {
         if above.is_empty() {
             kept.push(piece);
         } else {
-            let above = poly::union(&above);
             match piece.ink {
                 Cut::Area(polys) => {
                     let left = poly::difference(&polys, &above);
@@ -256,7 +266,7 @@ fn hide_covered(pieces: &mut Vec<Piece>) {
                     }
                 }
                 Cut::Line { points, closed, width } => {
-                    let parts = clip_line(points, closed, &above, false);
+                    let parts = clip_line(points, closed, &poly::union(&above), false);
                     kept.extend(
                         parts.into_iter().rev().map(|(points, closed)| Piece { color: piece.color, ink: Cut::Line { points, closed, width } }),
                     );

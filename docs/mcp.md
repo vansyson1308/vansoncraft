@@ -7109,7 +7109,7 @@ stitch for stitch, but no design has been sewn on a real machine yet: sew a samp
 Layers, clipping, symbols, live art and effects are read as for HP-GL export, with fills and strokes as they paint:
 
 - **Stitch types.** An area up to 7 mm thick is satin that turns along its shape, a thicker one rows of stitches. A
-  stroke of 1.2 mm or more is satin, one of 0.6 mm or more a triple running line, a thinner one a single running line.
+  stroke of 1 mm or more is satin, one of 0.6 mm or more a triple running line, a thinner one a single running line.
   Dashes, arrowheads, width profiles, brushes and inside or outside alignment are sewn as they look.
 - **Covered art.** What a later shape covers is not sewn, but for a margin of 0.6 mm under its edge. Shapes too small or
   thin to cover anything sit on top of what is below them.
