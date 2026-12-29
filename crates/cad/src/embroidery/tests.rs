@@ -175,7 +175,7 @@ fn dashes_and_arrowheads_are_sewn_as_they_look() {
 fn type_is_sewn_as_its_letters() {
     let d = doc_with(|d| {
         let t = TextObject::point(Point::new(20.0, 120.0), "OK", CharStyle { size: 96.0, ..CharStyle::default() });
-        vec![Node::new(d.alloc_id(), NodeKind::Text(t))]
+        vec![Node::new(d.alloc_id(), NodeKind::Text(Box::new(t)))]
     });
     let e = sewn(&d);
     assert!(e.stitches > 500, "{}", e.stitches);
