@@ -5,7 +5,8 @@
 //!
 //! 1. **Shapes.** Each area is cleaned by its fill rule and cut by its clips.
 //! 2. **Threads.** Colors no one can tell apart sew in one thread, and past
-//!    [`Options::max_threads`] the closest two join until they fit.
+//!    [`Options::max_threads`] the closest two join until they fit. Shapes of one thread that meet
+//!    are sewn as one, so the thread never piles up on itself.
 //! 3. **Hidden art.** Thread is opaque and piles up, so what a later shape covers is not sewn,
 //!    except a margin ([`UNDERLAP`]) that keeps fabric from showing where the two meet. Small and
 //!    thin shapes sit on top of what is under them.
@@ -57,6 +58,12 @@ const SAME_COLOR: f64 = 2.0;
 const MAX_COLORS: usize = 256;
 /// The most shapes a design may hold.
 const MAX_SHAPES: usize = 20_000;
+/// Shapes of one thread this close are joined, mm: simplifying leaves hairlines between them.
+const SEAM: f64 = 0.05;
+/// Shapes that overlap by less than this don't, mm².
+const TOUCH: f64 = 0.02;
+/// The most shapes compared to join those of one thread.
+const MAX_JOINED: usize = 5_000;
 /// The most shapes put in sewing order: past this they keep their own.
 const MAX_SORTED: usize = 1_500;
 /// The most area sewn, mm²: a square meter.
@@ -123,6 +130,7 @@ struct Piece {
     ink: Cut,
 }
 
+#[derive(Clone)]
 enum Cut {
     Area(Vec<Polygon>),
     Line { points: Vec<Point>, closed: bool, width: f64 },
@@ -159,6 +167,7 @@ pub fn digitize(art: &[Art], opts: &Options) -> Result<Sewn, String> {
         return Err("the art covers more than a square meter: give it a smaller width".into());
     }
     join_threads(&mut pieces, opts.max_threads.max(1), &mut warnings);
+    let pieces = join_shapes(pieces);
     let mut design = stitch_types(pieces, opts, &mut warnings)?;
     order(&mut design, &mut warnings);
     let built = engine::build(&design);
@@ -350,6 +359,81 @@ fn join_threads(pieces: &mut [Piece], most: usize, warnings: &mut Vec<String>) {
             p.color = c.0;
         }
     }
+}
+
+/// A piece while the shapes of one thread are joined.
+struct Patch {
+    piece: Piece,
+    /// What it covers.
+    foot: Vec<Polygon>,
+    /// An area grown by half the seam that joins it to others; empty for a line, which isn't joined.
+    grown: Vec<Polygon>,
+    bbox: BBox,
+}
+
+impl Patch {
+    fn new(piece: Piece) -> Patch {
+        let (foot, grown) = match &piece.ink {
+            Cut::Area(polys) => (polys.clone(), poly::offset(polys, SEAM)),
+            Cut::Line { points, closed, width } => (poly::stroke(&[(points.clone(), *closed)], width.max(0.4)), Vec::new()),
+        };
+        let bbox = foot.iter().fold(BBox::EMPTY, |b, p| b.union(p.bbox())).expanded(SEAM);
+        Patch { piece, foot, grown, bbox }
+    }
+
+    /// Whether `o` is an area of the same thread that meets this one.
+    fn meets(&self, o: &Patch) -> bool {
+        self.piece.color == o.piece.color && self.bbox.intersects(&o.bbox) && !poly::intersection(&self.grown, &o.grown).is_empty()
+    }
+
+    /// Whether `o` is sewn in another thread and lies on this one.
+    fn crosses(&self, o: &Patch) -> bool {
+        self.piece.color != o.piece.color
+            && self.bbox.intersects(&o.bbox)
+            && poly::intersection(&self.foot, &o.foot).iter().map(Polygon::area).sum::<f64>() > TOUCH
+    }
+}
+
+/// Joins the areas of one thread that meet, where no other thread between them in the order would
+/// come out differently: the upper one goes down to the lower, or the lower up to it.
+fn join_shapes(pieces: Vec<Piece>) -> Vec<Piece> {
+    if pieces.len() > MAX_JOINED {
+        return pieces;
+    }
+    let patches: Vec<Patch> = pieces.into_iter().map(Patch::new).collect();
+    // The shapes sewn as one at each place in the order.
+    let mut places: Vec<Vec<&Patch>> = Vec::with_capacity(patches.len());
+    for patch in &patches {
+        let mut group = vec![patch];
+        let mut at = places.len();
+        for k in (0..places.len()).rev() {
+            let Some(below) = places.get(k).filter(|p| p.iter().any(|o| patch.meets(o))) else { continue };
+            let between = places.get(k + 1..at).unwrap_or_default();
+            let crossed = |group: &[&Patch]| group.iter().any(|s| between.iter().flatten().any(|o| s.crosses(o)));
+            if !crossed(&group) {
+                at = k;
+            } else if crossed(below) {
+                continue;
+            }
+            if let Some(joined) = places.get_mut(k) {
+                group.append(joined);
+            }
+        }
+        match places.get_mut(at) {
+            Some(place) => *place = group,
+            None => places.push(group),
+        }
+    }
+    let one = |group: Vec<&Patch>| {
+        let first = group.first()?;
+        if group.len() == 1 {
+            return Some(Piece { color: first.piece.color, ink: first.piece.ink.clone() });
+        }
+        let grown: Vec<Polygon> = group.iter().flat_map(|s| s.grown.iter().cloned()).collect();
+        let area = simplified(poly::offset(&poly::union(&grown), -SEAM));
+        Some(Piece { color: first.piece.color, ink: Cut::Area(area) })
+    };
+    places.into_iter().filter_map(one).collect()
 }
 
 /// The design's objects, each with its stitch type, in the pieces' order.
