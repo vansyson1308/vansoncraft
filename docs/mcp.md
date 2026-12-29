@@ -7117,6 +7117,8 @@ Layers, clipping, symbols, live art and effects are read as for HP-GL export, wi
   solid color, and see-through art its solid color, with a warning. Colors too close to tell apart share a thread, and
   past `maxThreads` (default 15, 1 to 64) the closest are joined, with a warning. DST and EXP files hold no colors, only
   the changes: the preview and the warnings give the order.
+- **One thread, one shape.** Areas of one thread that meet are sewn as one shape, also when joining close colors made
+  them one thread, so the thread never piles up on itself. Areas with another thread's art between them stay apart.
 - **Order.** Shapes that overlap keep their order; the others are sewn thread by thread, the nearest next.
 - **Small art.** Details under 0.3 mm² are left out and areas thinner than 0.5 mm are widened, each with a warning.
   Placed images are left out: trace them first.

@@ -108,6 +108,28 @@ fn art_covered_up_to_its_edge_leaves_no_strip_there() {
 }
 
 #[test]
+fn shapes_of_one_thread_that_meet_are_one_shape() {
+    // Bands of nearly the same red side by side, and one over another.
+    let near = Rgb::new(201, 30, 40);
+    let bands =
+        [area(RED, vec![rect(0.0, 0.0, 10.0, 20.0)]), area(near, vec![rect(9.0, 0.0, 11.0, 20.0)]), area(RED, vec![rect(3.0, 5.0, 1.0, 10.0)])];
+    let s = sewn(&bands);
+    let one = sewn(&[area(RED, vec![rect(0.0, 0.0, 20.0, 20.0)])]);
+    assert_eq!((s.design.objects.len(), s.stats.trims), (1, one.stats.trims));
+    assert!((s.stats.stitches as f64 / one.stats.stitches as f64 - 1.0).abs() < 0.05, "{} and {}", s.stats.stitches, one.stats.stitches);
+    // Shapes apart stay apart, and so do two with another thread's between them.
+    assert_eq!(sewn(&[area(RED, vec![rect(0.0, 0.0, 10.0, 10.0)]), area(near, vec![rect(12.0, 0.0, 10.0, 10.0)])]).design.objects.len(), 2);
+    let s = sewn(&[
+        area(RED, vec![rect(0.0, 0.0, 30.0, 30.0)]),
+        area(BLUE, vec![rect(5.0, 5.0, 20.0, 20.0)]),
+        area(near, vec![rect(20.0, 10.0, 20.0, 10.0)]),
+    ]);
+    let mut order: Vec<usize> = s.design.objects.iter().map(|o| o.color).collect();
+    order.dedup();
+    assert_eq!(order, [0, 1, 0]);
+}
+
+#[test]
 fn a_thin_shape_sits_on_top_of_what_is_under_it() {
     let below = area(RED, vec![rect(0.0, 0.0, 60.0, 40.0)]);
     let line = area(BLUE, vec![rect(5.0, 20.0, 50.0, 1.0)]);
