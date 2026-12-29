@@ -51,6 +51,7 @@ vansoncraft-ui-egui = { path = "crates/ui-egui" }
 vansoncraft-mcp = { path = "crates/mcp" }
 vansoncraft-testkit = { path = "crates/testkit" }
 vansoncraft-cad = { path = "crates/cad" }
+vansoncraft-stitch = { path = "crates/stitch" }
 vansoncraft-eps = { path = "crates/eps" }
 vansoncraft-metafile = { path = "crates/metafile" }
 vansoncraft-plugins = { path = "crates/plugins" }
@@ -65,6 +66,8 @@ vansoncraft-art = { path = "crates/art" }
 kurbo = { version = "0.13", features = ["serde"] }
 peniko = "0.6"
 thiserror = "2"
+# Polygon booleans and offsets for the embroidery engine (vansoncraft-stitch).
+i_overlay = "9"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 log = "0.4"

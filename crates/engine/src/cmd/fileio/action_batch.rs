@@ -537,6 +537,12 @@ fn dataset_output_extensions(run: &Run<'_>, doc: &vansoncraft_doc::Document, def
                                 | "emf"
                                 | "wmf"
                                 | "hpgl"
+                                | "dst"
+                                | "pes"
+                                | "jef"
+                                | "exp"
+                                | "vp3"
+                                | "xxx"
                                 | "ai"
                         )
                 };

@@ -890,6 +890,9 @@ mod tests_metafile;
 mod tests_hpgl;
 
 #[cfg(test)]
+mod tests_embroidery;
+
+#[cfg(test)]
 mod tests_tiff_bmp_tga;
 
 #[cfg(test)]

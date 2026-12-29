@@ -19,8 +19,10 @@
 //! - `scene`: the document walk that turns objects into entities.
 //! - `import`: the reader, entities to art, blocks to symbols.
 //! - `hpgl`: the HP-GL reader, the pen's moves to paths, and the writer, paths to pen moves.
+//! - `embroidery`: the art as stitches, for embroidery machines.
 
 mod aci;
+pub mod embroidery;
 pub mod hpgl;
 pub mod import;
 mod scene;

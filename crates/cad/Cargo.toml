@@ -3,7 +3,7 @@ name = "vansoncraft-cad"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "VansonCraft CAD interchange: a hand-written ASCII DXF writer (R12 to 2018) and an HP-GL/2 plot file reader and writer"
+description = "VansonCraft CAD interchange: a hand-written ASCII DXF writer (R12 to 2018) an HP-GL/2 plot file reader and writer, and embroidery machine files"
 
 [lints]
 workspace = true
@@ -16,6 +16,7 @@ vansoncraft-effects = { workspace = true }
 vansoncraft-brush = { workspace = true }
 vansoncraft-pathops = { workspace = true }
 vansoncraft-text = { workspace = true }
+vansoncraft-stitch = { workspace = true }
 kurbo = { workspace = true }
 image = { workspace = true }
 

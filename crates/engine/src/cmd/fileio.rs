@@ -18,6 +18,7 @@
 //! - `dxfimport`: the DXF options `document.open` and Place read, `document.dxfInfo`.
 //! - `metafile`: EMF and WMF export, open and place.
 //! - `hpgl`: HP-GL export options and plots.
+//! - `embroidery`: embroidery machine files, `document.stitchPreview`.
 //! - `importer`: files that importer plug-ins open (`document.open {importer}`, and extensions no
 //!   built-in format reads).
 //! - `mesh3d`: 3D assets as OBJ, glTF, USDA and USDZ mesh files (`assets.export3D`).
@@ -30,6 +31,7 @@ mod affinity;
 mod batch;
 pub mod dxf;
 pub mod dxfimport;
+mod embroidery;
 mod encode;
 pub mod eps;
 mod export;
@@ -65,6 +67,7 @@ pub mod zip;
 use serde_json::{Value, json};
 
 pub use action_batch::batch_overwrites_one_file;
+use embroidery::is_embroidery;
 pub use dxf::{UNSUPPORTED, Unsupported, unsupported};
 pub use encode::{ARTBOARD_PARAMS, ArtboardPick, Encoded, encode, encode_all, encode_with_warnings};
 pub(crate) use encode::{anti_alias, background, with_single_artboard};
@@ -212,6 +215,8 @@ mod tests_eps;
 
 #[cfg(test)]
 mod tests_dxfimport;
+#[cfg(test)]
+mod tests_embroidery;
 #[cfg(test)]
 mod tests_hpgl;
 #[cfg(test)]

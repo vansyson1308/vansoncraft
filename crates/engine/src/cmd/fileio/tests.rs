@@ -433,7 +433,13 @@ fn export_extensions_name_every_writable_format() {
             "wmf",
             "plt",
             "tga",
-            "psd"
+            "psd",
+            "dst",
+            "pes",
+            "jef",
+            "exp",
+            "vp3",
+            "xxx"
         ]
     );
     for e in exts {
