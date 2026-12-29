@@ -73,14 +73,14 @@ fn roots(a: f64, b: f64, c: f64) -> [Option<f64>; 2] {
     }
     let (a, b, c) = (a / scale, b / scale, c / scale);
     if a.abs() < 1e-12 {
-        return [(b.abs() > 1e-15).then(|| -c / b), None];
+        return [(b.abs() > 1e-15).then_some(-c / b), None];
     }
     let disc = b * b - 4.0 * a * c;
     if disc < 0.0 {
         return [None, None];
     }
     let q = -0.5 * (b + b.signum() * disc.sqrt());
-    [Some(q / a), (q.abs() > 1e-300).then(|| c / q)]
+    [Some(q / a), (q.abs() > 1e-300).then_some(c / q)]
 }
 
 impl Frame {

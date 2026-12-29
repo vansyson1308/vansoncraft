@@ -320,7 +320,7 @@ fn interior_point(ring: &[Point]) -> Option<Point> {
     let mut xs: Vec<f64> = (0..n)
         .filter_map(|i| {
             let (a, b) = (ring[i], ring[(i + 1) % n]);
-            ((a.y <= c.y) != (b.y <= c.y)).then(|| a.x + (c.y - a.y) / (b.y - a.y) * (b.x - a.x))
+            ((a.y <= c.y) != (b.y <= c.y)).then_some(a.x + (c.y - a.y) / (b.y - a.y) * (b.x - a.x))
         })
         .collect();
     xs.sort_by(f64::total_cmp);
