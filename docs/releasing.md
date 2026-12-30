@@ -31,6 +31,7 @@ User-facing names say **VansonCraft**. Files, binaries and ids stay lowercase
 
 | Version | Date | Kind | Run | Platforms |
 |---|---|---|---|---|
+| [0.27.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.27.0) | 2026-12-30 | pre-release, unsigned | [52741168028](https://github.com/vansyson1308/vansoncraft/actions/runs/52741168028), every job that ran passed (the dry-run stage is skipped in a publishing run) | Windows x64 (MSI, portable ZIP), Linux x86_64 (tar.gz, AppImage) |
 | [0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0) | 2026-11-29 | pre-release, unsigned | [46242020234](https://github.com/vansyson1308/vansoncraft/actions/runs/46242020234), every job that ran passed (the dry-run stage is skipped in a publishing run) | Windows x64 (MSI, portable ZIP), Linux x86_64 (tar.gz, AppImage) |
 | [0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0) | 2026-11-13 | pre-release, unsigned | [43371867221](https://github.com/vansyson1308/vansoncraft/actions/runs/43371867221), every job that ran passed (the dry-run stage is skipped in a publishing run) | Windows x64 (MSI, portable ZIP), Linux x86_64 (tar.gz, AppImage) |
 
@@ -333,6 +334,7 @@ build.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-30 | minor | 0.27.0 (a pre-release), from run 52741168028: a row in the table of releases. |
 | 2026-11-29 | minor | 0.26.0 (a pre-release), from run 46242020234: a row in the table of releases. |
 | 2026-11-13 | minor | The first release, 0.25.0 (a pre-release), from run 43371867221: the table of releases so far. |
 | 2026-11-13 | major | The release workflow: Windows x64 (MSI, portable ZIP) and Linux x86_64 (tar.gz, AppImage), built from one commit with a pinned toolchain, staged as a draft, smoke-tested on fresh runners without the Rust toolchain, published, then downloaded again from the public URLs and checked. A version is published once (no published release, no tag); a stable one must be newer than the latest; the write token only in the steps that call the API; the Windows executables import no C runtime DLL. |

@@ -121,6 +121,7 @@ Ranked; detail in [docs/roadmap.md](docs/roadmap.md) and [docs/gaps.md](docs/gap
 
 ## Progress log
 
+- 2026-12-30: [0.27.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.27.0), a pre-release for Windows x64 and Linux x86_64, unsigned: embroidery machine files (DST, PES, JEF, EXP, VP3, XXX) with Embroidery Options in Export As, not sewn on a machine yet, and pictures from words.
 - 2026-12-22: Pictures from words ([docs/art](docs/art/README.md)): the `art` crate knows how vases, flowers, people, robots, cats, trees, rooms and rain are built, balanced and lit; eleven `art.*` commands and three MCP tools draw a scene as editable shapes, revise one thing and leave the rest, keep what a person changed by hand, and turn a problem said in English or Vietnamese into changes. A VansonCraft addition: headline numbers unchanged.
 - 2026-11-29: [0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0), a pre-release for Windows x64 and Linux x86_64, unsigned: agents drawing over MCP make fewer guesses and fewer silent mistakes. The defects come from an agent's trial of 0.25.0 (VC-01 to VC-15) and from reading the code (VC-16 to VC-19), `PLAN.md`: the MSI connects the AI apps you tick, `--launch` starts the app when an agent needs it, `find_command` and `howto`, checkpoints with `doc_diff` and `doc_lint`, dry runs, `request_id` on every tool and `expect_document` on every tool that changes or writes a document, radial glows that fade to every edge, SVG that reopens as it went out, drawing helpers (`path.create {through}`, `guide.layout`, artboard and effect presets) and `AGENT_GUIDE.md`. In the benchmark of five drawings made only over MCP, 0.26.0 made no failed call, as 0.25.0, and found the command for 6 of 6 plain-language intents where 0.25.0 found 0. Scores unchanged.
 - 2026-11-13: The first release, [0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0), a pre-release for Windows x64 (MSI, portable ZIP) and Linux x86_64 (tar.gz, AppImage), unsigned.
@@ -227,6 +228,7 @@ The full earlier record of what landed is kept in [docs/roadmap.md](docs/roadmap
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-30 | minor | 0.27.0, embroidery files and pictures from words (progress-log row); headline numbers unchanged. |
 | 2026-11-29 | minor | 0.26.0, agents over MCP (progress-log row); headline numbers unchanged. |
 | 2026-11-13 | minor | The first release, 0.25.0, and agent setup from an installed copy (progress-log row); headline numbers unchanged. |
 | 2026-11-12 | minor | VansonCraft becomes an independent project (progress-log row); headline numbers unchanged. |
