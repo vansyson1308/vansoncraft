@@ -129,6 +129,52 @@ fn shapes_of_one_thread_that_meet_are_one_shape() {
     assert_eq!(order, [0, 1, 0]);
 }
 
+/// The most needle holes in any square millimeter.
+fn densest(s: &Sewn) -> usize {
+    let mut cells = std::collections::HashMap::new();
+    for p in s.pattern.stitches.iter().filter(|p| p.cmd == Cmd::Stitch) {
+        *cells.entry((p.x.floor() as i64, p.y.floor() as i64)).or_insert(0usize) += 1;
+    }
+    cells.into_values().max().unwrap_or(0)
+}
+
+#[test]
+fn no_third_layer_is_sewn_where_two_cover_it() {
+    // Three shapes meet under one outline: at the seam the lowest runs on under the others no
+    // further than a narrow margin.
+    let green = Rgb::new(40, 150, 60);
+    let seam = [
+        area(BLUE, vec![rect(0.0, 0.0, 40.0, 30.0)]),
+        area(green, vec![rect(20.0, 0.0, 20.0, 30.0)]),
+        stroke(RED, vec![Point::new(20.0, 0.0), Point::new(20.0, 30.0)], 1.4),
+    ];
+    let s = sewn(&seam);
+    let blue = needles(&s, BLUE);
+    assert!(blue.iter().any(|p| p.x > 19.4), "no margin under the outline");
+    let far = blue.iter().filter(|p| p.x > 20.45).count();
+    assert!(far * 50 < blue.len(), "{far} of {} blue stitches are two layers down", blue.len());
+}
+
+#[test]
+fn a_line_under_the_same_thread_is_sewn_once() {
+    let edge = || vec![Point::new(20.0, 0.0), Point::new(20.0, 30.0)];
+    let gray = Rgb::new(150, 150, 150);
+    let once = [area(gray, vec![rect(0.0, 0.0, 20.0, 30.0)]), area(BLUE, vec![rect(20.0, 0.0, 20.0, 30.0)]), stroke(RED, edge(), 1.4)];
+    // Each shape drawn with an outline of its own, as folds and tiles are.
+    let twice = [once[0].clone(), stroke(RED, edge(), 1.4), once[1].clone(), once[2].clone()];
+    let (once, twice) = (sewn(&once), sewn(&twice));
+    assert_eq!(needles(&twice, RED).len(), needles(&once, RED).len());
+    assert!(densest(&twice) <= densest(&once), "{} and {}", densest(&twice), densest(&once));
+}
+
+#[test]
+fn a_shape_wholly_under_thin_ones_is_not_sewn() {
+    let lines: Vec<Art> = (0..4).map(|i| stroke(RED, vec![Point::new(0.0, f64::from(i)), Point::new(30.0, f64::from(i))], 1.6)).collect();
+    let mut art = vec![area(BLUE, vec![rect(5.0, 0.5, 20.0, 2.0)])];
+    art.extend(lines);
+    assert_eq!(sewn(&art).design.palette.len(), 1);
+}
+
 #[test]
 fn a_thin_shape_sits_on_top_of_what_is_under_it() {
     let below = area(RED, vec![rect(0.0, 0.0, 60.0, 40.0)]);

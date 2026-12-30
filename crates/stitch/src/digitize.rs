@@ -9,7 +9,7 @@
 //!    are sewn as one, so the thread never piles up on itself.
 //! 3. **Hidden art.** Thread is opaque and piles up, so what a later shape covers is not sewn,
 //!    except a margin ([`UNDERLAP`]) that keeps fabric from showing where the two meet. Small and
-//!    thin shapes sit on top of what is under them.
+//!    thin shapes sit on top of what is under them, but a third layer is not sewn below two.
 //! 4. **Stitch types.** Areas up to [`MAX_SATIN`] thick are satin, turned along the shape and cut
 //!    where its strokes join; thicker ones are filled in rows. Lines are satin, a triple run or a
 //!    single run by their width.
@@ -32,6 +32,12 @@ use crate::threads::{Rgb, Thread, de2000, generic_name};
 pub const MAX_SATIN: f64 = 7.0;
 /// How far art runs on under what covers it, mm.
 pub const UNDERLAP: f64 = 0.6;
+/// How far art runs on under two shapes or more that cover it, mm: less, as the threads pile up.
+const PILED_UNDERLAP: f64 = 0.3;
+/// How far a shape runs on under the same thread, mm.
+const SAME_UNDERLAP: f64 = 0.15;
+/// Hidden strips thinner than this aren't sewn, mm.
+const STRIP: f64 = 0.6;
 /// The threads a design may use by default, as many as a large machine has needles.
 pub const MAX_THREADS: usize = 15;
 /// A line this wide or wider is satin, mm.
@@ -167,7 +173,7 @@ pub fn digitize(art: &[Art], opts: &Options) -> Result<Sewn, String> {
         return Err("the art covers more than a square meter: give it a smaller width".into());
     }
     join_threads(&mut pieces, opts.max_threads.max(1), &mut warnings);
-    let pieces = join_shapes(pieces);
+    let pieces = thin_out(join_shapes(pieces));
     let mut design = stitch_types(pieces, opts, &mut warnings)?;
     order(&mut design, &mut warnings);
     let built = engine::build(&design);
@@ -373,9 +379,10 @@ struct Patch {
 
 impl Patch {
     fn new(piece: Piece) -> Patch {
-        let (foot, grown) = match &piece.ink {
-            Cut::Area(polys) => (polys.clone(), poly::offset(polys, SEAM)),
-            Cut::Line { points, closed, width } => (poly::stroke(&[(points.clone(), *closed)], width.max(0.4)), Vec::new()),
+        let foot = footprint(&piece.ink);
+        let grown = match &piece.ink {
+            Cut::Area(polys) => poly::offset(polys, SEAM),
+            Cut::Line { .. } => Vec::new(),
         };
         let bbox = foot.iter().fold(BBox::EMPTY, |b, p| b.union(p.bbox())).expanded(SEAM);
         Patch { piece, foot, grown, bbox }
@@ -434,6 +441,82 @@ fn join_shapes(pieces: Vec<Piece>) -> Vec<Piece> {
         Some(Piece { color: first.piece.color, ink: Cut::Area(area) })
     };
     places.into_iter().filter_map(one).collect()
+}
+
+/// What is sewn above a piece, or where that is two layers.
+struct Layer {
+    color: Rgb,
+    bbox: BBox,
+    area: Vec<Polygon>,
+}
+
+impl Layer {
+    fn new(color: Rgb, area: Vec<Polygon>) -> Layer {
+        Layer { color, bbox: area.iter().fold(BBox::EMPTY, |b, p| b.union(p.bbox())), area }
+    }
+}
+
+/// Keeps thread from piling up where many pieces lie on each other. From each piece it takes what
+/// the same thread covers from above, and what two or more pieces above cover but for a narrower
+/// margin beside what shows: one of the two always runs on over the cut, so no fabric shows there.
+fn thin_out(pieces: Vec<Piece>) -> Vec<Piece> {
+    if pieces.len() > MAX_JOINED {
+        return pieces;
+    }
+    let (mut above, mut twice): (Vec<Layer>, Vec<Layer>) = (Vec::new(), Vec::new());
+    let mut kept = Vec::with_capacity(pieces.len());
+    for piece in pieces.into_iter().rev() {
+        let color = piece.color;
+        let whole = Layer::new(color, footprint(&piece.ink));
+        let near = |layers: &[Layer], same: bool| -> Vec<Polygon> {
+            let on = layers.iter().filter(|l| (!same || l.color == color) && l.bbox.intersects(&whole.bbox));
+            on.flat_map(|l| l.area.iter().cloned()).collect()
+        };
+        let over = near(&above, false);
+        let mut hidden = poly::offset(&poly::union(&near(&above, true)), -SAME_UNDERLAP);
+        hidden.extend(near(&twice, false));
+        let parts = if hidden.is_empty() { vec![piece] } else { unpiled(piece, &over, &hidden) };
+        for piece in parts.into_iter().rev() {
+            let foot = footprint(&piece.ink);
+            let both = poly::intersection(&foot, &over);
+            if !both.is_empty() {
+                twice.push(Layer::new(color, both));
+            }
+            above.push(Layer::new(color, foot));
+            kept.push(piece);
+        }
+    }
+    kept.reverse();
+    kept
+}
+
+/// What of `piece` is sewn under `over`, less what is `hidden` well enough without it.
+fn unpiled(piece: Piece, over: &[Polygon], hidden: &[Polygon]) -> Vec<Piece> {
+    let color = piece.color;
+    match piece.ink {
+        Cut::Area(polys) => {
+            let shows = poly::offset(&poly::difference(&polys, over), -SLIVER / 2.0);
+            let margin = poly::intersection(&polys, &poly::offset_round(&shows, PILED_UNDERLAP + SLIVER / 2.0));
+            // No strips too thin to be of use under other art.
+            let mut left = poly::offset(&poly::offset(&poly::difference(&polys, hidden), -STRIP / 2.0), STRIP / 2.0);
+            left.extend(margin);
+            let mut left = poly::union(&left);
+            left.retain(|p| poly::intersection(std::slice::from_ref(p), &shows).iter().map(Polygon::area).sum::<f64>() > SPECK / 2.0);
+            if left.is_empty() { Vec::new() } else { vec![Piece { color, ink: Cut::Area(simplified(left)) }] }
+        }
+        Cut::Line { points, closed, width } => clip_line(points, closed, &poly::union(hidden), false)
+            .into_iter()
+            .map(|(points, closed)| Piece { color, ink: Cut::Line { points, closed, width } })
+            .collect(),
+    }
+}
+
+/// What a piece covers.
+fn footprint(ink: &Cut) -> Vec<Polygon> {
+    match ink {
+        Cut::Area(polys) => polys.clone(),
+        Cut::Line { points, closed, width } => poly::stroke(&[(points.clone(), *closed)], width.max(0.4)),
+    }
 }
 
 /// The design's objects, each with its stitch type, in the pieces' order.
