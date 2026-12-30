@@ -39,6 +39,7 @@ pub mod edit_selection;
 pub mod edit_views;
 mod effect;
 pub mod effect_gallery;
+mod embroidery_options;
 pub mod envelope;
 pub mod eps_options;
 pub mod expand;
@@ -400,6 +401,7 @@ registry! {
     SliceOptions: [slices::OPTIONS] => slices::OPTIONS_SPEC,
     DivideSlices: [slices::DIVIDE] => slices::DIVIDE_SPEC,
     EpsOptions: [eps_options::KIND] => eps_options::SPEC,
+    EmbroideryOptions: [embroidery_options::KIND] => embroidery_options::SPEC,
     Recovery: [crate::recovery::KIND] => recovery::SPEC,
     PluginStopped: [safe_mode::STOPPED] => safe_mode::STOPPED_SPEC,
     SafeMode: [safe_mode::KIND] => safe_mode::SPEC,

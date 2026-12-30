@@ -126,7 +126,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Stitch Preview",
             [],
             None,
-            "{artboard?: 0, stitchWidth?: mm (5 to 1000, the width of the sewn art; default its size in the document), fabric?: woven (default)|pique|jersey|fleece|towel|denim|leather|cap|silk, fabricColor?: \"#rrggbb\" (art in this color is left bare), maxThreads?: 15 (1 to 64)} draw the stitches that exporting the artboard to an embroidery format (dst, pes, jef, exp, vp3, xxx) with these options would sew, as thread-wide lines where they lie on the art, on a locked, non-printing layer named \"Stitch Preview\" (drawn again on it the next time; the layer is not sewn). One undo step → {layer, stitches, threads: [\"#rrggbb\"…] in sewing order, trims, width, height (mm), seconds (the estimated sewing time), threadMeters, warnings}",
+            "{artboard?: 0, range?: \"1-3, 5\", useArtboards?: bool, stitchWidth?: mm (5 to 1000, the width of the sewn art; default its size in the document), fabric?: woven (default)|pique|jersey|fleece|towel|denim|leather|cap|silk, fabricColor?: \"#rrggbb\" (art in this color is left bare), maxThreads?: 15 (1 to 64)} draw the stitches that an export to an embroidery format (dst, pes, jef, exp, vp3, xxx) with these options would sew (its first design, when it writes one per artboard), as thread-wide lines where they lie on the art, on a locked, non-printing layer named \"Stitch Preview\" (drawn again on it the next time; the layer is not sewn). One undo step → {layer, stitches, threads: [\"#rrggbb\"…] in sewing order, trims, width, height (mm), seconds (the estimated sewing time), threadMeters, warnings}",
             has_doc,
             embroidery::preview
         ),
