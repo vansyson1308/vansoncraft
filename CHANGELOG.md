@@ -4,7 +4,7 @@ What changed in each VansonCraft release, newest first. Releases and their files
 [release page](https://github.com/vansyson1308/vansoncraft/releases); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.27.0 (2026-12-30)
 
 ### Added
 
@@ -14,8 +14,8 @@ What changed in each VansonCraft release, newest first. Releases and their files
   join down to 15 threads, and shapes are ordered for few thread changes. `stitchWidth` sets the size in millimeters,
   `fabric` the material and `fabricColor` the color left bare. `document.stitchPreview` draws the stitches on a layer of
   their own first, and Export As has the size, the fabric, the color left bare, the preview and the threads in sewing
-  order in its Embroidery Options. The files read back stitch for stitch, but none has been sewn on a machine yet: sew a sample on scrap
-  fabric first (`docs/mcp.md` › Embroidery export).
+  order in its Embroidery Options. The files read back stitch for stitch, but none has been sewn on a machine yet: sew a
+  sample on scrap fabric first (`docs/mcp.md` › Embroidery export).
 
 - **Pictures from words.** Say what is in a picture and how it relates, and VansonCraft works out construction,
   balance, contact, light and shadow and draws it as ordinary editable shapes. Then change one thing in words: only that
