@@ -7112,7 +7112,8 @@ Layers, clipping, symbols, live art and effects are read as for HP-GL export, wi
   stroke of 1 mm or more is satin, one of 0.6 mm or more a triple running line, a thinner one a single running line.
   Dashes, arrowheads, width profiles, brushes and inside or outside alignment are sewn as they look.
 - **Covered art.** What a later shape covers is not sewn, but for a margin of 0.6 mm under its edge. Shapes too small or
-  thin to cover anything sit on top of what is below them.
+  thin to cover anything sit on top of what is below them. Where two shapes or more already lie on one, it runs on
+  only 0.3 mm beside what shows, and nothing is sewn twice in the same thread.
 - **Threads.** Each fill or stroke is one thread color: a gradient or gradient mesh its average, a pattern its first
   solid color, and see-through art its solid color, with a warning. Colors too close to tell apart share a thread, and
   past `maxThreads` (default 15, 1 to 64) the closest are joined, with a warning. DST and EXP files hold no colors, only
