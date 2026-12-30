@@ -13,7 +13,8 @@ What changed in each VansonCraft release, newest first. Releases and their files
   line by its size, with underlay and pull compensation for the fabric; what later art covers is not sewn, close colors
   join down to 15 threads, and shapes are ordered for few thread changes. `stitchWidth` sets the size in millimeters,
   `fabric` the material and `fabricColor` the color left bare. `document.stitchPreview` draws the stitches on a layer of
-  their own first. The files read back stitch for stitch, but none has been sewn on a machine yet: sew a sample on scrap
+  their own first, and Export As has the size, the fabric, the color left bare, the preview and the threads in sewing
+  order in its Embroidery Options. The files read back stitch for stitch, but none has been sewn on a machine yet: sew a sample on scrap
   fabric first (`docs/mcp.md` › Embroidery export).
 
 - **Pictures from words.** Say what is in a picture and how it relates, and VansonCraft works out construction,

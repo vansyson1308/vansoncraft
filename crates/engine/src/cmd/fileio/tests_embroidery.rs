@@ -133,3 +133,18 @@ fn the_preview_draws_the_stitches_on_a_layer_no_export_sews() {
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(s.doc().unwrap().doc.layers.len(), layers);
 }
+
+#[test]
+fn the_preview_sews_what_the_export_with_the_same_artboard_choice_sews() {
+    for choice in [json!({"useArtboards": false}), json!({"useArtboards": true}), json!({"useArtboards": true, "range": "2"}), json!({"artboard": 1})]
+    {
+        let mut s = two_boards();
+        let r = s.execute("document.stitchPreview", &choice).unwrap();
+        let mut q = choice.clone();
+        q["format"] = json!("dst");
+        let warnings = s.execute("document.export", &q).unwrap()["warnings"].to_string();
+        assert!(warnings.contains(&format!("{} stitches, ", r["stitches"])), "{choice}: {r} and {warnings}");
+    }
+    let e = two_boards().execute("document.stitchPreview", &json!({"useArtboards": "no"})).expect_err("refused").to_string();
+    assert!(e.contains("useArtboards must be true or false"), "{e}");
+}

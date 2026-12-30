@@ -726,6 +726,13 @@ pub struct UiState {
     /// The EPS Options chosen last (`document.exportEps` options; null: never used).
     #[serde(default)]
     pub eps_options: Value,
+    /// The embroidery options chosen last (`document.export` options of an embroidery format, but
+    /// for the width; null: never used).
+    #[serde(default)]
+    pub embroidery_options: Value,
+    /// The width a document (by its `uid`) was last sewn at, millimeters.
+    #[serde(skip)]
+    pub embroidery_width: Option<(u64, f64)>,
     /// The Offset Path fields confirmed last (offset, joins, miterLimit; null: never used): its
     /// dialog opens on them (#1152).
     #[serde(default)]
@@ -1142,6 +1149,8 @@ impl Default for UiState {
             links_search: None,
             dxf_options: Value::Null,
             eps_options: Value::Null,
+            embroidery_options: Value::Null,
+            embroidery_width: None,
             offset_path: Value::Null,
             average_join: Value::Null,
             recolor_preserve: Value::Null,

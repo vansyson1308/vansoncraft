@@ -6657,3 +6657,22 @@ breakText	Glyphs	Glyph
 	Settle Who Owns a Part	Quyết định phần này của ai
 	Show Construction	Hiện khung dựng hình
 	Give Strokes Life	Làm nét vẽ sống động
+	Embroidery	Thêu
+	Pique Knit (Polo Shirt)	Vải thun cá sấu (áo polo)
+	Jersey Knit (T-Shirt)	Vải thun trơn (áo phông)
+	Fleece (Sweatshirt)	Vải nỉ (áo nỉ)
+	Towel (Terry)	Vải khăn bông
+	Denim or Canvas	Vải bò hoặc vải bạt
+	Leather or Vinyl	Da hoặc giả da
+	Structured Cap	Mũ lưỡi trai cứng
+	Silk (Lightweight)	Lụa (vải mỏng)
+	Woven (Twill, Poplin)	Vải dệt thoi (chéo, poplin)
+	Fabric:	Loại vải:
+	Fabric Color:	Màu vải:
+	Leave Art in This Color Unsewn	Không thêu phần hình màu này
+	Maximum Threads:	Số màu chỉ tối đa:
+	Document Size	Cỡ trong tài liệu
+	Draws the stitches on a layer of their own that is not exported, and counts them.	Vẽ mũi thêu lên một lớp riêng không được xuất ra, và đếm số mũi.
+	{stitches} stitches, {width} × {height} mm, about {minutes} min of sewing.	{stitches} mũi, {width} × {height} mm, thêu khoảng {minutes} phút.
+	Threads in sewing order (DST and EXP files hold no colors):	Chỉ theo thứ tự thêu (tệp DST và EXP không lưu màu):
+	Copy Thread List	Sao chép danh sách chỉ

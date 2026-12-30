@@ -7130,7 +7130,10 @@ size in the document (72 pt to the inch). `fabric` sets the density, underlay an
 color bare, so a white background or a white hole in a letter is fabric, not white thread. More than 20,000 shapes or a
 square meter of stitches is refused.
 
-`document.stitchPreview {artboard?, stitchWidth?, fabric?, fabricColor?, maxThreads?}` draws those stitches as
+In the app, Export As opens these options in a dialog, with the preview and the threads in sewing order.
+
+`document.stitchPreview {artboard?, range?, useArtboards?, stitchWidth?, fabric?, fabricColor?, maxThreads?}` draws
+those stitches (the first design's, when the export writes several) as
 thread-wide lines where they lie on the art, on a locked, non-printing layer named "Stitch Preview" that the next
 preview redraws and no export sews, and returns `{layer, stitches, threads, trims, width, height, seconds, threadMeters,
 warnings}`, `threads` in sewing order.

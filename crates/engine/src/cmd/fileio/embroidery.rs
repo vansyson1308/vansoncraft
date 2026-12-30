@@ -3,6 +3,7 @@
 //! the options parsed from the params, and `document.stitchPreview`, which draws the stitches on a
 //! layer of their own.
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 use vansoncraft_cad::embroidery::{Embroidery, EmbroideryOptions, FABRICS, Format as Machine, MAX_THREADS, WIDTH_RANGE, fabric, stitch};
 use vansoncraft_color::{Color, Paint};
@@ -49,7 +50,7 @@ const THREADS: FormatOption = FormatOption {
 };
 
 /// Is `id` one of the embroidery formats?
-pub(super) fn is_embroidery(id: &str) -> bool {
+pub fn is_embroidery(id: &str) -> bool {
     FILES.iter().any(|(f, _)| *f == id)
 }
 
@@ -81,6 +82,11 @@ fn parse(p: &Value, c: &str) -> Result<EmbroideryOptions> {
     }
     o.max_threads = threads as usize;
     Ok(o)
+}
+
+/// Check the embroidery options in `p` without exporting (dialogs keep themselves open on an error).
+pub fn check(p: &Value) -> std::result::Result<(), String> {
+    parse(p, "document.export").map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// The artboards an export or a preview covers.
@@ -137,22 +143,43 @@ pub(super) fn encode(doc: &Document, f: &Format, p: &Value, use_artboards: Optio
     Ok(enc)
 }
 
+/// The areas an export with `p`'s artboard choice sews, a design each: the bounds of the visible art
+/// with `useArtboards: false`, every chosen artboard with `true`, else one artboard.
+fn preview_regions(doc: &Document, p: &Value, c: &str) -> Result<Vec<Rect>> {
+    let all = match p.get("useArtboards") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(true)) => true,
+        Some(Value::Bool(false)) => {
+            let art = vansoncraft_render::encode::art_bounds(doc);
+            return Ok(vec![art.ok_or_else(|| bad(c, "nothing to sew: the document has no visible art"))?]);
+        }
+        Some(v) => return Err(bad(c, format!("useArtboards must be true or false, not {v}"))),
+    };
+    let pick = ArtboardPick::deserialize(p).map_err(|e| bad(c, e.to_string()))?;
+    Ok(boards(doc, &pick, all, c)?.into_iter().map(|(_, r)| r).collect())
+}
+
 /// `document.stitchPreview`: draws the stitches an embroidery export would sew as thread-wide lines
 /// where they lie on the art, on a locked, non-printing layer, which a later preview redraws.
 pub(super) fn preview(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "document.stitchPreview";
     let mut opts = parse(p, C)?;
-    let artboard = match p.get("artboard") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(v.as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| bad(C, "`artboard` is a 0-based index"))?),
-    };
     let sewn = {
         let doc = &s.doc()?.doc;
         let doc = &*doc.without_edit_modes();
-        let pick = ArtboardPick { artboard, ..ArtboardPick::default() };
-        let (_, region) = boards(doc, &pick, false, C)?.pop().ok_or_else(|| bad(C, "the document has no artboard"))?;
-        opts.region = region;
-        stitch(doc, &opts).map_err(|e| bad(C, e))?
+        // The first design an export writes: artboards without art give none.
+        let (mut sewn, mut refused) = (None, None);
+        for region in preview_regions(doc, p, C)? {
+            opts.region = region;
+            match stitch(doc, &opts) {
+                Ok(s) => {
+                    sewn = Some(s);
+                    break;
+                }
+                Err(e) => refused = refused.or(Some(e)),
+            }
+        }
+        sewn.ok_or_else(|| bad(C, refused.unwrap_or_else(|| "the document has no artboard".into())))?
     };
     let layer = s.edit("Stitch Preview", |d, _| draw(d, &sewn))?;
     Ok(json!({
