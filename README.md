@@ -189,25 +189,26 @@ principle to the app, the acceptance results and the client set-up are in
 Tải gói đã build sẵn, cài, kết nối Claude hoặc Codex rồi vẽ: không cần Rust, không clone, không biên dịch.
 Download VansonCraft and draw with Claude or Codex, with no Rust, no clone and no build.
 
-**VansonCraft 0.26.0** is a **pre-release**: alpha quality, for Windows x64 and Linux x86_64. The
+**VansonCraft 0.27.0** is a **pre-release**: alpha quality, for Windows x64 and Linux x86_64. The
 files are not code-signed. They are listed on the
-[release page](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0); what changed since 0.25.0 is in
-[`CHANGELOG.md`](CHANGELOG.md): agents drawing over MCP make fewer guesses and fewer silent mistakes.
+[release page](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.27.0); what changed since 0.26.0 is in
+[`CHANGELOG.md`](CHANGELOG.md): embroidery machine files (DST, PES, JEF, EXP, VP3, XXX) and pictures from words.
 
 | File | For | Size |
 |---|---|---|
-| [`vansoncraft-0.26.0-windows-x64.msi`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.26.0/vansoncraft-0.26.0-windows-x64.msi) | Windows x64. Installs for the current user by default; app and CLI; connects the AI apps you tick. | 74.7 MiB |
-| [`vansoncraft-0.26.0-windows-x64-portable.zip`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.26.0/vansoncraft-0.26.0-windows-x64-portable.zip) | Windows x64, without installing. Unpack it into a folder you keep. | 99.5 MiB |
-| [`vansoncraft-0.26.0-linux-x86_64.tar.gz`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.26.0/vansoncraft-0.26.0-linux-x86_64.tar.gz) | Linux x86_64, glibc 2.35+. App and CLI, the copy to give an agent. | 94.1 MiB |
-| [`vansoncraft-0.26.0-linux-x86_64.AppImage`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.26.0/vansoncraft-0.26.0-linux-x86_64.AppImage) | Linux x86_64, the desktop app in one file. | 87.2 MiB |
-| [`SHA256SUMS.txt`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.26.0/SHA256SUMS.txt) | checksums of every package | |
+| [`vansoncraft-0.27.0-windows-x64.msi`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.27.0/vansoncraft-0.27.0-windows-x64.msi) | Windows x64. Installs for the current user by default; app and CLI; connects the AI apps you tick. | 77.5 MiB |
+| [`vansoncraft-0.27.0-windows-x64-portable.zip`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.27.0/vansoncraft-0.27.0-windows-x64-portable.zip) | Windows x64, without installing. Unpack it into a folder you keep. | 102.9 MiB |
+| [`vansoncraft-0.27.0-linux-x86_64.tar.gz`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.27.0/vansoncraft-0.27.0-linux-x86_64.tar.gz) | Linux x86_64, glibc 2.35+. App and CLI, the copy to give an agent. | 97.2 MiB |
+| [`vansoncraft-0.27.0-linux-x86_64.AppImage`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.27.0/vansoncraft-0.27.0-linux-x86_64.AppImage) | Linux x86_64, the desktop app in one file. | 90.1 MiB |
+| [`SHA256SUMS.txt`](https://github.com/vansyson1308/vansoncraft/releases/download/v0.27.0/SHA256SUMS.txt) | checksums of every package | |
 
 **What was checked:**
-- **Before publishing:** these exact files, on fresh Windows Server 2025 and Ubuntu 24.04 runners: the MCP server, `setup` and `doctor`, the desktop app with the bridge, and the MSI's install and uninstall ([run 46242020234](https://github.com/vansyson1308/vansoncraft/actions/runs/46242020234)).
+- **Before publishing:** these exact files, on fresh Windows Server 2025 and Ubuntu 24.04 runners: the MCP server, `setup` and `doctor`, the desktop app with the bridge, and the MSI's install and uninstall ([run 52741168028](https://github.com/vansyson1308/vansoncraft/actions/runs/52741168028)).
 - **After publishing:** the workflow downloaded them again from the public links, without a token, on fresh Ubuntu 24.04 and Windows Server 2025 runners, checked them against `SHA256SUMS.txt`, and ran `vansoncraft-cli --version` and the scripted MCP client on both.
-- **By hand, in a Linux development environment:** the Linux tar.gz, downloaded once more, matches `SHA256SUMS.txt`, and its MCP server drew the five drawings of the 0.26.0 benchmark (`PLAN.md` › Bộ bài vẽ chuẩn) with no failed call.
+- **By hand, in a Linux development environment:** the Linux tar.gz, downloaded once more, matches `SHA256SUMS.txt`, and its `vansoncraft-cli convert` wrote a two-color drawing as a DST file.
 
-Nobody has tried them on a Windows 10 or 11 desktop, or on another Linux distribution, yet.
+Nobody has tried them on a Windows 10 or 11 desktop, or on another Linux distribution, yet. No embroidery file has been
+sewn on a machine, and the Embroidery Options window has passed automated tests only: sew a sample on scrap fabric first.
 
 1. **Check the download** against `SHA256SUMS.txt`:
    - Windows PowerShell: `Get-FileHash <file>`;
@@ -342,7 +343,7 @@ VansonCraft is under active development. [**ROADMAP.md**](ROADMAP.md) has the st
 and what's next; [`docs/target-app-parity.md`](docs/target-app-parity.md) the full parity assessment and
 [`docs/gaps.md`](docs/gaps.md) the ranked list of what's missing.
 
-**Releases:** [0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0) (2026-11-29), after [0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0) (2026-11-13), the first; both are pre-releases for Windows x64 and Linux x86_64 ([Tải và dùng ngay](#tải-và-dùng-ngay)).
+**Releases:** [0.27.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.27.0) (2026-12-30), after [0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0) (2026-11-29) and [0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0) (2026-11-13), the first; all three are pre-releases for Windows x64 and Linux x86_64 ([Tải và dùng ngay](#tải-và-dùng-ngay)).
 
 **Where we are (2026-10-10, unchanged at the fork): alpha.** About 88% of core menu items, tools, effects and formats exist
 (92.5% of menu items do something), feature depth is ~75%, and we estimate ~65% ready for real work for a mainstream illustrator (~62% across all tracked features): everyday
@@ -389,8 +390,8 @@ and what the first one needs. Every bundled asset is listed with its licence in 
 
 Releases are on [GitHub Releases](https://github.com/vansyson1308/vansoncraft/releases), the only
 place the in-app updater looks. The newest is
-[0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0), after
-[0.25.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.25.0): both are pre-releases for
+[0.27.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.27.0), after
+[0.26.0](https://github.com/vansyson1308/vansoncraft/releases/tag/v0.26.0): both are pre-releases for
 Windows x64 (MSI, portable ZIP) and Linux x86_64 (tar.gz, AppImage), unsigned.
 - Their notes list each file's SHA-256 and what was checked before it was published.
 - A pre-release is not the repository's "latest", so link to it by its version.
